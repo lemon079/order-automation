@@ -48,7 +48,7 @@ export default function OrdersPage() {
             </div>
 
             {orders.length === 0 ? (
-                <EmptyState />
+                <EmptyState orgId={orgId} />
             ) : (
                 <div className="grid gap-4">
                     {orders.map((order) => {
@@ -186,7 +186,7 @@ function OrdersSkeleton() {
     );
 }
 
-function EmptyState() {
+function EmptyState({ orgId }: { orgId: string }) {
     return (
         <Card className="border-dashed border-2 shadow-sm bg-muted/5">
             <CardContent className="flex flex-col items-center justify-center py-16 text-center space-y-4">
@@ -200,7 +200,7 @@ function EmptyState() {
                     </p>
                 </div>
                 <Button size="lg" className="mt-4" asChild>
-                    <Link href={ROUTES.newOrder}>
+                    <Link href={ROUTES.newOrder(orgId)}>
                         {c.empty.cta}
                     </Link>
                 </Button>

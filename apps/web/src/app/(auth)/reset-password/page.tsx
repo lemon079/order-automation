@@ -62,7 +62,7 @@ export default function ResetPasswordPage() {
             toast.success(c.toasts.success);
             // Sign them out so they can log back in with their new password cleanly
             // Or push them straight to the dashboard since they are theoretically auth'd
-            router.push(ROUTES.dashboard);
+            router.push('/');
             router.refresh();
         }
     };
