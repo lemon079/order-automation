@@ -1,6 +1,9 @@
 import { getPendingDrafts } from "@/app/actions/drafts";
 import { DraftCard } from "@/components/drafts/draft-card";
 import { ListChecks } from "lucide-react";
+import content from "@/lib/content.json";
+
+const c = content.drafts;
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +15,9 @@ export default async function DraftsPage() {
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight">Order Drafts</h1>
+                        <h1 className="text-2xl font-bold tracking-tight">{c.title}</h1>
                         <p className="text-muted-foreground">
-                            Review and approve {drafts.length} pending AI-extracted orders
+                            {c.subtitlePrefix} {drafts.length} {c.subtitleSuffix}
                         </p>
                     </div>
                 </div>
@@ -26,8 +29,8 @@ export default async function DraftsPage() {
                 ) : (
                     <div className="col-span-full flex flex-col items-center justify-center p-12 border-2 border-dashed rounded-lg bg-muted/50 text-muted-foreground">
                         <ListChecks className="h-12 w-12 mb-4 opacity-50" />
-                        <p className="text-lg font-medium">No pending drafts</p>
-                        <p className="text-sm">Incoming voice calls and messages will appear here.</p>
+                        <p className="text-lg font-medium">{c.empty.title}</p>
+                        <p className="text-sm">{c.empty.subtitle}</p>
                     </div>
                 )}
             </div>

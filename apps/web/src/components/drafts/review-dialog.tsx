@@ -93,7 +93,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
                 router.refresh();
                 onOpenChange(false);
             } else {
-                toast.error(`Failed to approve: ${result.error}`);
+                toast.error(result.error ?? 'Failed to approve the order. Please try again.');
             }
         } catch (error) {
             toast.error('An unexpected error occurred');
@@ -112,7 +112,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
                 toast.success('Draft rejected');
                 onOpenChange(false);
             } else {
-                toast.error(`Failed to reject: ${result.error}`);
+                toast.error(result.error ?? 'Failed to reject the draft. Please try again.');
             }
         } catch (error) {
             toast.error('An unexpected error occurred');

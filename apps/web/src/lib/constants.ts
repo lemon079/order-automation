@@ -1,0 +1,175 @@
+import {
+  LayoutDashboard,
+  Package,
+  ListChecks,
+  Truck,
+  Users,
+  Settings,
+  MapPin,
+  BarChart,
+  Zap,
+  Shield,
+  CheckCircle2,
+} from "lucide-react";
+
+// ─── App Identity ─────────────────────────────────────────────────────────────
+export const APP_NAME = "OrderAuto";
+export const APP_TAGLINE = "Streamline Your Order Workflow";
+
+// ─── Routes ──────────────────────────────────────────────────────────────────
+export const ROUTES = {
+  home: "/",
+  dashboard: "/dashboard",
+  orders: "/orders",
+  newOrder: "/orders/new",
+  drafts: "/drafts",
+  drivers: "/drivers",
+  customers: "/customers",
+  settings: "/settings",
+  signin: "/signin",
+  signup: "/signup",
+  onboarding: "/onboarding",
+  forgotPassword: "/forgot-password",
+  resetPassword: "/reset-password",
+  admin: "/admin",
+  sales: "/sales",
+  warehouse: "/warehouse",
+  dispatch: "/dispatch",
+} as const;
+
+// ─── Onboarding Steps ─────────────────────────────────────────────────────────
+export const ONBOARDING_STEPS = [
+  { id: 1, label: "Your Details" },
+  { id: 2, label: "Workspace" },
+  { id: 3, label: "Team" },
+] as const;
+
+// ─── Sidebar Navigation ───────────────────────────────────────────────────────
+export const NAV_ITEMS = [
+  { name: "Dashboard", href: ROUTES.dashboard, icon: LayoutDashboard },
+  { name: "Order Drafts", href: ROUTES.drafts, icon: ListChecks },
+  { name: "Orders", href: ROUTES.orders, icon: Package },
+  { name: "Drivers", href: ROUTES.drivers, icon: Truck },
+  { name: "Customers", href: ROUTES.customers, icon: Users },
+] as const;
+
+export const SYSTEM_NAV_ITEMS = [
+  { name: "Settings", href: ROUTES.settings, icon: Settings },
+] as const;
+
+// ─── Landing Page — Portals (Bento Grid) ─────────────────────────────────────
+export const PORTAL_ITEMS = [
+  {
+    key: "sales",
+    href: ROUTES.sales,
+    icon: LayoutDashboard,
+    color: "text-blue-600 bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400",
+    gradient: "bg-linear-to-br from-blue-500/5 to-blue-600/10",
+    accent: "bg-linear-to-b from-blue-500 to-blue-600",
+  },
+  {
+    key: "warehouse",
+    href: ROUTES.warehouse,
+    icon: Package,
+    color: "text-cyan-600 bg-cyan-100 dark:bg-cyan-900/30 dark:text-cyan-400",
+    gradient: "bg-linear-to-br from-cyan-500/5 to-cyan-600/10",
+    accent: "bg-linear-to-b from-cyan-500 to-cyan-600",
+  },
+  {
+    key: "dispatch",
+    href: ROUTES.dispatch,
+    icon: Truck,
+    color:
+      "text-indigo-600 bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400",
+    gradient: "bg-linear-to-br from-indigo-500/5 to-indigo-600/10",
+    accent: "bg-linear-to-b from-indigo-500 to-indigo-600",
+  },
+  {
+    key: "driver",
+    href: "/driver",
+    icon: MapPin,
+    color: "text-teal-600 bg-teal-100 dark:bg-teal-900/30 dark:text-teal-400",
+    gradient: "bg-linear-to-br from-teal-500/5 to-teal-600/10",
+    accent: "bg-linear-to-b from-teal-500 to-teal-600",
+  },
+  {
+    key: "admin",
+    href: ROUTES.admin,
+    icon: BarChart,
+    color:
+      "text-slate-600 bg-slate-100 dark:bg-slate-900/30 dark:text-slate-400",
+    gradient: "bg-linear-to-br from-slate-500/5 to-slate-600/10",
+    accent: "bg-linear-to-b from-slate-500 to-slate-600",
+  },
+] as const;
+
+// ─── Landing Page — Feature Cards ─────────────────────────────────────────────
+export const FEATURE_ITEMS = [
+  { key: "realtime", icon: Zap },
+  { key: "secure", icon: Shield },
+  { key: "tracking", icon: CheckCircle2 },
+] as const;
+
+// ─── Order Status Config ──────────────────────────────────────────────────────
+export const ORDER_STATUS_CONFIG: Record<
+  string,
+  { label: string; className: string }
+> = {
+  pending: {
+    label: "Pending",
+    className:
+      "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800",
+  },
+  confirmed: {
+    label: "Confirmed",
+    className:
+      "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800",
+  },
+  assigned: {
+    label: "Driver Assigned",
+    className:
+      "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800",
+  },
+  picked_up: {
+    label: "Picked Up",
+    className:
+      "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800",
+  },
+  in_transit: {
+    label: "In Transit",
+    className:
+      "bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-800",
+  },
+  delivered: {
+    label: "Delivered",
+    className:
+      "bg-green-500/15 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className:
+      "bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800",
+  },
+} as const;
+
+// ─── Driver Status Config ─────────────────────────────────────────────────────
+export const DRIVER_STATUS_CONFIG: Record<string, string> = {
+  active: "bg-green-500/10 text-green-600 border-green-500/20",
+  busy: "bg-orange-500/10 text-orange-600 border-orange-500/20",
+  offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
+} as const;
+
+// ─── Customer Status Config ───────────────────────────────────────────────────
+export const CUSTOMER_STATUS_CONFIG: Record<string, string> = {
+  active: "bg-green-500/10 text-green-600 border-green-500/20",
+  inactive: "bg-gray-500/10 text-gray-600 border-gray-500/20",
+} as const;
+
+// ─── Dashboard Mock Status Colors (legacy, kept for compatibility) ────────────
+export const DASHBOARD_STATUS_COLORS: Record<string, string> = {
+  pending: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
+  processing: "bg-blue-500/10 text-blue-600 border-blue-500/20",
+  delivered: "bg-green-500/10 text-green-600 border-green-500/20",
+  active: "bg-green-500/10 text-green-600 border-green-500/20",
+  offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
+} as const;

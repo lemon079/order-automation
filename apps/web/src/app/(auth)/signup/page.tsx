@@ -2,14 +2,21 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createBrowserClient, signupSchema, type SignupFormData } from '@repo/shared';
-import { Button, Input, Card, CardHeader, CardTitle, CardDescription, CardContent, toast } from '@repo/ui';
+import { Button, Input, toast } from '@repo/ui';
 import { Package } from 'lucide-react';
+import { ROUTES } from '@/lib/constants';
+import content from '@/lib/content.json';
+
+const c = content.auth.signup;
+const app = content.app;
 
 export default function SignUpPage() {
     const [loading, setLoading] = useState(false);
+    const router = useRouter();
     const supabase = createBrowserClient();
 
     const { register, handleSubmit, formState: { errors } } = useForm<SignupFormData>({
@@ -18,92 +25,82 @@ export default function SignUpPage() {
 
     const onSubmit = async (data: SignupFormData) => {
         setLoading(true);
-
         const { error } = await supabase.auth.signUp({
             email: data.email,
             password: data.password,
-            options: {
-                emailRedirectTo: `${window.location.origin}/callback`,
-            },
+            options: { emailRedirectTo: `${window.location.origin}/callback` },
         });
 
         if (error) {
-            toast.error(error.message);
-            setLoading(false);
+            if (error.message.includes('User already registered')) {
+                toast.error("This email is already in use. Try signing in, or use 'Forgot password' if you previously signed up with a Magic Link or Google.");
+            } else {
+                toast.error(error.message);
+            }
         } else {
-            toast.success('Account created! Please check your email to verify.');
-            setLoading(false);
+            // Email confirmation is off — redirect directly to onboarding
+            router.push(ROUTES.onboarding);
         }
+        setLoading(false);
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-background via-muted to-primary/5 p-6">
-            <Card className="w-full max-w-md">
-                <CardHeader className="text-center">
-                    <div className="flex items-center justify-center gap-2 mb-4">
-                        <div className="bg-primary text-primary-foreground p-2 rounded-lg">
-                            <Package className="h-6 w-6" />
+        <div className="light grid min-h-svh lg:grid-cols-2 bg-background text-foreground">
+            <div className="flex flex-col gap-4 p-6 md:p-10 relative">
+                <div className="flex justify-center gap-2 md:justify-start">
+                    <Link href="/" className="flex items-center gap-2 font-bold text-xl">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                            <Package className="h-5 w-5" />
                         </div>
-                        <span className="text-2xl font-bold">OrderAuto</span>
+                        {app.name}
+                    </Link>
+                </div>
+                <div className="flex flex-1 items-center justify-center">
+                    <div className="w-full max-w-sm space-y-6">
+                        <div className="flex flex-col space-y-2 text-center md:text-left">
+                            <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
+                            <p className="text-sm text-muted-foreground">{c.subtitle}</p>
+                        </div>
+                        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{c.emailLabel}</label>
+                                <Input type="email" placeholder={c.emailPlaceholder} {...register('email')} disabled={loading} />
+                                {errors.email && <p className="text-[0.8rem] font-medium text-destructive">{errors.email.message}</p>}
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{c.passwordLabel}</label>
+                                <Input type="password" placeholder={c.passwordPlaceholder} {...register('password')} disabled={loading} />
+                                {errors.password && <p className="text-[0.8rem] font-medium text-destructive">{errors.password.message}</p>}
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{c.confirmPasswordLabel}</label>
+                                <Input type="password" placeholder={c.passwordPlaceholder} {...register('confirmPassword')} disabled={loading} />
+                                {errors.confirmPassword && <p className="text-[0.8rem] font-medium text-destructive">{errors.confirmPassword.message}</p>}
+                            </div>
+
+                            <Button type="submit" className="w-full" disabled={loading}>
+                                {loading ? c.loadingLabel : c.submitLabel}
+                            </Button>
+                        </form>
+
+                        <div className="text-center text-sm">
+                            <span className="text-muted-foreground">{c.hasAccount} </span>
+                            <Link href={ROUTES.signin} className="underline underline-offset-4 font-medium hover:text-primary">
+                                {c.signinLink}
+                            </Link>
+                        </div>
                     </div>
-                    <CardTitle className="text-2xl">Create Account</CardTitle>
-                    <CardDescription>Sign up to get started</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Email</label>
-                            <Input
-                                type="email"
-                                placeholder="you@example.com"
-                                {...register('email')}
-                                disabled={loading}
-                            />
-                            {errors.email && (
-                                <p className="text-sm text-destructive">{errors.email.message}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Password</label>
-                            <Input
-                                type="password"
-                                placeholder="••••••••"
-                                {...register('password')}
-                                disabled={loading}
-                            />
-                            {errors.password && (
-                                <p className="text-sm text-destructive">{errors.password.message}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Confirm Password</label>
-                            <Input
-                                type="password"
-                                placeholder="••••••••"
-                                {...register('confirmPassword')}
-                                disabled={loading}
-                            />
-                            {errors.confirmPassword && (
-                                <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
-                            )}
-                        </div>
-
-                        <Button type="submit" className="w-full" disabled={loading}>
-                            {loading ? 'Creating account...' : 'Sign Up'}
-                        </Button>
-                    </form>
-
-                    <div className="mt-6 text-center text-sm">
-                        <span className="text-muted-foreground">Already have an account? </span>
-                        <Link href="/signin" className="text-primary hover:underline font-medium">
-                            Sign in
-                        </Link>
-                    </div>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
+            <div className="relative hidden bg-muted lg:block">
+                <img
+                    src="/auth-image.png"
+                    alt="Warehouse Logistics"
+                    className="absolute inset-0 h-full w-full object-cover"
+                />
+            </div>
         </div>
     );
 }
-

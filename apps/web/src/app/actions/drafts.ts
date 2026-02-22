@@ -6,6 +6,7 @@ import {
 } from "@repo/shared/supabase/server";
 import { revalidatePath } from "next/cache";
 import { CreateOrderInput, OrderDraft } from "@repo/shared";
+import { friendlyError } from "@/lib/errors";
 
 /**
  * Fetch all pending order drafts
@@ -28,7 +29,12 @@ export async function getPendingDrafts(): Promise<OrderDraft[]> {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("Error fetching drafts:", error);
+    console.error("Error fetching drafts:", {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
     return [];
   }
 
@@ -81,7 +87,7 @@ export async function approveDraft(
 
   if (orderError) {
     console.error("[approveDraft] Error creating order:", orderError);
-    return { success: false, error: orderError.message };
+    return { success: false, error: friendlyError(orderError.message) };
   }
 
   console.log("[approveDraft] Order created successfully:", order.id);
@@ -134,7 +140,7 @@ export async function rejectDraft(draftId: string) {
 
   if (error) {
     console.error("Error rejecting draft:", error);
-    return { success: false, error: error.message };
+    return { success: false, error: friendlyError(error.message) };
   }
 
   revalidatePath("/drafts");

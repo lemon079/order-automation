@@ -4,6 +4,10 @@ import { useAuth } from '@/lib/auth-context';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@repo/ui';
 import { Badge } from '@repo/ui';
 import { Package, DollarSign, Truck, Users } from 'lucide-react';
+import { DASHBOARD_STATUS_COLORS } from '@/lib/constants';
+import content from '@/lib/content.json';
+
+const c = content.dashboard;
 
 // Mock Data
 const mockOrders = [
@@ -18,14 +22,6 @@ const mockDrivers = [
     { id: 'DRV-003', name: 'Mike Wilson', status: 'offline', deliveries: 15 },
 ];
 
-const statusColors = {
-    pending: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20',
-    processing: 'bg-blue-500/10 text-blue-600 border-blue-500/20',
-    delivered: 'bg-green-500/10 text-green-600 border-green-500/20',
-    active: 'bg-green-500/10 text-green-600 border-green-500/20',
-    offline: 'bg-gray-500/10 text-gray-600 border-gray-500/20',
-};
-
 export default function DashboardPage() {
     const { user } = useAuth();
 
@@ -36,70 +32,64 @@ export default function DashboardPage() {
         <div className="space-y-6">
             {/* Header */}
             <div>
-                <h1 className="text-3xl font-bold">Dashboard</h1>
-                <p className="text-muted-foreground">Welcome back, {user?.email}</p>
+                <h1 className="text-3xl font-bold">{c.title}</h1>
+                <p className="text-muted-foreground">{c.subtitle}, {user?.email}</p>
             </div>
 
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">
-                            Total Orders
-                        </CardTitle>
+                        <CardTitle className="text-sm font-medium text-muted-foreground">{c.stats.totalOrders.label}</CardTitle>
                         <Package className="h-5 w-5 text-blue-500" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{mockOrders.length}</div>
-                        <p className="text-xs text-muted-foreground mt-1">+2 from yesterday</p>
+                        <p className="text-xs text-muted-foreground mt-1">{c.stats.totalOrders.trend}</p>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">
-                            Total Sales
-                        </CardTitle>
+                        <CardTitle className="text-sm font-medium text-muted-foreground">{c.stats.totalSales.label}</CardTitle>
                         <DollarSign className="h-5 w-5 text-green-500" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">${totalSales.toFixed(2)}</div>
-                        <p className="text-xs text-muted-foreground mt-1">+15% from last week</p>
+                        <p className="text-xs text-muted-foreground mt-1">{c.stats.totalSales.trend}</p>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">
-                            Active Drivers
-                        </CardTitle>
+                        <CardTitle className="text-sm font-medium text-muted-foreground">{c.stats.activeDrivers.label}</CardTitle>
                         <Truck className="h-5 w-5 text-orange-500" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{activeDrivers}</div>
-                        <p className="text-xs text-muted-foreground mt-1">Out of {mockDrivers.length} total</p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                            {c.stats.activeDrivers.trendPrefix} {mockDrivers.length} {c.stats.activeDrivers.trendSuffix}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">
-                            Customers
-                        </CardTitle>
+                        <CardTitle className="text-sm font-medium text-muted-foreground">{c.stats.customers.label}</CardTitle>
                         <Users className="h-5 w-5 text-purple-500" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">24</div>
-                        <p className="text-xs text-muted-foreground mt-1">+3 new this month</p>
+                        <p className="text-xs text-muted-foreground mt-1">{c.stats.customers.trend}</p>
                     </CardContent>
                 </Card>
             </div>
 
-            {/* Orders Section */}
+            {/* Recent Orders */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Recent Orders</CardTitle>
-                    <CardDescription>Latest orders from your customers</CardDescription>
+                    <CardTitle>{c.recentOrders.title}</CardTitle>
+                    <CardDescription>{c.recentOrders.description}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="space-y-3">
@@ -108,7 +98,7 @@ export default function DashboardPage() {
                                 <div className="flex-1">
                                     <div className="flex items-center gap-2">
                                         <span className="font-medium">{order.id}</span>
-                                        <Badge variant="outline" className={statusColors[order.status as keyof typeof statusColors]}>
+                                        <Badge variant="outline" className={DASHBOARD_STATUS_COLORS[order.status as keyof typeof DASHBOARD_STATUS_COLORS]}>
                                             {order.status}
                                         </Badge>
                                     </div>
@@ -124,11 +114,11 @@ export default function DashboardPage() {
                 </CardContent>
             </Card>
 
-            {/* Drivers Section */}
+            {/* Active Drivers */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Active Drivers</CardTitle>
-                    <CardDescription>Manage your delivery drivers</CardDescription>
+                    <CardTitle>{c.activeDrivers.title}</CardTitle>
+                    <CardDescription>{c.activeDrivers.description}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="space-y-3">
@@ -145,10 +135,10 @@ export default function DashboardPage() {
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <div className="text-right">
-                                        <div className="text-sm font-medium">{driver.deliveries} deliveries</div>
-                                        <p className="text-xs text-muted-foreground">This month</p>
+                                        <div className="text-sm font-medium">{driver.deliveries} {c.activeDrivers.deliveriesLabel}</div>
+                                        <p className="text-xs text-muted-foreground">{c.activeDrivers.deliveriesPeriod}</p>
                                     </div>
-                                    <Badge variant="outline" className={statusColors[driver.status as keyof typeof statusColors]}>
+                                    <Badge variant="outline" className={DASHBOARD_STATUS_COLORS[driver.status as keyof typeof DASHBOARD_STATUS_COLORS]}>
                                         {driver.status}
                                     </Badge>
                                 </div>
