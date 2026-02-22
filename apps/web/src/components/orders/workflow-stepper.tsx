@@ -36,7 +36,7 @@ export function WorkflowStepper({
                         <div className="flex flex-col items-center">
                             <div
                                 className={cn(
-                                    'flex h-10 w-10 items-center justify-center rounded-full border-2 transition-all duration-300',
+                                    'flex size-10 items-center justify-center rounded-full border-2 transition-all duration-300',
                                     isCompleted && 'border-green-500 bg-green-500 text-white',
                                     isCurrent && !isError && 'border-blue-500 bg-blue-500 text-white',
                                     isCurrent && isError && 'border-red-500 bg-red-500 text-white',

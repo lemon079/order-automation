@@ -124,7 +124,7 @@ export default async function DashboardPage() {
                         {mockDrivers.map((driver) => (
                             <div key={driver.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition">
                                 <div className="flex items-center gap-3">
-                                    <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
+                                    <div className="size-10 rounded-full bg-muted flex items-center justify-center">
                                         <span className="font-medium text-sm">{driver.name.split(' ').map(n => n[0]).join('')}</span>
                                     </div>
                                     <div>

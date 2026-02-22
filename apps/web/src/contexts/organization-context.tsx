@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams, usePathname } from 'next/navigation';
 import { getUserOrganizations, type Organization, type OrganizationMember } from '@/app/actions/organizations';
 import { ROUTES } from '@/lib/constants';
 
@@ -21,13 +21,14 @@ const OrganizationContext = createContext<OrganizationContextValue>({
     switchOrg: () => { },
 });
 
-const STORAGE_KEY = 'activeOrgId';
-
 export function OrganizationProvider({ children }: { children: ReactNode }) {
     const router = useRouter();
+    const params = useParams();
+    const pathname = usePathname();
     const [orgs, setOrgs] = useState<OrganizationMember[]>([]);
-    const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+
+    const activeOrgId = params?.orgId as string | undefined;
 
     useEffect(() => {
         (async () => {
@@ -40,21 +41,37 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
                 return;
             }
 
-            // Restore last active org from localStorage
-            const stored = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-            const valid = stored && members.some(m => m.organization_id === stored);
-            const chosen = valid ? stored : members[0].organization_id;
+            // If we are on the /dashboard (or root), but don't have an org in the URL, redirect
+            if (!activeOrgId) {
+                const stored = typeof window !== 'undefined' ? localStorage.getItem('lastActiveOrg') : null;
+                const valid = stored && members.some(m => m.organization_id === stored);
+                const chosen = valid ? stored : members[0].organization_id;
+                // Redirect to the dashboard of the chosen org
+                router.replace(`/org/${chosen}/dashboard`);
+                return;
+            } else {
+                // Valid route with orgId -> store it as lastActiveOrg
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('lastActiveOrg', activeOrgId);
+                }
+            }
 
-            setActiveOrgId(chosen);
-            if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, chosen);
             setIsLoading(false);
         })();
-    }, [router]);
+    }, [router, activeOrgId]);
 
     const switchOrg = (orgId: string) => {
-        setActiveOrgId(orgId);
-        if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, orgId);
-        router.refresh();
+        if (typeof window !== 'undefined') localStorage.setItem('lastActiveOrg', orgId);
+
+        // Swap out the current orgId in the path for the new one
+        if (activeOrgId && pathname) {
+            const newPath = pathname.replace(`/org/${activeOrgId}`, `/org/${orgId}`);
+            router.push(newPath);
+            router.refresh(); // Ensure server components re-fetch for the new org
+        } else {
+            router.push(`/org/${orgId}/dashboard`);
+            router.refresh();
+        }
     };
 
     const activeMember = orgs.find(m => m.organization_id === activeOrgId) ?? null;

@@ -39,7 +39,7 @@ export default function SignInPage() {
             setLoading(false);
         } else {
             toast.success(c.toasts.success);
-            router.push(ROUTES.dashboard);
+            router.push('/');
             router.refresh();
         }
     };
@@ -71,13 +71,12 @@ export default function SignInPage() {
                             <div className="space-y-2">
                                 <div className="flex items-center">
                                     <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{c.passwordLabel}</label>
-                                    <button
-                                        type="button"
-                                        onClick={() => router.push(ROUTES.forgotPassword)}
+                                    <Link
+                                        href={ROUTES.forgotPassword}
                                         className="ml-auto text-sm underline-offset-4 hover:underline text-muted-foreground hover:text-primary transition-colors"
                                     >
                                         Forgot password?
-                                    </button>
+                                    </Link>
                                 </div>
                                 <Input type="password" placeholder={c.passwordPlaceholder} {...register('password')} disabled={loading} />
                                 {errors.password && <p className="text-[0.8rem] font-medium text-destructive">{errors.password.message}</p>}

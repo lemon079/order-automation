@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { Button, Card, CardContent, Badge, Skeleton } from '@repo/ui';
 import {
     Plus,
@@ -19,6 +20,8 @@ import content from '@/lib/content.json';
 const c = content.orders;
 
 export default function OrdersPage() {
+    const params = useParams();
+    const orgId = params?.orgId as string;
     const { data, isLoading } = useOrders();
     const orders = data?.orders ?? [];
 
@@ -37,7 +40,7 @@ export default function OrdersPage() {
                     <p className="text-muted-foreground mt-1">{c.subtitle}</p>
                 </div>
                 <Button size="lg" className="shadow-sm hover:shadow-md transition-all" asChild>
-                    <Link href={ROUTES.newOrder}>
+                    <Link href={ROUTES.newOrder(orgId)}>
                         <Plus className="size-5 mr-2" />
                         {c.newOrderLabel}
                     </Link>
@@ -52,7 +55,7 @@ export default function OrdersPage() {
                         const status = getStatusConfig(order.status);
 
                         return (
-                            <Link key={order.id} href={`/orders/${order.id}`}>
+                            <Link key={order.id} href={`/org/${orgId}/orders/${order.id}`}>
                                 <Card className="group hover:shadow-md transition-all duration-200 border-muted/60 hover:border-primary/20 overflow-hidden">
                                     <CardContent className="p-0">
                                         <div className="flex flex-col md:flex-row">

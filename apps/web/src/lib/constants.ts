@@ -19,13 +19,13 @@ export const APP_TAGLINE = "Streamline Your Order Workflow";
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export const ROUTES = {
   home: "/",
-  dashboard: "/dashboard",
-  orders: "/orders",
-  newOrder: "/orders/new",
-  drafts: "/drafts",
-  drivers: "/drivers",
-  customers: "/customers",
-  settings: "/settings",
+  dashboard: (orgId: string) => `/org/${orgId}/dashboard`,
+  orders: (orgId: string) => `/org/${orgId}/orders`,
+  newOrder: (orgId: string) => `/org/${orgId}/orders/new`,
+  drafts: (orgId: string) => `/org/${orgId}/drafts`,
+  drivers: (orgId: string) => `/org/${orgId}/drivers`,
+  customers: (orgId: string) => `/org/${orgId}/customers`,
+  settings: (orgId: string) => `/org/${orgId}/settings`,
   signin: "/signin",
   signup: "/signup",
   onboarding: "/onboarding",
@@ -40,22 +40,22 @@ export const ROUTES = {
 // ─── Onboarding Steps ─────────────────────────────────────────────────────────
 export const ONBOARDING_STEPS = [
   { id: 1, label: "Your Details" },
-  { id: 2, label: "Workspace" },
+  { id: 2, label: "Business" },
   { id: 3, label: "Team" },
 ] as const;
 
 // ─── Sidebar Navigation ───────────────────────────────────────────────────────
-export const NAV_ITEMS = [
-  { name: "Dashboard", href: ROUTES.dashboard, icon: LayoutDashboard },
-  { name: "Order Drafts", href: ROUTES.drafts, icon: ListChecks },
-  { name: "Orders", href: ROUTES.orders, icon: Package },
-  { name: "Drivers", href: ROUTES.drivers, icon: Truck },
-  { name: "Customers", href: ROUTES.customers, icon: Users },
-] as const;
+export const getNavItems = (orgId: string) => [
+  { name: "Dashboard", href: ROUTES.dashboard(orgId), icon: LayoutDashboard },
+  { name: "Order Drafts", href: ROUTES.drafts(orgId), icon: ListChecks },
+  { name: "Orders", href: ROUTES.orders(orgId), icon: Package },
+  { name: "Drivers", href: ROUTES.drivers(orgId), icon: Truck },
+  { name: "Customers", href: ROUTES.customers(orgId), icon: Users },
+];
 
-export const SYSTEM_NAV_ITEMS = [
-  { name: "Settings", href: ROUTES.settings, icon: Settings },
-] as const;
+export const getSystemNavItems = (orgId: string) => [
+  { name: "Settings", href: ROUTES.settings(orgId), icon: Settings },
+];
 
 // ─── Landing Page — Portals (Bento Grid) ─────────────────────────────────────
 export const PORTAL_ITEMS = [

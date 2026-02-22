@@ -1,15 +1,18 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useCreateOrder } from '@repo/shared';
 import { createOrderSchema, type CreateOrderInput } from '@repo/shared';
 import { Button, Input, Label, Card, CardHeader, CardTitle, CardContent, toast } from '@repo/ui';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { ROUTES } from '@/lib/constants';
 
 export default function NewOrderPage() {
     const router = useRouter();
+    const params = useParams();
+    const orgId = params?.orgId as string;
     const { mutateAsync: createOrder, isPending } = useCreateOrder();
 
     const {
@@ -33,7 +36,7 @@ export default function NewOrderPage() {
         try {
             await createOrder(data);
             toast.success('Order created successfully!');
-            router.push('/orders');
+            router.push(ROUTES.orders(orgId));
             router.refresh();
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Failed to create order');
@@ -331,7 +334,7 @@ export default function NewOrderPage() {
                     <Button
                         type="button"
                         variant="outline"
-                        onClick={() => router.push('/orders')}
+                        onClick={() => router.push(ROUTES.orders(orgId))}
                         disabled={isPending}
                     >
                         Cancel

@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { LogOut, User, Menu, ChevronsUpDown, Check, Building2, PlusCircle } from 'lucide-react';
 import {
@@ -14,7 +14,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Package } from 'lucide-react';
-import { NAV_ITEMS, SYSTEM_NAV_ITEMS } from '@/lib/constants';
+import { getNavItems, getSystemNavItems, APP_NAME } from '@/lib/constants';
 import { useOrganization } from '@/contexts/organization-context';
 import content from '@/lib/content.json';
 
@@ -33,62 +33,112 @@ function OrgSwitcher() {
         name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
     return (
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
                 <Button
                     variant="ghost"
-                    className="w-full justify-between px-2 h-12 rounded-lg border border-border/50 hover:bg-muted/50"
+                    className="w-full h-12 px-3 rounded-lg border border-border/50 hover:bg-muted/50"
                 >
-                    <div className="flex items-center gap-2 truncate">
-                        <div className="h-7 w-7 rounded-md bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                            {activeOrg ? getInitials(activeOrg.name) : <Building2 className="h-4 w-4" />}
+                    <div className="flex w-full items-center justify-between gap-3">
+                        {/* Left side */}
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="size-8 rounded-md bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
+                                {activeOrg ? (
+                                    getInitials(activeOrg.name)
+                                ) : (
+                                    <Building2 className="size-4" />
+                                )}
+                            </div>
+
+                            <span className="text-sm font-medium truncate">
+                                {activeOrg?.name ?? "Select Business"}
+                            </span>
                         </div>
-                        <span className="font-medium text-sm truncate">
-                            {activeOrg?.name ?? 'Select Org'}
-                        </span>
+
+                        {/* Right side */}
+                        <ChevronsUpDown className="size-4 text-muted-foreground shrink-0" />
                     </div>
-                    <ChevronsUpDown className="h-4 w-4 text-muted-foreground shrink-0" />
                 </Button>
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent className="w-56" align="start">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">Your organizations</DropdownMenuLabel>
+            <DropdownMenuContent
+                align="start"
+                sideOffset={8}
+                className="
+    w-[--radix-dropdown-menu-trigger-width]
+    min-w-[240px]
+    rounded-xl
+    border
+    bg-popover
+    text-popover-foreground
+    shadow-md
+    p-2
+    z-50
+  "
+            >
+                <DropdownMenuLabel className="px-2 text-xs font-medium text-muted-foreground">
+                    Your businesses
+                </DropdownMenuLabel>
+
                 <DropdownMenuSeparator />
 
                 {orgs.map((member) => {
                     const org = member.organizations;
                     const isActive = org.id === activeOrg?.id;
+
                     return (
                         <DropdownMenuItem
                             key={org.id}
                             onClick={() => switchOrg(member.organization_id)}
-                            className="flex items-center gap-2 cursor-pointer"
+                            className="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
                         >
-                            <div className="h-6 w-6 rounded bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">
+                            <div className="size-8 rounded-md bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
                                 {getInitials(org.name)}
                             </div>
-                            <span className="flex-1 truncate text-sm">{org.name}</span>
-                            <span className="text-xs text-muted-foreground capitalize">{member.role}</span>
-                            {isActive && <Check className="h-4 w-4 text-primary shrink-0" />}
+
+                            <div className="flex flex-col min-w-0 flex-1">
+                                <span className="text-sm truncate">
+                                    {org.name}
+                                </span>
+                                <span className="text-xs text-muted-foreground capitalize">
+                                    {member.role}
+                                </span>
+                            </div>
+
+                            {isActive && (
+                                <Check className="size-4 text-primary shrink-0" />
+                            )}
                         </DropdownMenuItem>
                     );
                 })}
 
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild className="cursor-pointer">
-                    <Link href="/onboarding" className="flex items-center gap-2">
-                        <PlusCircle className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">Create new organization</span>
+
+                <DropdownMenuItem asChild className="px-2 py-2 rounded-md">
+                    <Link
+                        href="/onboarding"
+                        className="flex items-center gap-3"
+                    >
+                        <PlusCircle className="size-4 text-muted-foreground" />
+                        <span className="text-sm">
+                            Create new business
+                        </span>
                     </Link>
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
-    );
+    )
 }
 
 function SidebarContent({ className, onLinkClick }: SidebarContentProps) {
     const pathname = usePathname();
+    const params = useParams();
+    const activeOrgId = params?.orgId as string || '';
     const { user, logout } = useAuth();
+
+    // Safely fallback if no orgId is present yet (e.g. during redirect)
+    const navItems = activeOrgId ? getNavItems(activeOrgId) : [];
+    const systemNavItems = activeOrgId ? getSystemNavItems(activeOrgId) : [];
 
     return (
         <div className={cn('flex h-full flex-col bg-card text-card-foreground', className)}>
@@ -115,7 +165,7 @@ function SidebarContent({ className, onLinkClick }: SidebarContentProps) {
                     {c.menuLabel}
                 </div>
                 <nav className="grid items-start gap-1">
-                    {NAV_ITEMS.map((item) => (
+                    {navItems.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
@@ -127,7 +177,7 @@ function SidebarContent({ className, onLinkClick }: SidebarContentProps) {
                                     : 'text-muted-foreground hover:bg-accent/50'
                             )}
                         >
-                            <item.icon className="h-4 w-4" />
+                            <item.icon className="size-4" />
                             {item.name}
                         </Link>
                     ))}
@@ -140,14 +190,14 @@ function SidebarContent({ className, onLinkClick }: SidebarContentProps) {
                     {c.systemLabel}
                 </div>
                 <nav className="grid items-start gap-1">
-                    {SYSTEM_NAV_ITEMS.map((item) => (
+                    {systemNavItems.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
                             onClick={onLinkClick}
                             className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all text-muted-foreground hover:bg-accent/50"
                         >
-                            <item.icon className="h-4 w-4" />
+                            <item.icon className="size-4" />
                             {item.name}
                         </Link>
                     ))}
@@ -158,7 +208,7 @@ function SidebarContent({ className, onLinkClick }: SidebarContentProps) {
             <div className="border-t p-4">
                 <div className="flex items-center gap-3 mb-3 px-2">
                     <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center shrink-0">
-                        <User className="h-4 w-4 text-muted-foreground" />
+                        <User className="size-4 text-muted-foreground" />
                     </div>
                     <div className="flex-1 overflow-hidden">
                         <p className="text-sm font-medium truncate">{user?.email?.split('@')[0] ?? 'User'}</p>
@@ -166,7 +216,7 @@ function SidebarContent({ className, onLinkClick }: SidebarContentProps) {
                     </div>
                 </div>
                 <Button variant="outline" className="w-full justify-start text-muted-foreground" size="sm" onClick={logout}>
-                    <LogOut className="mr-2 h-4 w-4" /> {c.signOut}
+                    <LogOut className="mr-2 size-4" /> {c.signOut}
                 </Button>
             </div>
         </div>
