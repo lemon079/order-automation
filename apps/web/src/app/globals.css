@@ -293,57 +293,43 @@
   }
 }
 
-/* ─── Phone Input Overrides ─────────────────────────────────────────────────── */
+/* ─── Phone Input Overrides (Shadcn-matched) ───────────────────────────────── */
 .phone-input-wrapper .PhoneInput {
   display: flex;
-  gap: 0.5rem;
 }
 
 .phone-input-wrapper .PhoneInputCountry {
   display: flex;
   align-items: center;
-  padding: 0 0.5rem;
+  gap: 0.25rem;
+  padding: 0 0.75rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--background);
-  height: 2.75rem;
+  border-right: none;
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: var(--muted);
+  height: 2.25rem;
+  transition: border-color 0.15s;
+}
+
+.phone-input-wrapper .PhoneInputCountry:has(+ input:focus) {
+  border-color: var(--ring);
 }
 
 .phone-input-wrapper .PhoneInputCountryIcon {
   width: 1.25rem;
-  height: 0.9rem;
+  height: 0.85rem;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.phone-input-wrapper .PhoneInputCountryIcon--border {
+  box-shadow: none;
+  background: none;
 }
 
 .phone-input-wrapper .PhoneInputCountrySelectArrow {
-  margin-left: 0.25rem;
+  margin-left: 0.125rem;
+  width: 0.35rem;
+  height: 0.35rem;
   opacity: 0.5;
-}
-
-.phone-input-wrapper .PhoneInputInput {
-  flex: 1;
-  height: 2.75rem;
-  width: 100%;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: transparent;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  transition: border-color 0.15s, box-shadow 0.15s;
-  outline: none;
-  color: var(--foreground);
-}
-
-.phone-input-wrapper .PhoneInputInput::placeholder {
-  color: var(--muted-foreground);
-}
-
-.phone-input-wrapper .PhoneInputInput:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px oklch(from var(--ring) l c h / 0.2);
-}
-
-.phone-input-wrapper .PhoneInputInput:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }

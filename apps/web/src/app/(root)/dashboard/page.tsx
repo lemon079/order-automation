@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuth } from '@/lib/auth-context';
+import { useAuth } from '@/contexts/auth-context';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@repo/ui';
 import { Badge } from '@repo/ui';
 import { Package, DollarSign, Truck, Users } from 'lucide-react';

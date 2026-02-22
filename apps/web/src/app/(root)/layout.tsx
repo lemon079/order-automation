@@ -1,5 +1,5 @@
 import { Sidebar, MobileSidebar } from '@/components/layout/Sidebar';
-import { OrganizationProvider } from '@/lib/organization-context';
+import { OrganizationProvider } from '@/contexts/organization-context';
 import content from '@/lib/content.json';
 
 const app = content.app;

@@ -11,11 +11,11 @@ import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
     DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@repo/ui';
-import { useAuth } from '@/lib/auth-context';
+import { useAuth } from '@/contexts/auth-context';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Package } from 'lucide-react';
 import { NAV_ITEMS, SYSTEM_NAV_ITEMS } from '@/lib/constants';
-import { useOrganization } from '@/lib/organization-context';
+import { useOrganization } from '@/contexts/organization-context';
 import content from '@/lib/content.json';
 
 const c = content.sidebar;

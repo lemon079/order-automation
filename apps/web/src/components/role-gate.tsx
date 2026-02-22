@@ -1,7 +1,7 @@
 'use client';
 
 import { ReactNode } from 'react';
-import { useOrganization } from '@/lib/organization-context';
+import { useOrganization } from '@/contexts/organization-context';
 
 type OrgRole = 'owner' | 'admin' | 'member';
 

@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { createQueryClient } from '@repo/shared';
-import { AuthProvider } from '@/lib/auth-context';
-import { ThemeProvider } from '@/components/theme-provider';
+import { AuthProvider } from '@/contexts/auth-context';
 import { Toaster } from '@repo/ui';
+import { ThemeProvider } from './theme-provider';
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
     // Create a QueryClient instance per component mount
@@ -32,5 +32,3 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         </QueryClientProvider>
     );
 }
-
-
