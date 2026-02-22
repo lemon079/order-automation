@@ -6,141 +6,104 @@ import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createBrowserClient, signinSchema, type SigninFormData } from '@repo/shared';
-import { Button, Input, Card, CardHeader, CardTitle, CardDescription, CardContent, toast } from '@repo/ui';
+import { Button, Input, toast } from '@repo/ui';
 import { Package } from 'lucide-react';
+import { ROUTES } from '@/lib/constants';
+import content from '@/lib/content.json';
+import { friendlyError } from '@/lib/errors';
+
+const c = content.auth.signin;
+const app = content.app;
 
 export default function SignInPage() {
     const [loading, setLoading] = useState(false);
-    const [magicLinkLoading, setMagicLinkLoading] = useState(false);
     const router = useRouter();
     const supabase = createBrowserClient();
 
-    const { register, handleSubmit, getValues, formState: { errors } } = useForm<SigninFormData>({
+    const { register, handleSubmit, formState: { errors } } = useForm<SigninFormData>({
         resolver: zodResolver(signinSchema)
     });
 
     const onSubmit = async (data: SigninFormData) => {
         setLoading(true);
-
-        const { error } = await supabase.auth.signInWithPassword({
-            email: data.email,
-            password: data.password,
-        });
+        const { error } = await supabase.auth.signInWithPassword({ email: data.email, password: data.password });
 
         if (error) {
             if (error.message.includes('Email not confirmed')) {
-                toast.error('Please verify your email address before signing in.');
+                toast.error(c.toasts.emailNotConfirmed);
+            } else if (error.message.includes('Invalid login credentials')) {
+                toast.error("Incorrect email or password. If you originally signed up without a password, please use 'Forgot password'.");
             } else {
-                toast.error(error.message);
+                toast.error(friendlyError(error.message));
             }
             setLoading(false);
         } else {
-            toast.success('Welcome back!');
-            router.push('/dashboard');
+            toast.success(c.toasts.success);
+            router.push(ROUTES.dashboard);
             router.refresh();
         }
     };
 
-    const handleMagicLink = async () => {
-        const email = getValues('email');
-        if (!email) {
-            toast.error('Please enter your email first');
-            return;
-        }
-
-        setMagicLinkLoading(true);
-
-        const baseUrl = process.env.NEXT_PUBLIC_API_URL || window.location.origin;
-
-        const { error } = await supabase.auth.signInWithOtp({
-            email,
-            options: {
-                emailRedirectTo: `${baseUrl}/callback?next=/dashboard`,
-            },
-        });
-
-        if (error) {
-            toast.error(error.message);
-        } else {
-            toast.success('Check your email for the magic link!');
-        }
-        setMagicLinkLoading(false);
-    };
-
     return (
-        <div className="min-h-screen flex items-center justify-center bg-linear-to-r from-background via-muted to-primary/5 p-6">
-            <Card className="w-full max-w-md">
-                <CardHeader className="text-center">
-                    <div className="flex items-center justify-center gap-2 mb-4">
-                        <div className="bg-primary text-primary-foreground p-2 rounded-lg">
-                            <Package className="h-6 w-6" />
+        <div className="light grid min-h-svh lg:grid-cols-2 bg-background text-foreground">
+            <div className="flex flex-col gap-4 p-6 md:p-10 relative">
+                <div className="flex justify-center gap-2 md:justify-start">
+                    <Link href="/" className="flex items-center gap-2 font-bold text-xl">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                            <Package className="h-5 w-5" />
                         </div>
-                        <span className="text-2xl font-bold">OrderAuto</span>
-                    </div>
-                    <CardTitle className="text-2xl">Welcome Back</CardTitle>
-                    <CardDescription>Sign in to your account</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Email</label>
-                            <Input
-                                type="email"
-                                placeholder="you@example.com"
-                                {...register('email')}
-                                disabled={loading}
-                            />
-                            {errors.email && (
-                                <p className="text-sm text-destructive">{errors.email.message}</p>
-                            )}
+                        {app.name}
+                    </Link>
+                </div>
+                <div className="flex flex-1 items-center justify-center">
+                    <div className="w-full max-w-sm space-y-6">
+                        <div className="flex flex-col space-y-2 text-center md:text-left">
+                            <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
+                            <p className="text-sm text-muted-foreground">{c.subtitle}</p>
                         </div>
-
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Password</label>
-                            <Input
-                                type="password"
-                                placeholder="••••••••"
-                                {...register('password')}
-                                disabled={loading}
-                            />
-                            {errors.password && (
-                                <p className="text-sm text-destructive">{errors.password.message}</p>
-                            )}
-                        </div>
-
-                        <Button type="submit" className="w-full" disabled={loading}>
-                            {loading ? 'Signing in...' : 'Sign In'}
-                        </Button>
-
-                        <div className="relative">
-                            <div className="absolute inset-0 flex items-center">
-                                <span className="w-full border-t" />
+                        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{c.emailLabel}</label>
+                                <Input type="email" placeholder={c.emailPlaceholder} {...register('email')} disabled={loading} />
+                                {errors.email && <p className="text-[0.8rem] font-medium text-destructive">{errors.email.message}</p>}
                             </div>
-                            <div className="relative flex justify-center text-xs uppercase">
-                                <span className="bg-card px-2 text-muted-foreground">Or</span>
+
+                            <div className="space-y-2">
+                                <div className="flex items-center">
+                                    <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{c.passwordLabel}</label>
+                                    <button
+                                        type="button"
+                                        onClick={() => router.push(ROUTES.forgotPassword)}
+                                        className="ml-auto text-sm underline-offset-4 hover:underline text-muted-foreground hover:text-primary transition-colors"
+                                    >
+                                        Forgot password?
+                                    </button>
+                                </div>
+                                <Input type="password" placeholder={c.passwordPlaceholder} {...register('password')} disabled={loading} />
+                                {errors.password && <p className="text-[0.8rem] font-medium text-destructive">{errors.password.message}</p>}
                             </div>
+
+                            <Button type="submit" className="w-full" disabled={loading}>
+                                {loading ? c.loadingLabel : c.submitLabel}
+                            </Button>
+                        </form>
+
+                        <div className="text-center text-sm">
+                            <span className="text-muted-foreground">{c.noAccount} </span>
+                            <Link href={ROUTES.signup} className="underline underline-offset-4 font-medium hover:text-primary">
+                                {c.signupLink}
+                            </Link>
                         </div>
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full"
-                            onClick={handleMagicLink}
-                            disabled={magicLinkLoading}
-                        >
-                            {magicLinkLoading ? 'Sending...' : 'Send Magic Link'}
-                        </Button>
-                    </form>
-
-                    <div className="mt-6 text-center text-sm">
-                        <span className="text-muted-foreground">Don't have an account? </span>
-                        <Link href="/signup" className="text-primary hover:underline font-medium">
-                            Sign up
-                        </Link>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
+            <div className="relative hidden bg-muted lg:block">
+                <img
+                    src="/auth-image.png"
+                    alt="Warehouse Logistics"
+                    className="absolute inset-0 h-full w-full object-cover"
+                />
+            </div>
         </div>
     );
 }
-

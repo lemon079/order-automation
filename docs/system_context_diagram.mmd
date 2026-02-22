@@ -1,0 +1,20 @@
+C4Context
+    title System Context Diagram - Order Automation System
+
+    Person(admin, "Admin / Business Owner", "Manages orders, drivers, customers, and organization settings via the web dashboard")
+    Person(driver, "Driver", "Views assigned delivery orders and updates delivery status via mobile app")
+    Person(customer, "Customer", "Places orders through WhatsApp messages and phone calls")
+
+    System(oas, "Order Automation System", "Automates order intake, management, driver assignment, and delivery tracking for businesses")
+
+    System_Ext(twilio, "Twilio", "Provides WhatsApp messaging API, voice call recording, and webhook delivery")
+    System_Ext(supabase, "Supabase", "Provides authentication, PostgreSQL database, real-time subscriptions, and edge functions")
+
+    Rel(admin, oas, "Manages orders, drivers, settings", "HTTPS")
+    Rel(driver, oas, "Views & updates deliveries", "HTTPS")
+    Rel(customer, oas, "Places orders", "WhatsApp / Voice")
+
+    Rel(oas, twilio, "Sends messages, receives webhooks", "HTTPS / Webhooks")
+    Rel(oas, supabase, "Stores data, authenticates users", "HTTPS / WebSocket")
+
+    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
