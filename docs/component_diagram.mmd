@@ -1,0 +1,35 @@
+C4Component
+    title Component Diagram - Web Application (Next.js)
+
+    Container_Boundary(webapp, "Web Application") {
+        Component(auth, "Auth Module", "Next.js Pages, Supabase Auth", "Sign-in, sign-up, session management, and protected route middleware")
+        Component(orders, "Orders Module", "React Components, React Query", "Create, view, edit, and manage orders with real-time status updates")
+        Component(drivers, "Drivers Module", "React Components, React Query", "View driver list, manage driver profiles, and track availability")
+        Component(customers, "Customers Module", "React Components, React Query", "View customer list and customer order history")
+        Component(settings, "Settings Module", "React Components, React Query", "Organization settings, team invitations, and notification preferences")
+        Component(dashboard, "Dashboard Module", "React Components", "Overview with order statistics, recent activity, and quick actions")
+        Component(whatsapp, "WhatsApp Integration", "API Routes, Twilio SDK", "Webhook handlers for incoming WhatsApp messages and call transcripts")
+        Component(drafts, "Draft Orders Module", "React Components, React Query", "Review and approve customer order drafts received via WhatsApp")
+
+        Component(sidebar, "Sidebar Navigation", "React Component", "Shared navigation sidebar with route links and user profile")
+        Component(hooks, "API Hooks Layer", "React Query Hooks", "Shared data fetching hooks: useOrders, useDrivers, useAssignments, etc.")
+        Component(supaClient, "Supabase Client", "@repo/shared", "Consolidated Supabase client for auth, database, and real-time")
+    }
+
+    ContainerDb(db, "Supabase PostgreSQL", "Database")
+    Container(supaAuth, "Supabase Auth", "Authentication")
+    Container(twilioApi, "Twilio API", "Messaging")
+
+    Rel(auth, supaAuth, "Authenticates users", "HTTPS")
+    Rel(orders, hooks, "Uses")
+    Rel(drivers, hooks, "Uses")
+    Rel(customers, hooks, "Uses")
+    Rel(settings, hooks, "Uses")
+    Rel(drafts, hooks, "Uses")
+    Rel(hooks, supaClient, "Uses")
+    Rel(supaClient, db, "Queries", "HTTPS")
+    Rel(whatsapp, twilioApi, "Receives webhooks", "HTTPS")
+    Rel(whatsapp, hooks, "Creates draft orders")
+    Rel(dashboard, hooks, "Fetches stats")
+
+    UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")

@@ -1,175 +1,99 @@
-'use client';
-
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@repo/ui';
 import { Badge } from '@repo/ui';
 import { Button } from '@repo/ui';
 import { Users, Mail, Phone, MapPin, Package } from 'lucide-react';
+import { CUSTOMER_STATUS_CONFIG } from '@/lib/constants';
+import content from '@/lib/content.json';
+
+const c = content.customers;
 
 // Mock Customers Data
 const mockCustomers = [
-    {
-        id: 'CUST-001',
-        name: 'Acme Corporation',
-        email: 'contact@acme.com',
-        phone: '+1 555-1001',
-        address: '123 Business Ave, New York, NY 10001',
-        totalOrders: 15,
-        totalSpent: 12450.00,
-        status: 'active'
-    },
-    {
-        id: 'CUST-002',
-        name: 'TechStart Inc',
-        email: 'ops@techstart.com',
-        phone: '+1 555-1002',
-        address: '456 Innovation Dr, San Francisco, CA 94102',
-        totalOrders: 8,
-        totalSpent: 6780.50,
-        status: 'active'
-    },
-    {
-        id: 'CUST-003',
-        name: 'Global Logistics',
-        email: 'info@globallog.com',
-        phone: '+1 555-1003',
-        address: '789 Harbor Blvd, Los Angeles, CA 90012',
-        totalOrders: 23,
-        totalSpent: 18950.00,
-        status: 'active'
-    },
-    {
-        id: 'CUST-004',
-        name: 'RetailMart',
-        email: 'orders@retailmart.com',
-        phone: '+1 555-1004',
-        address: '321 Commerce St, Chicago, IL 60601',
-        totalOrders: 12,
-        totalSpent: 9340.00,
-        status: 'active'
-    },
-    {
-        id: 'CUST-005',
-        name: 'FastShip Co',
-        email: 'shipping@fastship.com',
-        phone: '+1 555-1005',
-        address: '555 Express Way, Miami, FL 33101',
-        totalOrders: 5,
-        totalSpent: 3200.00,
-        status: 'inactive'
-    },
+    { id: 'CUST-001', name: 'Acme Corporation', email: 'contact@acme.com', phone: '+1 555-1001', address: '123 Business Ave, New York, NY 10001', totalOrders: 15, totalSpent: 12450.00, status: 'active' },
+    { id: 'CUST-002', name: 'TechStart Inc', email: 'ops@techstart.com', phone: '+1 555-1002', address: '456 Innovation Dr, San Francisco, CA 94102', totalOrders: 8, totalSpent: 6780.50, status: 'active' },
+    { id: 'CUST-003', name: 'Global Logistics', email: 'info@globallogist.com', phone: '+1 555-1003', address: '789 Commerce Blvd, Chicago, IL 60601', totalOrders: 23, totalSpent: 34200.00, status: 'active' },
+    { id: 'CUST-004', name: 'RetailMax Store', email: 'orders@retailmax.com', phone: '+1 555-1004', address: '321 Retail Park, Houston, TX 77001', totalOrders: 5, totalSpent: 2350.75, status: 'inactive' },
 ];
 
-const statusColors = {
-    active: 'bg-green-500/10 text-green-600 border-green-500/20',
-    inactive: 'bg-gray-500/10 text-gray-600 border-gray-500/20',
-};
-
 export default function CustomersPage() {
-    const activeCount = mockCustomers.filter(c => c.status === 'active').length;
+    const totalCustomers = mockCustomers.length;
+    const activeCustomers = mockCustomers.filter(c => c.status === 'active').length;
     const totalOrders = mockCustomers.reduce((sum, c) => sum + c.totalOrders, 0);
     const totalRevenue = mockCustomers.reduce((sum, c) => sum + c.totalSpent, 0);
 
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold">Customers</h1>
-                    <p className="text-muted-foreground">Manage your customer database</p>
+                    <h1 className="text-3xl font-bold">{c.title}</h1>
+                    <p className="text-muted-foreground">{c.subtitle}</p>
                 </div>
-                <Button>
-                    <Users className="mr-2 h-4 w-4" />
-                    Add Customer
-                </Button>
+                <Button>{c.addCustomerLabel}</Button>
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">Total Customers</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{mockCustomers.length}</div>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">Active</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold text-green-600">{activeCount}</div>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">Total Orders</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{totalOrders}</div>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">${totalRevenue.toLocaleString()}</div>
-                    </CardContent>
-                </Card>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {[
+                    { label: c.stats.total, value: totalCustomers, icon: Users },
+                    { label: c.stats.active, value: activeCustomers, icon: Users },
+                    { label: c.stats.orders, value: totalOrders, icon: Package },
+                    { label: c.stats.revenue, value: `$${totalRevenue.toLocaleString()}`, icon: Package },
+                ].map(({ label, value, icon: Icon }) => (
+                    <Card key={label}>
+                        <CardContent className="p-4">
+                            <div className="flex items-center gap-3">
+                                <Icon className="h-5 w-5 text-muted-foreground" />
+                                <div>
+                                    <p className="text-2xl font-bold">{value}</p>
+                                    <p className="text-xs text-muted-foreground">{label}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+                ))}
             </div>
 
             {/* Customers List */}
             <Card>
                 <CardHeader>
-                    <CardTitle>All Customers</CardTitle>
-                    <CardDescription>Manage customer information and history</CardDescription>
+                    <CardTitle>{c.list.title}</CardTitle>
+                    <CardDescription>{c.list.description}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                         {mockCustomers.map((customer) => (
-                            <div key={customer.id} className="border rounded-lg p-4 hover:bg-muted/50 transition">
-                                <div className="flex items-start justify-between">
-                                    <div className="flex items-start gap-4">
-                                        <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-                                            <Users className="h-6 w-6 text-primary" />
+                            <div key={customer.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition">
+                                <div className="flex items-center gap-4">
+                                    <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center font-semibold text-lg">
+                                        {customer.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                                    </div>
+                                    <div>
+                                        <div className="font-semibold">{customer.name}</div>
+                                        <div className="text-sm text-muted-foreground flex items-center gap-1">
+                                            <Mail className="h-3 w-3" />{customer.email}
                                         </div>
-                                        <div className="space-y-2">
-                                            <div>
-                                                <div className="font-semibold text-lg">{customer.name}</div>
-                                                <div className="text-sm text-muted-foreground">{customer.id}</div>
-                                            </div>
-                                            <div className="space-y-1 text-sm text-muted-foreground">
-                                                <div className="flex items-center gap-2">
-                                                    <Mail className="h-4 w-4" />
-                                                    <span>{customer.email}</span>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <Phone className="h-4 w-4" />
-                                                    <span>{customer.phone}</span>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <MapPin className="h-4 w-4" />
-                                                    <span>{customer.address}</span>
-                                                </div>
-                                            </div>
+                                        <div className="text-sm text-muted-foreground flex items-center gap-1">
+                                            <Phone className="h-3 w-3" />{customer.phone}
                                         </div>
                                     </div>
-                                    <div className="text-right space-y-2">
-                                        <Badge variant="outline" className={statusColors[customer.status as keyof typeof statusColors]}>
-                                            {customer.status}
-                                        </Badge>
-                                        <div className="space-y-1 text-sm">
-                                            <div className="flex items-center gap-2 justify-end text-muted-foreground">
-                                                <Package className="h-4 w-4" />
-                                                <span>{customer.totalOrders} orders</span>
-                                            </div>
-                                            <div className="text-lg font-bold">
-                                                ${customer.totalSpent.toLocaleString()}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground">Total spent</div>
+                                </div>
+                                <div className="flex items-center gap-6">
+                                    <div className="text-center hidden md:block">
+                                        <div className="text-sm text-muted-foreground flex items-center gap-1">
+                                            <MapPin className="h-3 w-3" />{customer.address.split(',')[1]?.trim() ?? ''}
                                         </div>
                                     </div>
+                                    <div className="text-center">
+                                        <div className="font-semibold">{customer.totalOrders}</div>
+                                        <div className="text-xs text-muted-foreground">{c.stats.orders}</div>
+                                    </div>
+                                    <div className="text-center">
+                                        <div className="font-semibold">${customer.totalSpent.toFixed(2)}</div>
+                                        <div className="text-xs text-muted-foreground">{c.spentLabel}</div>
+                                    </div>
+                                    <Badge variant="outline" className={CUSTOMER_STATUS_CONFIG[customer.status]}>
+                                        {customer.status}
+                                    </Badge>
                                 </div>
                             </div>
                         ))}

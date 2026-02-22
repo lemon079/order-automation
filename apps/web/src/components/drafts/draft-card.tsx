@@ -6,6 +6,10 @@ import { OrderDraft } from '@repo/shared';
 import { Phone, MessageCircle, Package, ArrowRight } from 'lucide-react';
 import { ReviewDialog } from './review-dialog';
 import { formatDistanceToNow } from 'date-fns';
+import { RoleGate } from '@/components/role-gate';
+import content from '@/lib/content.json';
+
+const dc = content.drafts;
 
 interface DraftCardProps {
     draft: OrderDraft;
@@ -66,16 +70,16 @@ export function DraftCard({ draft }: DraftCardProps) {
                         {/* Addresses */}
                         <div className="flex flex-col gap-5 flex-1 min-w-0">
                             <div className="space-y-0.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Pickup</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">{dc.addressLabels.pickup}</span>
                                 <p className="text-sm font-medium leading-snug line-clamp-2 wrap-break-word" title={pickup}>
-                                    {pickup || <span className="text-destructive/80 italic">Required</span>}
+                                    {pickup || <span className="text-destructive/80 italic">{dc.requiredLabel}</span>}
                                 </p>
                             </div>
 
                             <div className="space-y-0.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Dropoff</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">{dc.addressLabels.dropoff}</span>
                                 <p className="text-sm font-medium leading-snug line-clamp-2 wrap-break-word" title={dropoff}>
-                                    {dropoff || <span className="text-destructive/80 italic">Required</span>}
+                                    {dropoff || <span className="text-destructive/80 italic">{dc.requiredLabel}</span>}
                                 </p>
                             </div>
                         </div>
@@ -99,13 +103,15 @@ export function DraftCard({ draft }: DraftCardProps) {
 
                 {/* Footer */}
                 <div className="p-3 pt-0 mt-auto">
-                    <Button
-                        className="w-full justify-between"
-                        onClick={() => setReviewOpen(true)}
-                    >
-                        <span className="font-medium">Review Order</span>
-                        <ArrowRight className="h-4 w-4 opacity-50 transition-opacity" />
-                    </Button>
+                    <RoleGate allowedRoles={['owner', 'admin']}>
+                        <Button
+                            className="w-full justify-between"
+                            onClick={() => setReviewOpen(true)}
+                        >
+                            <span className="font-medium">{dc.reviewLabel}</span>
+                            <ArrowRight className="h-4 w-4 opacity-50 transition-opacity" />
+                        </Button>
+                    </RoleGate>
                 </div>
             </Card>
 

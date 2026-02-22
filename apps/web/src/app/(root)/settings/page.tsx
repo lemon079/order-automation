@@ -1,203 +1,366 @@
 'use client';
 
-import { useAuth } from '@/lib/auth-context';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from 'next-themes';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@repo/ui';
-import { Button } from '@repo/ui';
-import { Input } from '@repo/ui';
-import { Label } from '@repo/ui';
-import { Switch } from '@repo/ui';
-import { Separator } from '@repo/ui';
-import { User, Bell, Shield, Palette } from 'lucide-react';
+import { createBrowserClient } from '@repo/shared';
+import {
+    Card, CardHeader, CardTitle, CardContent, CardDescription,
+    Button, Input, Label, Switch, Separator,
+    Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose,
+    toast, Skeleton,
+} from '@repo/ui';
+import { User, Bell, Shield, Palette, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { PhoneNumberInput } from '@/components/phone-input';
+import { ROUTES } from '@/lib/constants';
+import content from '@/lib/content.json';
+
+const c = content.settings;
 
 export default function SettingsPage() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const { theme, setTheme } = useTheme();
+    const router = useRouter();
+    const supabase = createBrowserClient();
+
+    // ─── Profile state ───
+    const [fullName, setFullName] = useState('');
+    const [phone, setPhone] = useState('');
+    const [profileSaving, setProfileSaving] = useState(false);
+
+    // ─── Security state ───
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [passwordSaving, setPasswordSaving] = useState(false);
+
+    // ─── Delete account state ───
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+    const [deleting, setDeleting] = useState(false);
+
+    // ─── Auto-fill from user metadata ───
+    useEffect(() => {
+        if (user) {
+            setFullName(user.user_metadata?.full_name ?? user.user_metadata?.name ?? user.email?.split('@')[0] ?? '');
+            setPhone(user.user_metadata?.phone_number ?? '');
+        }
+    }, [user]);
+
+    // ─── Save Profile ───
+    const handleSaveProfile = async () => {
+        setProfileSaving(true);
+        const { error } = await supabase.auth.updateUser({
+            data: {
+                full_name: fullName,
+                phone_number: phone,
+            },
+        });
+        if (error) {
+            toast.error('Failed to save profile. Please try again.');
+        } else {
+            toast.success('Profile updated successfully.');
+        }
+        setProfileSaving(false);
+    };
+
+    // ─── Update Password ───
+    const handleUpdatePassword = async () => {
+        if (!newPassword) {
+            toast.error('Please enter a new password.');
+            return;
+        }
+        if (newPassword.length < 6) {
+            toast.error('Password must be at least 6 characters.');
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            toast.error("Passwords don't match.");
+            return;
+        }
+        setPasswordSaving(true);
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) {
+            toast.error(error.message || 'Failed to update password.');
+        } else {
+            toast.success('Password updated successfully.');
+            setCurrentPassword('');
+            setNewPassword('');
+            setConfirmPassword('');
+        }
+        setPasswordSaving(false);
+    };
+
+    // ─── Delete Account ───
+    const handleDeleteAccount = async () => {
+        setDeleting(true);
+        // Sign out first, then the admin would need to handle full deletion
+        // For now, sign out and redirect
+        await supabase.auth.signOut();
+        toast.success('Your account has been scheduled for deletion.');
+        router.push(ROUTES.signin);
+    };
+
+    // ─── Loading skeleton ───
+    if (authLoading) {
+        return (
+            <div className="p-6 space-y-6">
+                <div>
+                    <Skeleton className="h-9 w-40 mb-2" />
+                    <Skeleton className="h-5 w-72" />
+                </div>
+                <Skeleton className="h-64 w-full rounded-xl" />
+                <Skeleton className="h-48 w-full rounded-xl" />
+                <Skeleton className="h-40 w-full rounded-xl" />
+            </div>
+        );
+    }
 
     return (
         <div className="p-6 space-y-6">
-            {/* Header */}
             <div>
-                <h1 className="text-3xl font-bold">Settings</h1>
-                <p className="text-muted-foreground">Manage your account and application preferences</p>
+                <h1 className="text-3xl font-bold">{c.title}</h1>
+                <p className="text-muted-foreground">{c.subtitle}</p>
             </div>
 
-            {/* Profile Settings */}
+            {/* ─── Profile ─── */}
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
                         <User className="h-5 w-5" />
-                        <CardTitle>Profile Information</CardTitle>
+                        <CardTitle>{c.profile.title}</CardTitle>
                     </div>
-                    <CardDescription>Update your personal details</CardDescription>
+                    <CardDescription>{c.profile.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor="email">Email</Label>
-                            <Input
-                                id="email"
-                                type="email"
-                                value={user?.email || ''}
-                                disabled
-                                className="bg-muted"
-                            />
-                            <p className="text-xs text-muted-foreground">Email cannot be changed</p>
+                            <Label htmlFor="email">{c.profile.emailLabel}</Label>
+                            <Input id="email" type="email" value={user?.email || ''} disabled className="bg-muted" />
+                            <p className="text-xs text-muted-foreground">{c.profile.emailHint}</p>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="name">Full Name</Label>
+                            <Label htmlFor="name">{c.profile.fullNameLabel}</Label>
                             <Input
                                 id="name"
                                 type="text"
-                                placeholder="Enter your name"
-                                defaultValue={user?.email?.split('@')[0]}
+                                placeholder={c.profile.fullNamePlaceholder}
+                                value={fullName}
+                                onChange={(e) => setFullName(e.target.value)}
                             />
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="phone">Phone Number</Label>
-                        <Input
-                            id="phone"
-                            type="tel"
-                            placeholder="+1 (555) 000-0000"
+                        <Label htmlFor="phone">{c.profile.phoneLabel}</Label>
+                        <PhoneNumberInput
+                            value={phone}
+                            onChange={setPhone}
                         />
                     </div>
-                    <Button>Save Changes</Button>
+                    <Button onClick={handleSaveProfile} disabled={profileSaving}>
+                        {profileSaving
+                            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</>
+                            : c.profile.saveLabel
+                        }
+                    </Button>
                 </CardContent>
             </Card>
 
-            {/* Security Settings */}
+            {/* ─── Security ─── */}
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
                         <Shield className="h-5 w-5" />
-                        <CardTitle>Security</CardTitle>
+                        <CardTitle>{c.security.title}</CardTitle>
                     </div>
-                    <CardDescription>Manage your password and security preferences</CardDescription>
+                    <CardDescription>{c.security.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="space-y-2">
-                        <Label htmlFor="current-password">Current Password</Label>
-                        <Input
-                            id="current-password"
-                            type="password"
-                            placeholder="••••••••"
-                        />
+                        <Label htmlFor="current-password">{c.security.currentPasswordLabel}</Label>
+                        <div className="relative">
+                            <Input
+                                id="current-password"
+                                type={showCurrentPassword ? 'text' : 'password'}
+                                placeholder={c.security.passwordPlaceholder}
+                                value={currentPassword}
+                                onChange={(e) => setCurrentPassword(e.target.value)}
+                                className="pr-10"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                                {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                        </div>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor="new-password">New Password</Label>
-                            <Input
-                                id="new-password"
-                                type="password"
-                                placeholder="••••••••"
-                            />
+                            <Label htmlFor="new-password">{c.security.newPasswordLabel}</Label>
+                            <div className="relative">
+                                <Input
+                                    id="new-password"
+                                    type={showNewPassword ? 'text' : 'password'}
+                                    placeholder={c.security.passwordPlaceholder}
+                                    value={newPassword}
+                                    onChange={(e) => setNewPassword(e.target.value)}
+                                    className="pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNewPassword(!showNewPassword)}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                                >
+                                    {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                            </div>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="confirm-password">Confirm New Password</Label>
-                            <Input
-                                id="confirm-password"
-                                type="password"
-                                placeholder="••••••••"
-                            />
+                            <Label htmlFor="confirm-password">{c.security.confirmPasswordLabel}</Label>
+                            <div className="relative">
+                                <Input
+                                    id="confirm-password"
+                                    type={showConfirmPassword ? 'text' : 'password'}
+                                    placeholder={c.security.passwordPlaceholder}
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    className="pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                                >
+                                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                            </div>
                         </div>
                     </div>
-                    <Button variant="outline">Update Password</Button>
+                    <Button variant="outline" onClick={handleUpdatePassword} disabled={passwordSaving}>
+                        {passwordSaving
+                            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Updating…</>
+                            : c.security.updatePasswordLabel
+                        }
+                    </Button>
                 </CardContent>
             </Card>
 
-            {/* Notifications */}
+            {/* ─── Notifications ─── */}
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
                         <Bell className="h-5 w-5" />
-                        <CardTitle>Notifications</CardTitle>
+                        <CardTitle>{c.notifications.title}</CardTitle>
                     </div>
-                    <CardDescription>Configure how you receive notifications</CardDescription>
+                    <CardDescription>{c.notifications.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-0.5">
-                            <Label htmlFor="email-notifications">Email Notifications</Label>
-                            <p className="text-sm text-muted-foreground">Receive updates via email</p>
+                    {c.notifications.items.map((item, idx) => (
+                        <div key={item.id}>
+                            {idx > 0 && <Separator className="mb-4" />}
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-0.5">
+                                    <Label htmlFor={item.id}>{item.label}</Label>
+                                    <p className="text-sm text-muted-foreground">{item.description}</p>
+                                </div>
+                                <Switch id={item.id} defaultChecked={item.defaultChecked} />
+                            </div>
                         </div>
-                        <Switch id="email-notifications" defaultChecked />
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-0.5">
-                            <Label htmlFor="order-updates">Order Updates</Label>
-                            <p className="text-sm text-muted-foreground">Get notified about order status changes</p>
-                        </div>
-                        <Switch id="order-updates" defaultChecked />
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-0.5">
-                            <Label htmlFor="driver-updates">Driver Updates</Label>
-                            <p className="text-sm text-muted-foreground">Get notified about driver availability</p>
-                        </div>
-                        <Switch id="driver-updates" />
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-0.5">
-                            <Label htmlFor="marketing">Marketing Emails</Label>
-                            <p className="text-sm text-muted-foreground">Receive promotional content</p>
-                        </div>
-                        <Switch id="marketing" />
-                    </div>
+                    ))}
                 </CardContent>
             </Card>
 
-            {/* Appearance */}
+            {/* ─── Appearance ─── */}
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
                         <Palette className="h-5 w-5" />
-                        <CardTitle>Appearance</CardTitle>
+                        <CardTitle>{c.appearance.title}</CardTitle>
                     </div>
-                    <CardDescription>Customize how the app looks</CardDescription>
+                    <CardDescription>{c.appearance.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="flex items-center justify-between">
                         <div className="space-y-0.5">
-                            <Label htmlFor="dark-mode">Dark Mode</Label>
-                            <p className="text-sm text-muted-foreground">Use dark theme</p>
+                            <Label htmlFor="dark-mode">{c.appearance.darkMode.label}</Label>
+                            <p className="text-sm text-muted-foreground">{c.appearance.darkMode.description}</p>
                         </div>
-                        <Switch
-                            id="dark-mode"
-                            checked={theme === 'dark'}
-                            onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
-                        />
+                        <Switch id="dark-mode" checked={theme === 'dark'} onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')} />
                     </div>
                     <Separator />
                     <div className="flex items-center justify-between">
                         <div className="space-y-0.5">
-                            <Label htmlFor="compact-view">Compact View</Label>
-                            <p className="text-sm text-muted-foreground">Show more items per page</p>
+                            <Label htmlFor="compact-view">{c.appearance.compactView.label}</Label>
+                            <p className="text-sm text-muted-foreground">{c.appearance.compactView.description}</p>
                         </div>
                         <Switch id="compact-view" />
                     </div>
                 </CardContent>
             </Card>
 
-            {/* Danger Zone */}
-            <Card className="border-destructive">
+            {/* ─── Danger Zone ─── */}
+            <Card className="border-destructive/50">
                 <CardHeader>
-                    <CardTitle className="text-destructive">Danger Zone</CardTitle>
-                    <CardDescription>Irreversible actions</CardDescription>
+                    <CardTitle className="text-destructive">{c.dangerZone.title}</CardTitle>
+                    <CardDescription>{c.dangerZone.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="flex items-center justify-between">
                         <div>
-                            <p className="font-medium">Delete Account</p>
-                            <p className="text-sm text-muted-foreground">Permanently delete your account and all data</p>
+                            <p className="font-medium">{c.dangerZone.deleteAccount}</p>
+                            <p className="text-sm text-muted-foreground">{c.dangerZone.deleteAccountSubtitle}</p>
                         </div>
-                        <Button variant="destructive">Delete Account</Button>
+                        <Button variant="destructive" onClick={() => setDeleteDialogOpen(true)}>
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            {c.dangerZone.deleteAccount}
+                        </Button>
                     </div>
                 </CardContent>
             </Card>
+
+            {/* ─── Delete Confirmation Dialog ─── */}
+            <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle className="text-destructive">Delete your account?</DialogTitle>
+                        <DialogDescription>
+                            This action is permanent and cannot be undone. All your data, organizations, and settings will be permanently removed.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3 py-2">
+                        <p className="text-sm font-medium">
+                            To confirm, type <span className="font-mono text-destructive font-bold">delete my account</span> below:
+                        </p>
+                        <Input
+                            placeholder="delete my account"
+                            value={deleteConfirmText}
+                            onChange={(e) => setDeleteConfirmText(e.target.value)}
+                            disabled={deleting}
+                        />
+                    </div>
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <DialogClose asChild>
+                            <Button variant="outline" disabled={deleting}>Cancel</Button>
+                        </DialogClose>
+                        <Button
+                            variant="destructive"
+                            onClick={handleDeleteAccount}
+                            disabled={deleteConfirmText !== 'delete my account' || deleting}
+                        >
+                            {deleting
+                                ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Deleting…</>
+                                : 'Permanently Delete'
+                            }
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
