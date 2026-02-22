@@ -99,7 +99,7 @@ export default function SignInPage() {
             </div>
             <div className="relative hidden bg-muted lg:block">
                 <img
-                    src="/auth-image.png"
+                    src="/auth-image.webp"
                     alt="Warehouse Logistics"
                     className="absolute inset-0 h-full w-full object-cover"
                 />

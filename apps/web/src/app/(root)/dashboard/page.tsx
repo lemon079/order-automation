@@ -1,6 +1,4 @@
-'use client';
-
-import { useAuth } from '@/contexts/auth-context';
+import { createClient } from '@repo/shared/supabase/server';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@repo/ui';
 import { Badge } from '@repo/ui';
 import { Package, DollarSign, Truck, Users } from 'lucide-react';
@@ -22,8 +20,9 @@ const mockDrivers = [
     { id: 'DRV-003', name: 'Mike Wilson', status: 'offline', deliveries: 15 },
 ];
 
-export default function DashboardPage() {
-    const { user } = useAuth();
+export default async function DashboardPage() {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
     const totalSales = mockOrders.reduce((sum, order) => sum + order.total, 0);
     const activeDrivers = mockDrivers.filter(d => d.status === 'active').length;

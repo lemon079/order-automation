@@ -1,5 +1,3 @@
-'use client';
-
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@repo/ui';
 import { Badge } from '@repo/ui';
 import { Button } from '@repo/ui';
