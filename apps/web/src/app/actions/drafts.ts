@@ -5,7 +5,7 @@ import {
   createServiceRoleClient,
 } from "@repo/shared/supabase/server";
 import { revalidatePath } from "next/cache";
-import { CreateOrderInput, OrderDraft } from "@repo/shared";
+import { CreateOrderInput, OrderDraft, ApiResponse } from "@repo/shared";
 import { friendlyError } from "@/lib/errors";
 
 /**
@@ -54,7 +54,7 @@ export async function getPendingDrafts(): Promise<OrderDraft[]> {
 export async function approveDraft(
   draftId: string,
   orderData: CreateOrderInput,
-) {
+): Promise<ApiResponse<{ orderId: string }>> {
   console.log("[approveDraft] Starting approval for draft:", draftId);
   console.log("[approveDraft] Order data:", JSON.stringify(orderData, null, 2));
 
@@ -87,7 +87,11 @@ export async function approveDraft(
 
   if (orderError) {
     console.error("[approveDraft] Error creating order:", orderError);
-    return { success: false, error: friendlyError(orderError.message) };
+    return {
+      status: 500,
+      data: null,
+      message: friendlyError(orderError.message),
+    };
   }
 
   console.log("[approveDraft] Order created successfully:", order.id);
@@ -122,15 +126,18 @@ export async function approveDraft(
     console.error("Error updating draft status:", updateError);
   }
 
-  revalidatePath("/drafts");
-  revalidatePath("/orders");
-  return { success: true, orderId: order.id };
+  revalidatePath("/", "layout");
+  return {
+    status: 200,
+    data: { orderId: order.id },
+    message: "Order approved successfully",
+  };
 }
 
 /**
  * Reject/Archive a draft
  */
-export async function rejectDraft(draftId: string) {
+export async function rejectDraft(draftId: string): Promise<ApiResponse<null>> {
   const supabase = await createClient();
 
   const { error } = await supabase
@@ -140,9 +147,9 @@ export async function rejectDraft(draftId: string) {
 
   if (error) {
     console.error("Error rejecting draft:", error);
-    return { success: false, error: friendlyError(error.message) };
+    return { status: 500, data: null, message: friendlyError(error.message) };
   }
 
-  revalidatePath("/drafts");
-  return { success: true };
+  revalidatePath("/", "layout");
+  return { status: 200, data: null, message: "Draft rejected successfully" };
 }

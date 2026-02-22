@@ -1,4 +1,9 @@
-import type { Order, OrderStatus, CreateOrderInput, UpdateOrderInput } from '../schemas/order';
+import type {
+  Order,
+  OrderStatus,
+  CreateOrderInput,
+  UpdateOrderInput,
+} from "../schemas/order";
 
 /**
  * API Request & Response Types
@@ -10,39 +15,49 @@ import type { Order, OrderStatus, CreateOrderInput, UpdateOrderInput } from '../
 // ==========================
 
 export interface GetOrdersParams {
-    status?: OrderStatus;
-    limit?: number;
-    offset?: number;
+  status?: OrderStatus;
+  limit?: number;
+  offset?: number;
 }
 
 export interface GetOrdersResponse {
-    orders: Order[];
-    total: number;
-    limit: number;
-    offset: number;
+  orders: Order[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
-export interface CreateOrderRequest extends CreateOrderInput { }
+export interface CreateOrderRequest extends CreateOrderInput {}
 
-export interface CreateOrderResponse extends Order { }
+export interface CreateOrderResponse extends Order {}
 
-export interface UpdateOrderRequest extends UpdateOrderInput { }
+export interface UpdateOrderRequest extends UpdateOrderInput {}
 
-export interface UpdateOrderResponse extends Order { }
+export interface UpdateOrderResponse extends Order {}
 
-export interface GetOrderByIdResponse extends Order { }
+export interface GetOrderByIdResponse extends Order {}
 
 // ==========================
 // Error Response Types
 // ==========================
 
 export interface ApiErrorResponse {
-    error: string;
-    details?: any;
+  error: string;
+  details?: any;
 }
 
 export interface ApiError {
-    status: number;
-    message: string;
-    details?: any;
+  status: number;
+  message: string;
+  details?: any;
+}
+
+// ==========================
+// Standard Backend Response
+// ==========================
+
+export interface ApiResponse<T = any> {
+  status: number;
+  data: T | null;
+  message: string;
 }

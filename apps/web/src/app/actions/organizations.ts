@@ -7,6 +7,7 @@ import {
 import { revalidatePath } from "next/cache";
 import { ROUTES } from "@/lib/constants";
 import { friendlyError } from "@/lib/errors";
+import { ApiResponse } from "@repo/shared";
 
 export interface Organization {
   id: string;
@@ -47,7 +48,7 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
 
 export async function createOrganization(
   name: string,
-): Promise<{ success: boolean; orgId?: string; error?: string }> {
+): Promise<ApiResponse<{ orgId: string }>> {
   // Verify the caller is authenticated using the cookie-based client
   const authClient = await createClient();
   const {
@@ -57,8 +58,9 @@ export async function createOrganization(
 
   if (authError || !user) {
     return {
-      success: false,
-      error: "You must be signed in to create an organization.",
+      status: 401,
+      data: null,
+      message: "You must be signed in to create a business.",
     };
   }
 
@@ -78,8 +80,9 @@ export async function createOrganization(
 
   if (alreadyExists) {
     return {
-      success: false,
-      error: "You already have an organization with that name.",
+      status: 400,
+      data: null,
+      message: "You already have a business with that name.",
     };
   }
 
@@ -109,11 +112,19 @@ export async function createOrganization(
         .single();
 
       if (org2Error) {
-        return { success: false, error: friendlyError(org2Error.message) };
+        return {
+          status: 500,
+          data: null,
+          message: friendlyError(org2Error.message),
+        };
       }
       finalOrg = org2;
     } else {
-      return { success: false, error: friendlyError(orgError.message) };
+      return {
+        status: 500,
+        data: null,
+        message: friendlyError(orgError.message),
+      };
     }
   }
 
@@ -125,9 +136,17 @@ export async function createOrganization(
   if (memberError) {
     // Roll back the org if membership insert fails
     await supabase.from("organizations").delete().eq("id", finalOrg!.id);
-    return { success: false, error: friendlyError(memberError.message) };
+    return {
+      status: 500,
+      data: null,
+      message: friendlyError(memberError.message),
+    };
   }
 
-  revalidatePath(ROUTES.dashboard);
-  return { success: true, orgId: finalOrg!.id };
+  revalidatePath(ROUTES.dashboard(finalOrg!.id));
+  return {
+    status: 200,
+    data: { orgId: finalOrg!.id },
+    message: "Business created successfully.",
+  };
 }

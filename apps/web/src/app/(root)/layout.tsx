@@ -1,28 +1,16 @@
-import { Sidebar, MobileSidebar } from '@/components/layout/Sidebar';
-import { OrganizationProvider } from '@/contexts/organization-context';
-import content from '@/lib/content.json';
+import { redirect } from 'next/navigation';
 
-const app = content.app;
-
-export default function DashboardLayout({
+export default function RootLayout({
     children,
 }: {
     children: React.ReactNode;
 }) {
+    // If users somehow hit a page in (root) that isn't mapped,
+    // they should be redirected, but (root) acts as a generic layout.
+    // Dashboard and everything else is inside (root)/org/[orgId]
     return (
-        <OrganizationProvider>
-            <div className="flex h-screen flex-col md:flex-row">
-                <Sidebar />
-
-                <div className="md:hidden flex items-center p-4 border-b bg-card">
-                    <MobileSidebar />
-                    <span className="font-bold text-lg ml-2">{app.name}</span>
-                </div>
-
-                <main className="flex-1 overflow-auto p-4 md:p-8 bg-muted/10">
-                    {children}
-                </main>
-            </div>
-        </OrganizationProvider>
+        <div className="min-h-screen bg-background text-foreground">
+            {children}
+        </div>
     );
 }

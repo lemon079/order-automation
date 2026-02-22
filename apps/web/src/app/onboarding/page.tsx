@@ -22,6 +22,7 @@ export default function OnboardingPage() {
     const [orgName, setOrgName] = useState('');
     const [inviteEmail, setInviteEmail] = useState('');
     const [invitees, setInvitees] = useState<string[]>([]);
+    const [createdOrgId, setCreatedOrgId] = useState<string | null>(null);
 
     // --- Step 1: Contact Details ---
     const handleStep1 = async (e: React.FormEvent) => {
@@ -37,17 +38,18 @@ export default function OnboardingPage() {
         setCurrentStep(2);
     };
 
-    // --- Step 2: Workspace Setup ---
+    // --- Step 2: Business Setup ---
     const handleStep2 = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!orgName.trim()) { toast.error('Please enter your business name.'); return; }
         setLoading(true);
         const result = await createOrganization(orgName.trim());
-        if (!result.success) {
-            toast.error(result.error ?? 'Something went wrong. Please try again.');
+        if (result.status !== 200) {
+            toast.error(result.message ?? 'Something went wrong. Please try again.');
             setLoading(false);
             return;
         }
+        if (result.data?.orgId) setCreatedOrgId(result.data.orgId);
         setLoading(false);
         setCurrentStep(3);
     };
@@ -69,8 +71,8 @@ export default function OnboardingPage() {
         e?.preventDefault();
         setLoading(true);
         // TODO: Implement actual invite sending via Supabase inviteUserByEmail
-        toast.success('Workspace created! Welcome aboard 🎉');
-        router.push(ROUTES.dashboard);
+        toast.success('Business created! Welcome aboard 🎉');
+        router.push(createdOrgId ? ROUTES.dashboard(createdOrgId) : '/');
         router.refresh();
     };
 
@@ -151,11 +153,11 @@ export default function OnboardingPage() {
                         </>
                     )}
 
-                    {/* ─── Step 2: Workspace Setup ─── */}
+                    {/* ─── Step 2: Business Setup ─── */}
                     {currentStep === 2 && (
                         <>
                             <div className="space-y-1.5 mb-5">
-                                <h1 className="text-xl font-semibold tracking-tight">Set up your workspace</h1>
+                                <h1 className="text-xl font-semibold tracking-tight">Set up your business</h1>
                                 <p className="text-sm text-muted-foreground">Create your business on OrderAuto. Your team will see this name.</p>
                             </div>
                             <Separator className="mb-5" />

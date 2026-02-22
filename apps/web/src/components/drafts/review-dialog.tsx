@@ -85,7 +85,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
         setSubmitting(true);
         try {
             const result = await approveDraft(draft.id, data);
-            if (result.success) {
+            if (result.status === 200) {
                 toast.success('Order created successfully');
                 // Invalidate React Query cache for orders
                 queryClient.invalidateQueries({ queryKey: ['orders'] });
@@ -93,7 +93,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
                 router.refresh();
                 onOpenChange(false);
             } else {
-                toast.error(result.error ?? 'Failed to approve the order. Please try again.');
+                toast.error(result.message ?? 'Failed to approve the order. Please try again.');
             }
         } catch (error) {
             toast.error('An unexpected error occurred');
@@ -108,11 +108,11 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
         setSubmitting(true);
         try {
             const result = await rejectDraft(draft.id);
-            if (result.success) {
+            if (result.status === 200) {
                 toast.success('Draft rejected');
                 onOpenChange(false);
             } else {
-                toast.error(result.error ?? 'Failed to reject the draft. Please try again.');
+                toast.error(result.message ?? 'Failed to reject the draft. Please try again.');
             }
         } catch (error) {
             toast.error('An unexpected error occurred');
