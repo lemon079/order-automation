@@ -19,6 +19,7 @@ export const APP_TAGLINE = "Streamline Your Order Workflow";
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export const ROUTES = {
   home: "/",
+  dashboardRoot: "/dashboard",
   dashboard: (orgId: string) => `/org/${orgId}/dashboard`,
   orders: (orgId: string) => `/org/${orgId}/orders`,
   newOrder: (orgId: string) => `/org/${orgId}/orders/new`,
