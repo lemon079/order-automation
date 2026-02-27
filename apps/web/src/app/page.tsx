@@ -3,7 +3,7 @@ import { Button } from '@repo/ui';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@repo/ui';
 import { ArrowRight, Package } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { PORTAL_ITEMS, FEATURE_ITEMS } from '@/lib/constants';
+import { PORTAL_ITEMS, FEATURE_ITEMS, ROUTES } from '@/lib/constants';
 import content from '@/lib/content.json';
 
 const c = content.landing;
