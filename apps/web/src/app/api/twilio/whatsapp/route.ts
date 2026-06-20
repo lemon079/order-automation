@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@repo/shared/supabase/server";
 import { executeCallIntake, ValidationIssue } from "@repo/langgraph";
+import { validateTwilioRequest } from "@/lib/twilio-validate";
 
 /**
  * POST /api/twilio/whatsapp
@@ -18,6 +19,16 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
 
     console.log("formData", formData);
+
+    // Convert FormData to plain object for signature validation
+    const bodyParams: Record<string, string> = {};
+    formData.forEach((value, key) => {
+      bodyParams[key] = value.toString();
+    });
+
+    // Validate Twilio signature — rejects forged requests
+    const validationError = await validateTwilioRequest(request, bodyParams);
+    if (validationError) return validationError;
 
     // Extract Twilio WhatsApp data
     const from = formData.get("From") as string; // e.g., "whatsapp:+923001234567"

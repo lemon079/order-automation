@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validateTwilioRequest } from "@/lib/twilio-validate";
 
 /**
  * POST /api/twilio/voice
@@ -10,10 +11,23 @@ import { NextRequest, NextResponse } from "next/server";
  * 3. Send recording + transcript to /api/twilio/recording when complete
  */
 export async function POST(request: NextRequest) {
-  // Get the base URL for callbacks
-  const host = request.headers.get("host") || "localhost:3000";
-  const protocol = host.includes("localhost") ? "http" : "https";
-  const baseUrl = `${protocol}://${host}`;
+  try {
+    const formData = await request.formData();
+
+    // Convert FormData to plain object for signature validation
+    const bodyParams: Record<string, string> = {};
+    formData.forEach((value, key) => {
+      bodyParams[key] = value.toString();
+    });
+
+    // Validate Twilio signature — rejects forged requests
+    const validationError = await validateTwilioRequest(request, bodyParams);
+    if (validationError) return validationError;
+
+    // Get the base URL for callbacks
+    const host = request.headers.get("host") || "localhost:3000";
+    const protocol = host.includes("localhost") ? "http" : "https";
+    const baseUrl = `${protocol}://${host}`;
 
   // TwiML response
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -36,9 +50,13 @@ export async function POST(request: NextRequest) {
   </Say>
 </Response>`;
 
-  return new NextResponse(twiml, {
-    headers: {
-      "Content-Type": "application/xml",
-    },
-  });
+    return new NextResponse(twiml, {
+      headers: {
+        "Content-Type": "application/xml",
+      },
+    });
+  } catch (error) {
+    console.error("[Voice Webhook] Error:", error);
+    return new NextResponse("Error processing call", { status: 500 });
+  }
 }

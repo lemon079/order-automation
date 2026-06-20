@@ -29,6 +29,7 @@
     "react-dom": "19.2.0",
     "react-hook-form": "^7.67.0",
     "react-phone-number-input": "^3.4.12",
+    "twilio": "^6.0.2",
     "zod": "^4.1.13"
   },
   "devDependencies": {
