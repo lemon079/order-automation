@@ -1,28 +1,36 @@
+import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useAuth } from '../../lib/auth';
+import { Phone, User } from 'lucide-react-native';
 
 export default function Profile() {
-    const { user, signOut } = useAuth();
+    const { driver, signOut } = useAuth();
 
     return (
         <View style={styles.container}>
             <View style={styles.header}>
                 <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{user?.email?.[0].toUpperCase()}</Text>
+                    <Text style={styles.avatarText}>
+                        {driver?.name?.[0]?.toUpperCase() || 'D'}
+                    </Text>
                 </View>
-                <Text style={styles.email}>{user?.email}</Text>
+                <Text style={styles.name}>{driver?.name || 'Delivery Driver'}</Text>
+                
+                <View style={styles.phoneRow}>
+                    <Phone size={14} color="#666" style={{ marginRight: 6 }} />
+                    <Text style={styles.phoneText}>{driver?.phone_number || 'No phone registered'}</Text>
+                </View>
             </View>
 
             <View style={styles.section}>
-                <TouchableOpacity style={styles.menuItem}>
-                    <Text style={styles.menuText}>Account Settings</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.menuItem}>
-                    <Text style={styles.menuText}>Notifications</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.menuItem}>
-                    <Text style={styles.menuText}>Help & Support</Text>
-                </TouchableOpacity>
+                <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>WhatsApp</Text>
+                    <Text style={styles.infoValue}>{driver?.whatsapp_number || 'N/A'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Driver ID</Text>
+                    <Text style={styles.infoValue} numberOfLines={1}>{driver?.id || 'N/A'}</Text>
+                </View>
             </View>
 
             <TouchableOpacity style={styles.signOutButton} onPress={() => signOut()}>
@@ -42,7 +50,7 @@ const styles = StyleSheet.create({
         padding: 30,
         alignItems: 'center',
         borderBottomWidth: 1,
-        borderBottomColor: '#ddd',
+        borderBottomColor: '#e5e5e5',
     },
     avatar: {
         width: 80,
@@ -52,37 +60,68 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: 16,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+        elevation: 2,
     },
     avatarText: {
         color: 'white',
         fontSize: 32,
         fontWeight: 'bold',
     },
-    email: {
-        fontSize: 18,
-        fontWeight: '600',
-        color: '#333',
+    name: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: '#1a1a1a',
+    },
+    phoneRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 6,
+    },
+    phoneText: {
+        fontSize: 14,
+        color: '#666',
     },
     section: {
         marginTop: 20,
         backgroundColor: 'white',
-        paddingVertical: 10,
-    },
-    menuItem: {
-        padding: 16,
+        paddingHorizontal: 16,
+        borderTopWidth: 1,
         borderBottomWidth: 1,
-        borderBottomColor: '#f0f0f0',
+        borderColor: '#e5e5e5',
     },
-    menuText: {
-        fontSize: 16,
+    infoRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 15,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f3f4f6',
+    },
+    infoLabel: {
+        fontSize: 15,
+        color: '#666',
+        fontWeight: '500',
+    },
+    infoValue: {
+        fontSize: 15,
         color: '#333',
+        fontWeight: '600',
+        maxWidth: '70%',
     },
     signOutButton: {
         margin: 20,
         backgroundColor: '#ff3b30',
         padding: 16,
-        borderRadius: 8,
+        borderRadius: 10,
         alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+        elevation: 2,
     },
     signOutText: {
         color: 'white',

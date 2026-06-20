@@ -43,7 +43,7 @@ export async function updateSession(request: NextRequest) {
     "/forgot-password",
     "/reset-password",
   ];
-  const publicApiPrefixes = ["/api/twilio", "/api/process-calls"];
+  const publicApiPrefixes = ["/api/twilio", "/api/process-calls", "/api/driver"];
 
   const isPublicPath = publicPaths.some(
     (path) => request.nextUrl.pathname === path,

@@ -96,7 +96,8 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
   4. "Mark Delivered" → order closes, active_order_count decrements, customer gets WhatsApp confirmation
   5. New assignment while app is open → banner notification appears
   6. 4-digit PIN login authenticates against drivers table
-**Plans**: TBD
+**Plans**:
+- [x] 06-01: PIN login, Next.js REST API, JWT session persistence, order list, status update action, address maps linking
 
 ### Phase 7: Business Onboarding & Multi-Tenancy
 **Goal**: Allow a new business to sign up and immediately start receiving orders, without manual DB seeding.
@@ -173,7 +174,7 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
 | 3. LangGraph — Complete Order Pipeline | 1/1 | Complete | 2026-06-20 |
 | 4. Dashboard — Real-Time Kanban | 1/1 | Complete | 2026-06-20 |
 | 5. Driver Management — Dashboard CRUD | 0/0 | Not started | - |
-| 6. Driver Mobile App — Order Management | 0/0 | Not started | - |
+| 6. Driver Mobile App — Order Management | 1/1 | Complete | 2026-06-21 |
 | 7. Business Onboarding & Multi-Tenancy | 0/0 | Not started | - |
 | 8. LLM Decision & Prompt Tuning | 0/0 | Not started | - |
 | 9. Error Handling & Production Hardening | 0/0 | Not started | - |
