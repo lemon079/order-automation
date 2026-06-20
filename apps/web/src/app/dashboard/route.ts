@@ -27,7 +27,6 @@ export async function GET(request: Request) {
     );
   }
 
-  // If no org found, maybe redirect to an onboarding or create-org page
-  // For now, fallback to root or a placeholder
-  return NextResponse.redirect(`${origin}/`);
+  // If no org found, redirect to onboarding page
+  return NextResponse.redirect(`${origin}/onboarding`);
 }
