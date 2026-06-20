@@ -1,40 +1,94 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Switch, TouchableOpacity } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Switch, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { useAuth } from '../../lib/auth';
 import { useRouter } from 'expo-router';
-import { List } from 'lucide-react-native';
+import { List, User as UserIcon, Phone } from 'lucide-react-native';
+import { apiClient } from '../../lib/api';
 
 export default function Dashboard() {
-    const { user } = useAuth();
+    const { driver } = useAuth();
     const [isOnline, setIsOnline] = useState(false);
+    const [syncing, setSyncing] = useState(false);
+    const [loading, setLoading] = useState(true);
     const router = useRouter();
 
-    const toggleSwitch = () => setIsOnline(previousState => !previousState);
+    useEffect(() => {
+        async function fetchStatus() {
+            try {
+                const response = await apiClient.get('/api/driver/status');
+                setIsOnline(response.data.is_active);
+            } catch (error) {
+                console.error('Failed to fetch driver status:', error);
+                // Fallback to active by default
+                if (driver) {
+                    setIsOnline(true);
+                }
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        fetchStatus();
+    }, [driver]);
+
+    const toggleSwitch = async (newValue: boolean) => {
+        setSyncing(true);
+        try {
+            await apiClient.patch('/api/driver/status', {
+                is_active: newValue,
+            });
+            setIsOnline(newValue);
+        } catch (error) {
+            console.error('Failed to update status:', error);
+            Alert.alert('Status Error', 'Could not sync availability status with server.');
+        } finally {
+            setSyncing(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <View style={styles.center}>
+                <ActivityIndicator size="large" color="#007AFF" />
+                <Text style={styles.loadingText}>Synchronizing profile...</Text>
+            </View>
+        );
+    }
 
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.greeting}>Hello, Driver!</Text>
-                <Text style={styles.subtext}>{user?.email}</Text>
+                <Text style={styles.greeting}>Hello, {driver?.name || 'Driver'}!</Text>
+                <View style={styles.profileRow}>
+                    <Phone size={14} color="#666" style={{ marginRight: 6 }} />
+                    <Text style={styles.subtext}>{driver?.phone_number || 'No phone registered'}</Text>
+                </View>
             </View>
 
             <View style={[styles.card, { marginTop: 20 }]}>
                 <View style={styles.statusRow}>
-                    <Text style={styles.cardTitle}>Status</Text>
-                    <View style={[styles.badge, { backgroundColor: isOnline ? '#34C759' : '#888' }]}>
-                        <Text style={styles.badgeText}>{isOnline ? 'ONLINE' : 'OFFLINE'}</Text>
-                    </View>
+                    <Text style={styles.cardTitle}>Shift Availability</Text>
+                    {syncing ? (
+                        <ActivityIndicator size="small" color="#007AFF" />
+                    ) : (
+                        <View style={[styles.badge, { backgroundColor: isOnline ? '#34C759' : '#888' }]}>
+                            <Text style={styles.badgeText}>{isOnline ? 'ONLINE' : 'OFFLINE'}</Text>
+                        </View>
+                    )}
                 </View>
+                
                 <Text style={styles.description}>
                     {isOnline
-                        ? "You are available to receive new orders."
-                        : "Go online to start receiving orders."}
+                        ? "You are marked as available and will be auto-assigned new delivery orders."
+                        : "You are currently off-duty. Turn on availability to receive orders."}
                 </Text>
+                
                 <Switch
                     trackColor={{ false: "#767577", true: "#34C759" }}
                     thumbColor={isOnline ? "#fff" : "#f4f3f4"}
                     onValueChange={toggleSwitch}
                     value={isOnline}
+                    disabled={syncing}
                     style={{ marginTop: 10, alignSelf: 'flex-start' }}
                 />
             </View>
@@ -45,7 +99,7 @@ export default function Dashboard() {
                 </View>
                 <View style={{ flex: 1 }}>
                     <Text style={styles.cardTitle}>View Active Orders</Text>
-                    <Text style={styles.description}>Check your current assignments</Text>
+                    <Text style={styles.description}>Check and manage your assigned deliveries</Text>
                 </View>
             </TouchableOpacity>
         </View>
@@ -58,16 +112,37 @@ const styles = StyleSheet.create({
         padding: 20,
         backgroundColor: '#f5f5f5',
     },
+    center: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#f5f5f5',
+    },
+    loadingText: {
+        marginTop: 10,
+        color: '#666',
+        fontSize: 14,
+    },
     header: {
         marginBottom: 10,
+        backgroundColor: 'white',
+        padding: 20,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#e3e3e3',
     },
     greeting: {
-        fontSize: 28,
+        fontSize: 24,
         fontWeight: 'bold',
         color: '#333',
     },
+    profileRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 6,
+    },
     subtext: {
-        fontSize: 16,
+        fontSize: 14,
         color: '#666',
     },
     card: {
@@ -80,6 +155,8 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.05,
         shadowRadius: 8,
         elevation: 2,
+        borderWidth: 1,
+        borderColor: '#e3e3e3',
     },
     statusRow: {
         flexDirection: 'row',
@@ -118,6 +195,8 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.05,
         shadowRadius: 8,
         elevation: 2,
+        borderWidth: 1,
+        borderColor: '#e3e3e3',
         gap: 16,
     },
     iconCircle: {

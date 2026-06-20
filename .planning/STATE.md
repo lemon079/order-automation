@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 4
+current_phase: 6
 status: complete
-last_updated: "2026-06-21T00:40:00.000Z"
+last_updated: "2026-06-21T01:30:00.000Z"
 progress:
   total_phases: 12
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 6
   completed_plans: 6
 ---
@@ -16,12 +16,12 @@ progress:
 
 ## Current Position
 
-Phase: 04 (Dashboard — Real-Time Kanban Board) — Complete
-Plan: 04-01 complete
+Phase: 06 (Driver Mobile App — Order Management) — Complete
+Plan: 06-01 complete
 
 - **Milestone:** 1 — Core MVP
-- **Current Phase:** 4 (complete)
-- **Status:** Ready for Phase 5
+- **Current Phase:** 6 (complete)
+- **Status:** Ready for Phase 7
 
 ## What's Working
 
@@ -33,7 +33,8 @@ Plan: 04-01 complete
 - Driver command webhook interceptor: parsing `DONE {order_number}` to mark delivered, update assignments, and send Twilio customer notifications
 - Dashboard UI skeleton: orders, drafts, drivers, customers pages
 - **Real-time Kanban dashboard: Supabase Realtime subscriptions, live columns (Pending/Assigned/In Transit/Delivered), driver workload sidebar, order detail sheet with Maps links and assignment timeline, manual driver reassignment**
-- Expo driver app: auth + protected routes scaffolded
+- **Expo driver mobile app: 4-digit PIN authentication, JWT session persistence, active assigned orders list, Google Maps linking, and status transitions (Mark Picked Up / Delivered) with customer WhatsApp notifications.**
+- **Driver REST APIs: custom `/api/driver/*` endpoints for authentication, orders, status, and profile syncs.**
 - Database: `orders`, `order_drafts`, `call_transcripts`, `profiles`, `organization_members`, `businesses`, `customers`, `drivers`, `order_items`, `assignments` tables
 - Database: `active_order_count` auto-sync trigger on drivers
 - Database: Supabase Realtime enabled on `orders`, `drivers`, `assignments` tables
@@ -44,7 +45,6 @@ Plan: 04-01 complete
 ## What's Missing
 
 - Driver CRUD management UI (Phase 5)
-- Driver mobile app functionality
 - Business onboarding
 
 ## Key Decisions Pending
