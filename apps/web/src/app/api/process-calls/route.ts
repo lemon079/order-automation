@@ -45,6 +45,9 @@ export async function POST(request: NextRequest) {
         const result = await executeCallIntake(
           transcript.id,
           transcript.transcript,
+          `${transcript.business_id || "no-business"}:${transcript.customer_phone}`,
+          transcript.customer_phone,
+          transcript.business_id || "",
         );
 
         if (result.error) {

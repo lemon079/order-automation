@@ -136,6 +136,10 @@ export async function validateOrderNode(
     try {
       const model = createModel();
 
+      const conversationLog = state.messages
+        .map((m) => `${m.getType() === "human" ? "Customer" : "AI"}: ${m.content}`)
+        .join("\n");
+
       // Build context for validation
       const extractionContext = `
 ORDER EXTRACTION TO VALIDATE:
@@ -147,8 +151,8 @@ ORDER EXTRACTION TO VALIDATE:
 - Special Instructions: ${state.extraction.specialInstructions || "[NONE]"}
 - AI Confidence Score: ${(state.extraction.confidenceScore * 100).toFixed(0)}%
 
-ORIGINAL MESSAGE:
-${state.transcript}
+CONVERSATION LOG:
+${conversationLog}
 `;
 
       const response = await model.invoke([
@@ -334,7 +338,9 @@ function performBasicValidation(state: CallIntakeStateType): ValidationResult {
   // Determine priority
   let priority: OrderPriority = "normal";
   let priorityReason = "Standard delivery order";
-  const transcript = state.transcript?.toLowerCase() || "";
+  const transcript = state.messages
+    ? state.messages.map((m) => m.content).join(" ").toLowerCase()
+    : state.transcript?.toLowerCase() || "";
 
   if (
     transcript.includes("urgent") ||

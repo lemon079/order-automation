@@ -1,4 +1,5 @@
 import { Annotation } from "@langchain/langgraph";
+import { BaseMessage } from "@langchain/core/messages";
 
 /**
  * Order extraction result from call transcript
@@ -64,11 +65,35 @@ export interface ValidationResult {
  * Used by the LangGraph workflow to process call transcripts
  */
 export const CallIntakeState = Annotation.Root({
-  // Input
-  transcriptId: Annotation<string>(),
-  transcript: Annotation<string>(),
+  // Input / Thread Context
+  transcriptId: Annotation<string>({
+    reducer: (_, update) => update,
+    default: () => "",
+  }),
+  transcript: Annotation<string>({
+    reducer: (_, update) => update,
+    default: () => "",
+  }),
+  phone_number: Annotation<string>({
+    reducer: (_, update) => update,
+    default: () => "",
+  }),
+  business_id: Annotation<string>({
+    reducer: (_, update) => update,
+    default: () => "",
+  }),
 
-  // Processing
+  // Message history list for memory checkpointer
+  messages: Annotation<BaseMessage[]>({
+    reducer: (left?: BaseMessage[], right?: BaseMessage[] | BaseMessage) => {
+      const leftArr = left ?? [];
+      const rightArr = Array.isArray(right) ? right : right ? [right] : [];
+      return [...leftArr, ...rightArr];
+    },
+    default: () => [],
+  }),
+
+  // Processing step status
   currentStep: Annotation<string>({
     reducer: (_, update) => update,
     default: () => "idle",
@@ -82,6 +107,12 @@ export const CallIntakeState = Annotation.Root({
 
   // Validation Output
   validation: Annotation<ValidationResult | null>({
+    reducer: (_, update) => update,
+    default: () => null,
+  }),
+
+  // The output text to respond back with
+  reply_text: Annotation<string | null>({
     reducer: (_, update) => update,
     default: () => null,
   }),

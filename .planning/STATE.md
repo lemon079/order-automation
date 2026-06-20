@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 02
-status: executing
-last_updated: "2026-06-20T10:18:20.057Z"
+current_phase: 3
+status: planning
+last_updated: "2026-06-20T10:41:07.522Z"
 progress:
   total_phases: 12
   completed_phases: 1
@@ -16,18 +16,19 @@ progress:
 
 ## Current Position
 
-Phase: 02 (LangGraph — Stateful Multi-Turn Conversation) — Ready to start
+Phase: 03 (LangGraph — Complete Order Pipeline) — Ready to plan
 Plan: Not started
 
 - **Milestone:** 1 — Core MVP
-- **Current Phase:** 02
-- **Status:** Phase 1 complete, preparing Phase 2
+- **Current Phase:** 3
+- **Status:** Ready to plan
 
 ## What's Working
 
 - Auth: email/password + magic link (Supabase)
 - WhatsApp webhook: receives messages, runs AI extraction + validation, asks follow-up questions
 - LangGraph: extract + validate nodes (Gemini)
+- LangGraph: stateful multi-turn clarification conversations using MemorySaver checkpointer
 - Dashboard UI skeleton: orders, drafts, drivers, customers pages
 - Expo driver app: auth + protected routes scaffolded
 - Database: `orders`, `order_drafts`, `call_transcripts`, `profiles`, `organization_members`, `businesses`, `customers`, `drivers`, `order_items`, `assignments` tables
@@ -38,7 +39,6 @@ Plan: Not started
 ## What's Missing
 
 - LangGraph `save_to_db`, `assign_driver`, `send_confirmation` nodes
-- Stateful LangGraph checkpointer (MemorySaver)
 - Real-time dashboard (Supabase Realtime)
 - Driver mobile app functionality
 - Business onboarding
