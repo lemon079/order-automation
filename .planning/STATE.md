@@ -4,7 +4,7 @@ milestone: v1.0
 milestone_name: milestone
 current_phase: 4
 status: complete
-last_updated: "2026-06-20T16:45:00.000Z"
+last_updated: "2026-06-21T00:40:00.000Z"
 progress:
   total_phases: 12
   completed_phases: 4
@@ -52,6 +52,12 @@ Plan: 04-01 complete
 1. **LLM:** Gemini (current) vs Claude Sonnet (product plan) — needs benchmark
 2. **Webhook hosting:** Keep in Next.js vs move to Supabase Edge Function
 
+## Quick Tasks Completed
+
+| Task ID | Date | Description | Status | Reference |
+| :--- | :--- | :--- | :--- | :--- |
+| `260621-001` | 2026-06-21 | Fix RLS recursion causing 404 on dashboard | Complete | [SUMMARY](file:///d:/Work/FYP/order-automation/.planning/quick/260621-001-fix-org-members-rls-recursion/260621-001-SUMMARY.md) |
+
 ## Codebase Map
 
 - [STACK.md](.planning/codebase/STACK.md) — Technology choices
@@ -63,4 +69,4 @@ Plan: 04-01 complete
 - [CONCERNS.md](.planning/codebase/CONCERNS.md) — Technical debt
 
 ---
-*Last updated: June 2026 — after completing Phase 4*
+*Last updated: June 2026 — after completing Phase 4 and Quick Task 260621-001*
