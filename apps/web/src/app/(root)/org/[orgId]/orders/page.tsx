@@ -22,7 +22,7 @@ const c = content.orders;
 export default function OrdersPage() {
     const params = useParams();
     const orgId = params?.orgId as string;
-    const { data, isLoading } = useOrders();
+    const { data, isLoading } = useOrders({ orgId });
     const orders = data?.orders ?? [];
 
     const getStatusConfig = (status: string) =>

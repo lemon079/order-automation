@@ -14,7 +14,7 @@ import { approveDraft, rejectDraft } from '@/app/actions/drafts';
 import { Trash2, Plus, Loader2, User, MapPin, Package, FileText, MessageSquare } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 
 interface ReviewDialogProps {
     draft: OrderDraft;
@@ -62,6 +62,8 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
     const [submitting, setSubmitting] = useState(false);
     const queryClient = useQueryClient();
     const router = useRouter();
+    const params = useParams();
+    const orgId = params?.orgId as string;
 
     const form = useForm<CreateOrderInput>({
         resolver: zodResolver(createOrderSchema),
@@ -84,7 +86,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
     const onApprove = async (data: CreateOrderInput) => {
         setSubmitting(true);
         try {
-            const result = await approveDraft(draft.id, data);
+            const result = await approveDraft(draft.id, data, orgId);
             if (result.status === 200) {
                 toast.success('Order created successfully');
                 // Invalidate React Query cache for orders

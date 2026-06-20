@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { executeCallIntake } from "@repo/langgraph";
 
 /**
@@ -13,7 +13,7 @@ import { executeCallIntake } from "@repo/langgraph";
  */
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createServerClient();
+    const supabase = createServiceRoleClient();
 
     // Find unprocessed transcripts
     const { data: transcripts, error: fetchError } = await supabase

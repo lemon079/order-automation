@@ -7,8 +7,13 @@ const c = content.drafts;
 
 export const dynamic = "force-dynamic";
 
-export default async function DraftsPage() {
-    const drafts = await getPendingDrafts();
+export default async function DraftsPage({
+    params,
+}: {
+    params: Promise<{ orgId: string }>;
+}) {
+    const { orgId } = await params;
+    const drafts = await getPendingDrafts(orgId);
 
     return (
         <div className="space-y-6">

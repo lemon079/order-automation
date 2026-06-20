@@ -7,11 +7,25 @@ import {
 import { revalidatePath } from "next/cache";
 import { CreateOrderInput, OrderDraft, ApiResponse } from "@repo/shared";
 import { friendlyError } from "@/lib/errors";
+import {
+  getBusinessIdForOrg,
+  requireOrgMembership,
+} from "@/lib/auth/org-access";
 
 /**
- * Fetch all pending order drafts
+ * Fetch pending order drafts scoped to an organization
  */
-export async function getPendingDrafts(): Promise<OrderDraft[]> {
+export async function getPendingDrafts(orgId: string): Promise<OrderDraft[]> {
+  const access = await requireOrgMembership(orgId);
+  if (!access.authorized) {
+    return [];
+  }
+
+  const businessId = await getBusinessIdForOrg(orgId);
+  if (!businessId) {
+    return [];
+  }
+
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -25,6 +39,7 @@ export async function getPendingDrafts(): Promise<OrderDraft[]> {
       )
     `,
     )
+    .eq("business_id", businessId)
     .in("status", ["pending", "pending_review"])
     .order("created_at", { ascending: false });
 
@@ -54,14 +69,36 @@ export async function getPendingDrafts(): Promise<OrderDraft[]> {
 export async function approveDraft(
   draftId: string,
   orderData: CreateOrderInput,
+  orgId: string,
 ): Promise<ApiResponse<{ orderId: string }>> {
   console.log("[approveDraft] Starting approval for draft:", draftId);
-  console.log("[approveDraft] Order data:", JSON.stringify(orderData, null, 2));
 
-  // Use service role client to bypass RLS
+  const access = await requireOrgMembership(orgId);
+  if (!access.authorized) {
+    return { status: 403, data: null, message: "Forbidden" };
+  }
+
+  const businessId = await getBusinessIdForOrg(orgId);
+  if (!businessId) {
+    return {
+      status: 400,
+      data: null,
+      message: "No business configured for this organization.",
+    };
+  }
+
   const supabase = createServiceRoleClient();
 
-  // 1. Create the Order
+  const { data: draft, error: draftError } = await supabase
+    .from("order_drafts")
+    .select("id, business_id")
+    .eq("id", draftId)
+    .maybeSingle();
+
+  if (draftError || !draft || draft.business_id !== businessId) {
+    return { status: 404, data: null, message: "Draft not found." };
+  }
+
   const { data: order, error: orderError } = await supabase
     .from("orders")
     .insert({
@@ -80,6 +117,7 @@ export async function approveDraft(
       dropoff_time_window_end: orderData.dropoff_time_window_end,
       special_instructions: orderData.special_instructions,
       internal_notes: orderData.internal_notes,
+      business_id: businessId,
       status: "pending",
     })
     .select()

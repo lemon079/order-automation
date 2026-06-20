@@ -15,6 +15,7 @@ import type {
 // ==========================
 
 export interface GetOrdersParams {
+  orgId?: string;
   status?: OrderStatus;
   limit?: number;
   offset?: number;
@@ -31,7 +32,10 @@ export interface CreateOrderRequest extends CreateOrderInput {}
 
 export interface CreateOrderResponse extends Order {}
 
-export interface UpdateOrderRequest extends UpdateOrderInput {}
+export interface UpdateOrderRequest extends UpdateOrderInput {
+  status?: OrderStatus;
+  assigned_driver_id?: string | null;
+}
 
 export interface UpdateOrderResponse extends Order {}
 

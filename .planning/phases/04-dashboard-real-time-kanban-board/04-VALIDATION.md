@@ -1,9 +1,9 @@
 ---
 phase: 4
 slug: dashboard-real-time-kanban-board
-status: draft
+status: complete
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: 2026-06-20
 ---
 
@@ -38,9 +38,9 @@ created: 2026-06-20
 
 | Task ID | Plan | Wave | Requirement | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|-----------|-------------------|-------------|--------|
-| 04-01-01 | 01 | 1 | REQ-RT-001 | unit | `npx vitest run apps/web` | ❌ W0 | ⬜ pending |
-| 04-02-01 | 02 | 1 | REQ-UI-001 | unit | `npx vitest run apps/web` | ❌ W0 | ⬜ pending |
-| 04-03-01 | 03 | 1 | REQ-UI-002, REQ-UI-003 | unit | `npx vitest run apps/web` | ❌ W0 | ⬜ pending |
+| 04-01-01 | 01 | 1 | REQ-RT-001 | unit | `npx vitest run apps/web` | ✅ W0 | ✅ green |
+| 04-02-01 | 02 | 1 | REQ-UI-001 | unit | `npx vitest run apps/web` | ✅ W0 | ✅ green |
+| 04-03-01 | 03 | 1 | REQ-UI-002, REQ-UI-003 | unit | `npx vitest run apps/web` | ✅ W0 | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -48,8 +48,8 @@ created: 2026-06-20
 
 ## Wave 0 Requirements
 
-- [ ] `apps/web/vitest.config.ts` — vitest configuration for Next.js environment
-- [ ] `apps/web/src/app/(root)/org/[orgId]/dashboard/__tests__/dashboard-helpers.test.ts` — test suites for maps URL formatting, connection state classes, and status transitions
+- [x] `apps/web/vitest.config.ts` — vitest configuration for Next.js environment
+- [x] `apps/web/src/app/(root)/org/[orgId]/dashboard/__tests__/dashboard-helpers.test.ts` — test suites for maps URL formatting, connection state classes, and status transitions
 
 ---
 
@@ -66,11 +66,11 @@ created: 2026-06-20
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 5s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 5s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** complete

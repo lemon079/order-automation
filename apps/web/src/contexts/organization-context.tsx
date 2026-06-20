@@ -51,6 +51,12 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
                 return;
             } else {
                 // Valid route with orgId -> store it as lastActiveOrg
+                const isMember = members.some(m => m.organization_id === activeOrgId);
+                if (!isMember) {
+                    router.replace('/onboarding');
+                    return;
+                }
+
                 if (typeof window !== 'undefined') {
                     localStorage.setItem('lastActiveOrg', activeOrgId);
                 }

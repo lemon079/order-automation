@@ -3,25 +3,25 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 current_phase: 4
-status: planning
-last_updated: "2026-06-20T11:00:00.000Z"
+status: complete
+last_updated: "2026-06-20T16:45:00.000Z"
 progress:
   total_phases: 12
-  completed_phases: 3
-  total_plans: 5
-  completed_plans: 5
+  completed_phases: 4
+  total_plans: 6
+  completed_plans: 6
 ---
 
 # STATE.md — Project Memory
 
 ## Current Position
 
-Phase: 04 (Dashboard — Real-Time Kanban Board) — Ready to plan
-Plan: Not started
+Phase: 04 (Dashboard — Real-Time Kanban Board) — Complete
+Plan: 04-01 complete
 
 - **Milestone:** 1 — Core MVP
-- **Current Phase:** 4
-- **Status:** Ready to plan
+- **Current Phase:** 4 (complete)
+- **Status:** Ready for Phase 5
 
 ## What's Working
 
@@ -32,15 +32,18 @@ Plan: Not started
 - LangGraph: `saveToDbNode`, `assignDriverNode`, and `sendConfirmationNode` pipeline nodes
 - Driver command webhook interceptor: parsing `DONE {order_number}` to mark delivered, update assignments, and send Twilio customer notifications
 - Dashboard UI skeleton: orders, drafts, drivers, customers pages
+- **Real-time Kanban dashboard: Supabase Realtime subscriptions, live columns (Pending/Assigned/In Transit/Delivered), driver workload sidebar, order detail sheet with Maps links and assignment timeline, manual driver reassignment**
 - Expo driver app: auth + protected routes scaffolded
 - Database: `orders`, `order_drafts`, `call_transcripts`, `profiles`, `organization_members`, `businesses`, `customers`, `drivers`, `order_items`, `assignments` tables
 - Database: `active_order_count` auto-sync trigger on drivers
+- Database: Supabase Realtime enabled on `orders`, `drivers`, `assignments` tables
 - Webhook security: Twilio X-Twilio-Signature verification (HMAC-SHA1)
 - Public `/api/health` connectivity check API endpoint
+- Web app Vitest test infrastructure with dashboard helper unit tests
 
 ## What's Missing
 
-- Real-time dashboard (Supabase Realtime)
+- Driver CRUD management UI (Phase 5)
 - Driver mobile app functionality
 - Business onboarding
 
@@ -60,4 +63,4 @@ Plan: Not started
 - [CONCERNS.md](.planning/codebase/CONCERNS.md) — Technical debt
 
 ---
-*Last updated: June 2026 — after completing Phase 3*
+*Last updated: June 2026 — after completing Phase 4*

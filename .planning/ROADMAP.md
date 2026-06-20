@@ -9,7 +9,7 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
 - [x] **Phase 1: Foundation — DB Schema & Security** - Create all missing tables (businesses, customers, drivers, assignments) and secure the Twilio webhook
 - [x] **Phase 2: LangGraph — Stateful Multi-Turn Conversation** - Add MemorySaver checkpointer with thread_id and conditional edges for clarification loop
 - [x] **Phase 3: LangGraph — Complete Order Pipeline** - Implement save_to_db, assign_driver, send_confirmation nodes; close the full automated loop
-- [ ] **Phase 4: Dashboard — Real-Time Kanban Board** - Supabase Realtime subscriptions + live Kanban with order cards and driver status
+- [x] **Phase 4: Dashboard — Real-Time Kanban Board** - Supabase Realtime subscriptions + live Kanban with order cards and driver status
 - [ ] **Phase 5: Driver Management — Dashboard CRUD** - Add/remove/toggle drivers, manual reassignment, driver availability
 - [ ] **Phase 6: Driver Mobile App — Order Management** - Job list, mark delivered, PIN login, real-time push in Expo app
 - [ ] **Phase 7: Business Onboarding & Multi-Tenancy** - Self-serve onboarding wizard, business_id scoping, Twilio routing per business
@@ -71,7 +71,8 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
   3. Driver panel shows real-time active order counts
   4. Dashboard correctly reconnects after browser tab returns from background
   5. Clicking an order card shows full detail slide-in panel with customer phone and Google Maps link
-**Plans**: TBD
+**Plans**:
+- [x] 04-01: Real-time Kanban board, driver reassignment, detail sheet, Vitest helpers, drivers API, assignment audit logging
 
 ### Phase 5: Driver Management — Dashboard CRUD
 **Goal**: Give the business owner full control over their driver pool — add, toggle, and manually reassign from the dashboard.

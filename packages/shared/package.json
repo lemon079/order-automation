@@ -7,7 +7,7 @@
     "exports": {
         ".": "./src/index.ts",
         "./auth": "./src/auth-context.tsx",
-        "./schemas": "./src/schemas.ts",
+        "./schemas": "./src/schemas/index.ts",
         "./supabase": "./src/supabase/index.ts",
         "./supabase/server": "./src/supabase/server.ts",
         "./supabase/client": "./src/supabase/client.ts"

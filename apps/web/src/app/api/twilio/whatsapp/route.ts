@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { executeCallIntake, ValidationIssue } from "@repo/langgraph";
 import { validateTwilioRequest } from "@/lib/twilio-validate";
 
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       return createTwiMLResponse("Sorry, I couldn't process your message.");
     }
 
-    const supabase = await createServerClient();
+    const supabase = createServiceRoleClient();
     const customerPhone = extractPhone(from);
 
     // Intercept Driver DONE command (e.g. "DONE 42")
