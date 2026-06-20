@@ -18,12 +18,12 @@
 **Goal:** Create all missing database tables and secure the Twilio webhook. Without this, nothing else can be built correctly.
 
 **Plans:**
-1. Create `businesses` table + link to existing `organization_members`
-2. Create `customers`, `drivers`, `assignments` tables with proper RLS
-3. Add `business_id` FK to `orders` and `order_drafts` tables (migration)
-4. Add `active_order_count` to `drivers` table with trigger to auto-update
-5. Implement Twilio webhook signature validation (`X-Twilio-Signature`)
-6. Add `GET /health` endpoint (DB connectivity check)
+- [x] 1. Create `businesses` table + link to existing `organization_members`
+- [ ] 2. Create `customers`, `drivers`, `assignments` tables with proper RLS
+- [ ] 3. Add `business_id` FK to `orders` and `order_drafts` tables (migration)
+- [ ] 4. Add `active_order_count` to `drivers` table with trigger to auto-update
+- [ ] 5. Implement Twilio webhook signature validation (`X-Twilio-Signature`)
+- [ ] 6. Add `GET /health` endpoint (DB connectivity check)
 
 **UAT:**
 - All 6 tables exist in Supabase with RLS policies
