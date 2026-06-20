@@ -7,8 +7,8 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
 ## Phases
 
 - [x] **Phase 1: Foundation — DB Schema & Security** - Create all missing tables (businesses, customers, drivers, assignments) and secure the Twilio webhook
-- [ ] **Phase 2: LangGraph — Stateful Multi-Turn Conversation** - Add MemorySaver checkpointer with thread_id and conditional edges for clarification loop
-- [ ] **Phase 3: LangGraph — Complete Order Pipeline** - Implement save_to_db, assign_driver, send_confirmation nodes; close the full automated loop
+- [x] **Phase 2: LangGraph — Stateful Multi-Turn Conversation** - Add MemorySaver checkpointer with thread_id and conditional edges for clarification loop
+- [x] **Phase 3: LangGraph — Complete Order Pipeline** - Implement save_to_db, assign_driver, send_confirmation nodes; close the full automated loop
 - [ ] **Phase 4: Dashboard — Real-Time Kanban Board** - Supabase Realtime subscriptions + live Kanban with order cards and driver status
 - [ ] **Phase 5: Driver Management — Dashboard CRUD** - Add/remove/toggle drivers, manual reassignment, driver availability
 - [ ] **Phase 6: Driver Mobile App — Order Management** - Job list, mark delivered, PIN login, real-time push in Expo app
@@ -57,7 +57,9 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
   2. No active drivers → order stays "pending", no crash or unhandled error
   3. Driver sends "DONE 42" → order marked delivered, active_order_count decremented, customer receives WhatsApp confirmation
   4. Driver sends "DONE 9999" (nonexistent) → silently ignored with 200 OK
-**Plans**: TBD
+**Plans**:
+- [x] 03-01: Implement database save, driver workload assignment, confirmation formatting, and driver done command interceptor
+
 
 ### Phase 4: Dashboard — Real-Time Kanban Board
 **Goal**: Transform the static dashboard into a live Kanban board that updates instantly via Supabase Realtime as orders flow through the system.
@@ -167,7 +169,7 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
 |-------|----------------|--------|-----------|
 | 1. Foundation — DB Schema & Security | 3/3 | Complete | 2026-06-20 |
 | 2. LangGraph — Stateful Multi-Turn | 1/1 | Complete | 2026-06-20 |
-| 3. LangGraph — Complete Order Pipeline | 0/0 | Not started | - |
+| 3. LangGraph — Complete Order Pipeline | 1/1 | Complete | 2026-06-20 |
 | 4. Dashboard — Real-Time Kanban | 0/0 | Not started | - |
 | 5. Driver Management — Dashboard CRUD | 0/0 | Not started | - |
 | 6. Driver Mobile App — Order Management | 0/0 | Not started | - |
