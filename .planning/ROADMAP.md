@@ -171,7 +171,7 @@ From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhoo
 | 1. Foundation — DB Schema & Security | 3/3 | Complete | 2026-06-20 |
 | 2. LangGraph — Stateful Multi-Turn | 1/1 | Complete | 2026-06-20 |
 | 3. LangGraph — Complete Order Pipeline | 1/1 | Complete | 2026-06-20 |
-| 4. Dashboard — Real-Time Kanban | 0/0 | Not started | - |
+| 4. Dashboard — Real-Time Kanban | 1/1 | Complete | 2026-06-20 |
 | 5. Driver Management — Dashboard CRUD | 0/0 | Not started | - |
 | 6. Driver Mobile App — Order Management | 0/0 | Not started | - |
 | 7. Business Onboarding & Multi-Tenancy | 0/0 | Not started | - |
