@@ -50,6 +50,98 @@ export async function POST(request: NextRequest) {
     const supabase = await createServerClient();
     const customerPhone = extractPhone(from);
 
+    // Intercept Driver DONE command (e.g. "DONE 42")
+    const normalizedBody = body.trim().toUpperCase();
+    const doneMatch = normalizedBody.match(/^DONE\s+(\d+)$/);
+    if (doneMatch) {
+      const orderNumber = parseInt(doneMatch[1], 10);
+      console.log(`[WhatsApp Webhook] Driver DONE command intercepted for order number: ${orderNumber}`);
+
+      // Query the order
+      const { data: order, error: orderError } = await supabase
+        .from("orders")
+        .select("id, order_number, status, assigned_driver_id, customer_phone, customer_name")
+        .eq("order_number", orderNumber)
+        .maybeSingle();
+
+      if (orderError) {
+        console.error("[WhatsApp Webhook] Error fetching order for DONE command:", orderError);
+        return createTwiMLResponse("An error occurred while completing the delivery.");
+      }
+
+      if (!order) {
+        console.warn(`[WhatsApp Webhook] Order #${orderNumber} not found. Ignoring DONE command.`);
+        return new NextResponse(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`, {
+          headers: { "Content-Type": "application/xml" },
+        });
+      }
+
+      // Update order status to 'delivered'
+      const { error: updateOrderError } = await supabase
+        .from("orders")
+        .update({ status: "delivered" })
+        .eq("id", order.id);
+
+      if (updateOrderError) {
+        console.error("[WhatsApp Webhook] Error marking order delivered:", updateOrderError);
+        return createTwiMLResponse("Failed to update delivery status.");
+      }
+
+      // Update assignments table if a driver is assigned
+      let driverName = "Driver";
+      if (order.assigned_driver_id) {
+        const { error: updateAssignmentError } = await supabase
+          .from("assignments")
+          .update({ delivered_at: new Date().toISOString() })
+          .eq("order_id", order.id)
+          .eq("driver_id", order.assigned_driver_id)
+          .is("delivered_at", null);
+
+        if (updateAssignmentError) {
+          console.error("[WhatsApp Webhook] Error updating assignment audit log:", updateAssignmentError);
+        }
+
+        // Fetch driver's name for custom messages
+        const { data: driver } = await supabase
+          .from("drivers")
+          .select("name")
+          .eq("id", order.assigned_driver_id)
+          .single();
+        if (driver) {
+          driverName = driver.name;
+        }
+      }
+
+      // Send outbound confirmation to customer
+      const accountSid = process.env.TWILIO_ACCOUNT_SID;
+      const authToken = process.env.TWILIO_AUTH_TOKEN;
+      const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER || to;
+
+      const customerMsg = `🎉 *Your order has been delivered!*
+
+Hi ${order.customer_name}, driver ${driverName} has marked your order #${order.order_number} as delivered. Thank you for ordering! 🌸`;
+
+      if (accountSid && authToken) {
+        try {
+          const twilioModule = await import("twilio");
+          const twilioClient = (twilioModule.default || twilioModule) as any;
+          const client = twilioClient(accountSid, authToken);
+          await client.messages.create({
+            body: customerMsg,
+            from: fromNumber.startsWith("whatsapp:") ? fromNumber : `whatsapp:${fromNumber}`,
+            to: `whatsapp:${order.customer_phone}`,
+          });
+          console.log(`[WhatsApp Webhook] Outbound customer notification sent to: ${order.customer_phone}`);
+        } catch (err) {
+          console.error("[WhatsApp Webhook] Failed to send outbound customer notification:", err);
+        }
+      } else {
+        console.log(`[WhatsApp Webhook] (Twilio credentials missing) Customer Notification would be:`, customerMsg);
+      }
+
+      return createTwiMLResponse(`✅ Order #${order.order_number} marked as delivered! Thank you for the update.`);
+    }
+
     // Lookup business by Twilio number
     const { data: business } = await supabase
       .from("businesses")

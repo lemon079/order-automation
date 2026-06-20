@@ -117,6 +117,18 @@ export const CallIntakeState = Annotation.Root({
     default: () => null,
   }),
 
+  // Saved order database ID
+  order_id: Annotation<string | null>({
+    reducer: (_, update) => update,
+    default: () => null,
+  }),
+
+  // Assigned driver ID
+  assigned_driver_id: Annotation<string | null>({
+    reducer: (_, update) => update,
+    default: () => null,
+  }),
+
   // Error handling
   error: Annotation<string | null>({
     reducer: (_, update) => update,

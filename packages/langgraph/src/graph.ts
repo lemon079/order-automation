@@ -4,6 +4,9 @@ import { extractOrderNode } from "./nodes/extract-order";
 import { validateOrderNode } from "./nodes/validate-order";
 import { askClarificationNode } from "./nodes/ask-clarification";
 import { routeAfterValidation } from "./nodes/route-edges";
+import { saveToDbNode } from "./nodes/save-to-db";
+import { assignDriverNode } from "./nodes/assign-driver";
+import { sendConfirmationNode } from "./nodes/send-confirmation";
 import { HumanMessage } from "@langchain/core/messages";
 
 // Singleton MemorySaver checkpointer for stateful thread persistence
@@ -12,20 +15,26 @@ const checkpointer = new MemorySaver();
 /**
  * Create and compile the call intake workflow graph
  *
- * Flow: START -> extractOrder -> validateOrder -> (conditional) -> save (END) OR clarify (askClarification -> END)
+ * Flow: START -> extractOrder -> validateOrder -> (conditional) -> saveToDb -> assignDriver -> sendConfirmation -> END OR clarify (askClarification -> END)
  */
 export function createCallIntakeGraph() {
   const workflow = new StateGraph(CallIntakeState)
     .addNode("extractOrder", extractOrderNode)
     .addNode("validateOrder", validateOrderNode)
     .addNode("askClarification", askClarificationNode)
+    .addNode("saveToDb", saveToDbNode)
+    .addNode("assignDriver", assignDriverNode)
+    .addNode("sendConfirmation", sendConfirmationNode)
     .addEdge(START, "extractOrder")
     .addEdge("extractOrder", "validateOrder")
     .addConditionalEdges("validateOrder", routeAfterValidation, {
-      save: END, // Under Phase 3, this will route to save_to_db node
+      save: "saveToDb",
       clarify: "askClarification",
     })
-    .addEdge("askClarification", END);
+    .addEdge("askClarification", END)
+    .addEdge("saveToDb", "assignDriver")
+    .addEdge("assignDriver", "sendConfirmation")
+    .addEdge("sendConfirmation", END);
 
   return workflow.compile({ checkpointer });
 }
@@ -71,6 +80,8 @@ export async function executeCallIntake(
       extraction: null,
       validation: null,
       reply_text: resetMessage,
+      order_id: null,
+      assigned_driver_id: null,
       error: null,
     };
   }
