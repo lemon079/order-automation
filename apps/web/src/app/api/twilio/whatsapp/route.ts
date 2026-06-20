@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { executeCallIntake, ValidationIssue } from "@repo/langgraph";
+import { validateTwilioRequest } from "@/lib/twilio-validate";
 
 /**
  * POST /api/twilio/whatsapp
@@ -19,6 +20,16 @@ export async function POST(request: NextRequest) {
 
     console.log("formData", formData);
 
+    // Convert FormData to plain object for signature validation
+    const bodyParams: Record<string, string> = {};
+    formData.forEach((value, key) => {
+      bodyParams[key] = value.toString();
+    });
+
+    // Validate Twilio signature — rejects forged requests
+    const validationError = await validateTwilioRequest(request, bodyParams);
+    if (validationError) return validationError;
+
     // Extract Twilio WhatsApp data
     const from = formData.get("From") as string; // e.g., "whatsapp:+923001234567"
     const to = formData.get("To") as string;
@@ -36,69 +47,141 @@ export async function POST(request: NextRequest) {
       return createTwiMLResponse("Sorry, I couldn't process your message.");
     }
 
-    const supabase = await createServerClient();
+    const supabase = createServiceRoleClient();
     const customerPhone = extractPhone(from);
 
-    // Check if this is a follow-up response to a pending conversation
-    const { data: existingConversation } = await supabase
-      .from("call_transcripts")
-      .select("id, transcript")
-      .eq("customer_phone", customerPhone)
-      .eq("awaiting_response", true)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
+    // Intercept Driver DONE command (e.g. "DONE 42")
+    const normalizedBody = body.trim().toUpperCase();
+    const doneMatch = normalizedBody.match(/^DONE\s+(\d+)$/);
+    if (doneMatch) {
+      const orderNumber = parseInt(doneMatch[1], 10);
+      console.log(`[WhatsApp Webhook] Driver DONE command intercepted for order number: ${orderNumber}`);
 
-    let fullTranscript = body;
-    let transcriptId: string;
+      // Query the order
+      const { data: order, error: orderError } = await supabase
+        .from("orders")
+        .select("id, order_number, status, assigned_driver_id, customer_phone, customer_name")
+        .eq("order_number", orderNumber)
+        .maybeSingle();
 
-    if (existingConversation) {
-      // This is a follow-up response - append to existing conversation
-      fullTranscript = `${existingConversation.transcript}\n\nCustomer reply: ${body}`;
-      transcriptId = existingConversation.id;
-
-      // Update the existing transcript
-      await supabase
-        .from("call_transcripts")
-        .update({
-          transcript: fullTranscript,
-          awaiting_response: false,
-        })
-        .eq("id", transcriptId);
-
-      console.log(
-        "[WhatsApp Webhook] Updated existing conversation:",
-        transcriptId,
-      );
-    } else {
-      // New conversation - insert new transcript
-      const { data: transcript, error: insertError } = await supabase
-        .from("call_transcripts")
-        .insert({
-          call_sid: messageSid,
-          recording_sid: null,
-          audio_url: null,
-          transcript: body,
-          customer_phone: customerPhone,
-          processed: false,
-          awaiting_response: false,
-        })
-        .select()
-        .single();
-
-      if (insertError) {
-        console.error("[WhatsApp Webhook] Insert error:", insertError);
-        return createTwiMLResponse(
-          "Sorry, there was an error saving your order.",
-        );
+      if (orderError) {
+        console.error("[WhatsApp Webhook] Error fetching order for DONE command:", orderError);
+        return createTwiMLResponse("An error occurred while completing the delivery.");
       }
 
-      transcriptId = transcript.id;
-      console.log("[WhatsApp Webhook] New conversation:", transcriptId);
+      if (!order) {
+        console.warn(`[WhatsApp Webhook] Order #${orderNumber} not found. Ignoring DONE command.`);
+        return new NextResponse(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`, {
+          headers: { "Content-Type": "application/xml" },
+        });
+      }
+
+      // Update order status to 'delivered'
+      const { error: updateOrderError } = await supabase
+        .from("orders")
+        .update({ status: "delivered" })
+        .eq("id", order.id);
+
+      if (updateOrderError) {
+        console.error("[WhatsApp Webhook] Error marking order delivered:", updateOrderError);
+        return createTwiMLResponse("Failed to update delivery status.");
+      }
+
+      // Update assignments table if a driver is assigned
+      let driverName = "Driver";
+      if (order.assigned_driver_id) {
+        const { error: updateAssignmentError } = await supabase
+          .from("assignments")
+          .update({ delivered_at: new Date().toISOString() })
+          .eq("order_id", order.id)
+          .eq("driver_id", order.assigned_driver_id)
+          .is("delivered_at", null);
+
+        if (updateAssignmentError) {
+          console.error("[WhatsApp Webhook] Error updating assignment audit log:", updateAssignmentError);
+        }
+
+        // Fetch driver's name for custom messages
+        const { data: driver } = await supabase
+          .from("drivers")
+          .select("name")
+          .eq("id", order.assigned_driver_id)
+          .single();
+        if (driver) {
+          driverName = driver.name;
+        }
+      }
+
+      // Send outbound confirmation to customer
+      const accountSid = process.env.TWILIO_ACCOUNT_SID;
+      const authToken = process.env.TWILIO_AUTH_TOKEN;
+      const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER || to;
+
+      const customerMsg = `🎉 *Your order has been delivered!*
+
+Hi ${order.customer_name}, driver ${driverName} has marked your order #${order.order_number} as delivered. Thank you for ordering! 🌸`;
+
+      if (accountSid && authToken) {
+        try {
+          const twilioModule = await import("twilio");
+          const twilioClient = (twilioModule.default || twilioModule) as any;
+          const client = twilioClient(accountSid, authToken);
+          await client.messages.create({
+            body: customerMsg,
+            from: fromNumber.startsWith("whatsapp:") ? fromNumber : `whatsapp:${fromNumber}`,
+            to: `whatsapp:${order.customer_phone}`,
+          });
+          console.log(`[WhatsApp Webhook] Outbound customer notification sent to: ${order.customer_phone}`);
+        } catch (err) {
+          console.error("[WhatsApp Webhook] Failed to send outbound customer notification:", err);
+        }
+      } else {
+        console.log(`[WhatsApp Webhook] (Twilio credentials missing) Customer Notification would be:`, customerMsg);
+      }
+
+      return createTwiMLResponse(`✅ Order #${order.order_number} marked as delivered! Thank you for the update.`);
     }
 
-    // Run AI extraction and validation
-    const result = await executeCallIntake(transcriptId, fullTranscript);
+    // Lookup business by Twilio number
+    const { data: business } = await supabase
+      .from("businesses")
+      .select("id")
+      .eq("twilio_number", to)
+      .single();
+
+    const businessId = business?.id || "default-business-id";
+
+    // Insert call transcript row for the incoming WhatsApp message
+    const { data: transcript, error: insertError } = await supabase
+      .from("call_transcripts")
+      .insert({
+        call_sid: messageSid,
+        recording_sid: null,
+        audio_url: null,
+        transcript: body,
+        customer_phone: customerPhone,
+        processed: false,
+        awaiting_response: false,
+        business_id: businessId !== "default-business-id" ? businessId : null,
+      })
+      .select()
+      .single();
+
+    if (insertError) {
+      console.error("[WhatsApp Webhook] Insert error:", insertError);
+      return createTwiMLResponse(
+        "Sorry, there was an error saving your message.",
+      );
+    }
+
+    const transcriptId = transcript.id;
+    console.log("[WhatsApp Webhook] Saved incoming message transcript:", transcriptId);
+
+    // Format threadId = ${businessId}:${customerPhone}
+    const threadId = `${businessId}:${customerPhone}`;
+
+    // Run AI extraction and validation using LangGraph stateful checkpointer
+    const result = await executeCallIntake(transcriptId, body, threadId, customerPhone, businessId);
 
     if (result.error || !result.extraction) {
       console.error("[WhatsApp Webhook] Extraction error:", result.error);
@@ -134,14 +217,8 @@ export async function POST(request: NextRequest) {
         errors.length,
       );
 
-      // Mark conversation as awaiting response
-      await supabase
-        .from("call_transcripts")
-        .update({ awaiting_response: true })
-        .eq("id", transcriptId);
-
-      // Build follow-up message
-      const followUpMessage = buildFollowUpMessage(errors, result.extraction);
+      // Return the reply generated by the askClarification node in the graph
+      const followUpMessage = result.reply_text || "Please provide the missing details.";
 
       return createTwiMLResponse(followUpMessage);
     }
@@ -167,6 +244,7 @@ export async function POST(request: NextRequest) {
       validation_issues: result.validation?.issues ?? [],
       priority: result.validation?.priority ?? "normal",
       validation_summary: result.validation?.summary ?? null,
+      business_id: businessId !== "default-business-id" ? businessId : null,
     });
 
     if (draftError) {
@@ -182,7 +260,7 @@ export async function POST(request: NextRequest) {
     console.log("[WhatsApp Webhook] Created order draft from:", transcriptId);
 
     // Build confirmation message
-    const confirmation = buildConfirmation(
+    const confirmation = result.reply_text || buildConfirmation(
       result.extraction,
       result.validation?.issues || [],
     );

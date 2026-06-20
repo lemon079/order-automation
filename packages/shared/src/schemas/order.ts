@@ -89,6 +89,9 @@ export interface Order extends CreateOrderInput {
   estimated_distance?: number;
   estimated_duration?: number;
   driver_id?: string;
+  assigned_driver_id?: string | null;
+  business_id?: string | null;
+  customer_id?: string | null;
   completed_at?: string;
 }
 

@@ -89,6 +89,20 @@ export async function PATCH(
       );
     }
 
+    // If driver assignment is updated, insert audit assignment record
+    if (body.assigned_driver_id) {
+      const { error: insertAssignmentError } = await supabase
+        .from("assignments")
+        .insert({
+          order_id: id,
+          driver_id: body.assigned_driver_id,
+        });
+
+      if (insertAssignmentError) {
+        console.error("[PATCH Order] Error logging assignment audit record:", insertAssignmentError);
+      }
+    }
+
     return NextResponse.json(data);
   } catch (error) {
     console.error("Server error:", error);

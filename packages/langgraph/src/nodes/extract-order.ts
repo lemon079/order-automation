@@ -1,6 +1,6 @@
 import { CallIntakeStateType, OrderExtraction } from "../state";
 import { createModel } from "../model";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { SystemMessage } from "@langchain/core/messages";
 
 const EXTRACTION_PROMPT = `You are an order extraction AI. Analyze the following message and extract order information.
 
@@ -71,7 +71,7 @@ export async function extractOrderNode(
 
       const response = await model.invoke([
         new SystemMessage(EXTRACTION_PROMPT),
-        new HumanMessage(`Message to extract from:\n${state.transcript}`),
+        ...state.messages,
       ]);
 
       const content = response.content as string;

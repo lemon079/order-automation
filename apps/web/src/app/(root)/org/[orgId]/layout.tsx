@@ -1,28 +1,23 @@
-import { Sidebar, MobileSidebar } from '@/components/layout/Sidebar';
-import { OrganizationProvider } from '@/contexts/organization-context';
-import content from '@/lib/content.json';
+import { notFound, redirect } from 'next/navigation';
+import { requireOrgMembership } from '@/lib/auth/org-access';
+import OrgLayoutClient from './org-layout-client';
 
-const app = content.app;
-
-export default function OrgLayout({
+export default async function OrgLayout({
     children,
+    params,
 }: {
     children: React.ReactNode;
+    params: Promise<{ orgId: string }>;
 }) {
-    return (
-        <OrganizationProvider>
-            <div className="flex h-screen flex-col md:flex-row">
-                <Sidebar />
+    const { orgId } = await params;
+    const access = await requireOrgMembership(orgId);
 
-                <div className="md:hidden flex items-center p-4 border-b bg-card">
-                    <MobileSidebar />
-                    <span className="font-bold text-lg ml-2">{app.name}</span>
-                </div>
+    if (!access.authorized) {
+        if (access.reason === 'unauthenticated') {
+            redirect('/signin');
+        }
+        notFound();
+    }
 
-                <main className="flex-1 overflow-auto p-4 md:p-8 bg-muted/10">
-                    {children}
-                </main>
-            </div>
-        </OrganizationProvider>
-    );
+    return <OrgLayoutClient>{children}</OrgLayoutClient>;
 }

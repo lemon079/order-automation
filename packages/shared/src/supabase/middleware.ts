@@ -34,7 +34,15 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Public paths that don't require authentication
-  const publicPaths = ["/", "/signin", "/signup", "/callback", "/signout"];
+  const publicPaths = [
+    "/",
+    "/signin",
+    "/signup",
+    "/callback",
+    "/signout",
+    "/forgot-password",
+    "/reset-password",
+  ];
   const publicApiPrefixes = ["/api/twilio", "/api/process-calls"];
 
   const isPublicPath = publicPaths.some(

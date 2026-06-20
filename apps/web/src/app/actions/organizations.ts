@@ -143,6 +143,25 @@ export async function createOrganization(
     };
   }
 
+  const { error: businessError } = await supabase.from("businesses").insert({
+    organization_id: finalOrg!.id,
+    name,
+    twilio_number: `whatsapp:+pending-${finalOrg!.id.replace(/-/g, "").slice(0, 12)}`,
+  });
+
+  if (businessError) {
+    await supabase
+      .from("organization_members")
+      .delete()
+      .eq("organization_id", finalOrg!.id);
+    await supabase.from("organizations").delete().eq("id", finalOrg!.id);
+    return {
+      status: 500,
+      data: null,
+      message: friendlyError(businessError.message),
+    };
+  }
+
   revalidatePath(ROUTES.dashboard(finalOrg!.id));
   return {
     status: 200,

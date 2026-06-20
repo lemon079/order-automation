@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient as createServerClient } from "@repo/shared/supabase/server";
 import {
-  createClient as createServerClient,
-  createServiceRoleClient,
-} from "@repo/shared/supabase/server";
+  getBusinessIdForOrg,
+  requireOrgMembership,
+} from "@/lib/auth/org-access";
 
 // Helper function to clean form data - converts empty strings to null
 function sanitizeOrderData(
@@ -42,12 +43,27 @@ export async function POST(request: NextRequest) {
     // Sanitize the input data - remove empty strings
     const sanitizedBody = sanitizeOrderData(body);
 
+    // Resolve business scope from orgId when provided
+    const orgId = body.orgId as string | undefined;
+    let businessId = body.business_id as string | undefined;
+
+    if (orgId) {
+      const access = await requireOrgMembership(orgId);
+      if (!access.authorized) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      businessId = (await getBusinessIdForOrg(orgId)) ?? undefined;
+    }
+
+    const { orgId: _orgId, ...orderFields } = sanitizedBody as Record<string, unknown>;
+
     // Insert order
     const { data, error } = await supabase
       .from("orders")
       .insert([
         {
-          ...sanitizedBody,
+          ...orderFields,
+          business_id: businessId ?? null,
           status: "pending",
         },
       ])
@@ -87,19 +103,38 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get query parameters
     const { searchParams } = new URL(request.url);
+    const orgId = searchParams.get("orgId");
     const status = searchParams.get("status");
     const limit = parseInt(searchParams.get("limit") || "50");
     const offset = parseInt(searchParams.get("offset") || "0");
 
-    // Use service role client to bypass RLS for admin access
-    const adminClient = createServiceRoleClient();
+    if (!orgId) {
+      return NextResponse.json(
+        { error: "orgId query parameter is required" },
+        { status: 400 },
+      );
+    }
 
-    // Build query
-    let query = adminClient
+    const access = await requireOrgMembership(orgId);
+    if (!access.authorized) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const businessId = await getBusinessIdForOrg(orgId);
+    if (!businessId) {
+      return NextResponse.json({
+        orders: [],
+        total: 0,
+        limit,
+        offset,
+      });
+    }
+
+    let query = supabase
       .from("orders")
       .select("*", { count: "exact" })
+      .eq("business_id", businessId)
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 

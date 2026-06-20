@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import { validateTwilioRequest } from "@/lib/twilio-validate";
 
 /**
  * POST /api/twilio/transcription
@@ -10,6 +11,16 @@ import { createClient as createServerClient } from "@repo/shared/supabase/server
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
+
+    // Convert FormData to plain object for signature validation
+    const bodyParams: Record<string, string> = {};
+    formData.forEach((value, key) => {
+      bodyParams[key] = value.toString();
+    });
+
+    // Validate Twilio signature — rejects forged requests
+    const validationError = await validateTwilioRequest(request, bodyParams);
+    if (validationError) return validationError;
 
     // Extract Twilio transcription data
     const callSid = formData.get("CallSid") as string;
