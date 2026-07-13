@@ -2,182 +2,91 @@
 
 ## Overview
 
-From a brownfield Next.js monorepo with working auth and a basic WhatsApp webhook → full end-to-end order automation: customer messages → AI extracts order → live Kanban dashboard → driver auto-assigned → driver delivers via mobile app → customer confirmed. 12 focused phases build the system bottom-up, starting with database schema and security, then completing the LangGraph agent pipeline, wiring real-time updates, and shipping a production-ready MVP.
+The journey from a manual WhatsApp chat bottleneck to a fully automated order processing system. This project scales across 5 coarse phases: establishing the core webhook foundation, building the LangGraph AI extractor, creating the real-time business dashboard, deploying the Capacitor-wrapped driver app with auto-assignment, and finally tying it all together with customer and driver notifications.
 
 ## Phases
 
-- [x] **Phase 1: Foundation — DB Schema & Security** - Create all missing tables (businesses, customers, drivers, assignments) and secure the Twilio webhook
-- [x] **Phase 2: LangGraph — Stateful Multi-Turn Conversation** - Add MemorySaver checkpointer with thread_id and conditional edges for clarification loop
-- [x] **Phase 3: LangGraph — Complete Order Pipeline** - Implement save_to_db, assign_driver, send_confirmation nodes; close the full automated loop
-- [x] **Phase 4: Dashboard — Real-Time Kanban Board** - Supabase Realtime subscriptions + live Kanban with order cards and driver status
-- [ ] **Phase 5: Driver Management — Dashboard CRUD** - Add/remove/toggle drivers, manual reassignment, driver availability
-- [ ] **Phase 6: Driver Mobile App — Order Management** - Job list, mark delivered, PIN login, real-time push in Expo app
-- [ ] **Phase 7: Business Onboarding & Multi-Tenancy** - Self-serve onboarding wizard, business_id scoping, Twilio routing per business
-- [ ] **Phase 8: LLM Decision & System Prompt Tuning** - Benchmark Gemini vs Claude, business-type prompts, multi-language handling
-- [ ] **Phase 9: Error Handling & Production Hardening** - Idempotency, rate limiting, structured logging, edge cases
-- [ ] **Phase 10: E2E Testing & MVP Launch** - Vitest unit tests, integration tests, production deploy, smoke test
-- [ ] **Phase 11: Order History & Search** - Historical order view, search, CSV export, metrics cards
-- [ ] **Phase 12: LangGraph PostgresSaver — Phase 2 Persistence** - Swap MemorySaver for PostgresSaver, TTL, multi-worker support
+- [ ] **Phase 1: Foundation & Webhook Setup** - Base Twilio webhook, database schema, and LangGraph entry point.
+- [ ] **Phase 2: LangGraph Core & Inventory Validation** - AI parses text, clarifies missing details, checks inventory, and provides payment info.
+- [ ] **Phase 3: Live Business Dashboard** - Real-time WebSocket dashboard for incoming orders and catalog CRUD.
+- [ ] **Phase 4: Driver App & Auto-Assignment** - Capacitor driver app with offline capabilities and active-order-based assignment logic.
+- [ ] **Phase 5: Notification Orchestration** - WhatsApp and WebSocket notifications for customers and drivers across the delivery lifecycle.
 
 ## Phase Details
 
-### Phase 1: Foundation — DB Schema & Security
-**Goal**: Create all missing database tables and secure the Twilio webhook. Without this foundation, no other phase can be built correctly.
-**Depends on**: Nothing
-**Requirements**: [REQ-DB-001, REQ-DB-002, REQ-DB-003, REQ-DB-004, REQ-SEC-001, REQ-SEC-002]
+### Phase 1: Foundation & Webhook Setup
+**Goal**: Set up Next.js routes, Twilio webhook integration, Postgres DB schema, and a basic LangGraph entry point.
+**Depends on**: Nothing (first phase)
+**Requirements**: [INTK-01, ORCH-02]
 **Success Criteria** (what must be TRUE):
-  1. All 6 tables exist in Supabase with correct columns and RLS policies: businesses, customers, drivers, orders (updated), order_items, assignments
-  2. Twilio webhook rejects requests without valid X-Twilio-Signature header (returns 403)
-  3. orders table has business_id FK and organization linkage
-  4. drivers table has active_order_count with auto-update trigger
-  5. GET /health endpoint returns { "status": "ok" } with live DB check
-**Plans**:
-- [x] 01-01: Create businesses, customers, drivers tables with RLS and indexes
-- [x] 01-02: Create assignments table; add business_id FK to orders and order_drafts; add active_order_count trigger to drivers
-- [x] 01-03: Implement Twilio webhook signature validation; add GET /health endpoint
+  1. Sending a WhatsApp message triggers the webhook and receives a generic echo response.
+  2. The incoming message payload is immediately saved to the Postgres database.
+**Plans**: TBD
 
-### Phase 2: LangGraph — Stateful Multi-Turn Conversation
-**Goal**: Replace manual call_transcripts conversation stitching with proper LangGraph MemorySaver checkpointer. Implement thread-based memory and conditional edges for the clarification loop.
+Plans:
+- [ ] 01-01: TBD (run /gsd-plan-phase 1 to break down)
+
+### Phase 2: LangGraph Core & Inventory Validation
+**Goal**: The LangGraph agent parses the order (name, items, quantity, address), clarifies missing details, verifies against POS/Spreadsheet catalog, and handles payment details.
 **Depends on**: Phase 1
-**Requirements**: [REQ-AG-001, REQ-AG-002, REQ-AG-003]
+**Requirements**: [INTK-02, INTK-03, INTK-04, INTK-05]
 **Success Criteria** (what must be TRUE):
-  1. Sending "Panadol x2 to house 5 DHA" in one message causes tool to fire immediately (no clarification)
-  2. Sending "I want medicine" triggers max 3 follow-up questions (one per missing field: items, address, name)
-  3. thread_id format is {orgId}:{phone} — each customer+business combo has isolated state
-  4. Messages > 20 in one thread causes a polite reset reply
-  5. Manual call_transcripts.awaiting_response logic is removed from webhook
+  1. Complex unstructured messages are cleanly parsed into structured DB records.
+  2. The AI asks for clarification if an address is missing.
+  3. Items requested are validated against inventory in real-time.
 **Plans**: TBD
 
-### Phase 3: LangGraph — Complete Order Pipeline
-**Goal**: Implement the three missing nodes (save_to_db, assign_driver, send_confirmation) to close the full automated order loop end-to-end.
+Plans:
+- [ ] 02-01: TBD (run /gsd-plan-phase 2 to break down)
+
+### Phase 3: Live Business Dashboard
+**Goal**: Websocket implementation for owner dashboard with live active orders and catalog CRUD interface.
 **Depends on**: Phase 2
-**Requirements**: [REQ-AG-004, REQ-AG-005, REQ-AG-006, REQ-DRV-001]
+**Requirements**: [DASH-01, DASH-04]
 **Success Criteria** (what must be TRUE):
-  1. A complete WhatsApp message saves an order to DB, assigns a driver, and sends TwiML confirmation — all in one invocation
-  2. No active drivers → order stays "pending", no crash or unhandled error
-  3. Driver sends "DONE 42" → order marked delivered, active_order_count decremented, customer receives WhatsApp confirmation
-  4. Driver sends "DONE 9999" (nonexistent) → silently ignored with 200 OK
-**Plans**:
-- [x] 03-01: Implement database save, driver workload assignment, confirmation formatting, and driver done command interceptor
+  1. The business dashboard updates automatically when a new order is saved (no refresh needed).
+  2. Business owners can add or remove products from the catalog UI.
+**Plans**: TBD
 
+Plans:
+- [ ] 03-01: TBD (run /gsd-plan-phase 3 to break down)
 
-### Phase 4: Dashboard — Real-Time Kanban Board
-**Goal**: Transform the static dashboard into a live Kanban board that updates instantly via Supabase Realtime as orders flow through the system.
+### Phase 4: Driver App & Auto-Assignment
+**Goal**: Create Capacitor driver app, auto-assign strictly on order count, driver offline caching for Delivery actions, and manual dashboard overrides.
 **Depends on**: Phase 3
-**Requirements**: [REQ-UI-001, REQ-UI-002, REQ-UI-003, REQ-RT-001]
+**Requirements**: [DRIV-01, DRIV-03, DRIV-04, ORCH-01, DASH-02, DASH-03]
 **Success Criteria** (what must be TRUE):
-  1. New WhatsApp order appears on Kanban board within 2 seconds (no page refresh)
-  2. Order card moves columns automatically when status changes (assigned → in_transit → delivered)
-  3. Driver panel shows real-time active order counts
-  4. Dashboard correctly reconnects after browser tab returns from background
-  5. Clicking an order card shows full detail slide-in panel with customer phone and Google Maps link
-**Plans**:
-- [x] 04-01: Real-time Kanban board, driver reassignment, detail sheet, Vitest helpers, drivers API, assignment audit logging
+  1. A new order automatically assigns to the driver with the fewest active jobs.
+  2. The driver app displays order details and a Google Maps link in a single-screen UX.
+  3. Drivers can tap "Mark Delivered" while offline, and it syncs upon reconnection.
+  4. Owners can see driver loads and manually reassign on the dashboard.
+**Plans**: TBD
 
-### Phase 5: Driver Management — Dashboard CRUD
-**Goal**: Give the business owner full control over their driver pool — add, toggle, and manually reassign from the dashboard.
+Plans:
+- [ ] 04-01: TBD (run /gsd-plan-phase 4 to break down)
+
+### Phase 5: Notification Orchestration
+**Goal**: Send WhatsApp confirmations upon intake, dispatch, and delivery. Push notifications via Websocket + Whatsapp for drivers.
 **Depends on**: Phase 4
-**Requirements**: [REQ-DRV-002, REQ-DRV-003, REQ-DRV-004]
+**Requirements**: [ORCH-03, ORCH-04, ORCH-05, DRIV-02]
 **Success Criteria** (what must be TRUE):
-  1. Owner can add a new driver (name, phone, WhatsApp number) and the driver immediately enters the assignment pool
-  2. Toggling a driver "off duty" excludes them from auto-assignment
-  3. Manual reassign updates old driver count, new driver count, and sends WhatsApp notification to new driver
-  4. All drivers inactive → order stays pending, dashboard shows "Unassigned" badge in red
+  1. Customer gets a WhatsApp confirmation immediately upon placing an order.
+  2. Customer is notified via WhatsApp when the driver is dispatched and when delivered.
+  3. Drivers receive assignment notifications via WhatsApp fallback if app is closed.
 **Plans**: TBD
 
-### Phase 6: Driver Mobile App — Order Management
-**Goal**: Give delivery drivers a dead-simple mobile interface in Expo to see assignments, navigate, and mark orders complete.
-**Depends on**: Phase 5
-**Requirements**: [REQ-MOB-001, REQ-MOB-002, REQ-MOB-003, REQ-MOB-004]
-**Success Criteria** (what must be TRUE):
-  1. Driver opens app → sees only their assigned orders immediately
-  2. "Open in Maps" opens correct delivery address in Google Maps app
-  3. "Mark Picked Up" → order moves to in_transit on dashboard (real-time, < 3s)
-  4. "Mark Delivered" → order closes, active_order_count decrements, customer gets WhatsApp confirmation
-  5. New assignment while app is open → banner notification appears
-  6. 4-digit PIN login authenticates against drivers table
-**Plans**:
-- [x] 06-01: PIN login, Next.js REST API, JWT session persistence, order list, status update action, address maps linking
-
-### Phase 7: Business Onboarding & Multi-Tenancy
-**Goal**: Allow a new business to sign up and immediately start receiving orders, without manual DB seeding.
-**Depends on**: Phase 6
-**Requirements**: [REQ-MT-001, REQ-MT-002, REQ-MT-003]
-**Success Criteria** (what must be TRUE):
-  1. New signup → complete onboarding wizard (business name, type, Twilio number) → can receive orders
-  2. Two businesses on same deployment → orders fully isolated by business_id (RLS verified)
-  3. Twilio webhook routes incoming message to correct business based on Twilio "To" number
-**Plans**: TBD
-
-### Phase 8: LLM Decision & System Prompt Tuning
-**Goal**: Resolve the Gemini vs Claude decision and optimize system prompts for maximum extraction accuracy across business types.
-**Depends on**: Phase 7
-**Requirements**: [REQ-AI-001, REQ-AI-002]
-**Success Criteria** (what must be TRUE):
-  1. Benchmark complete: decision made on Gemini vs Claude with documented accuracy comparison
-  2. Urdu/English mixed message ("Panadol x2 aur Brufen ek box chahiye, DHA Phase 6") correctly extracted
-  3. Business-type-specific prompts active (food vs pharmacy vs grocery extracts correct fields)
-  4. "Same as yesterday" triggers clarification (no hallucination of previous orders)
-**Plans**: TBD
-
-### Phase 9: Error Handling & Production Hardening
-**Goal**: Make the system production-ready: idempotency, rate limiting, observability, all edge cases handled.
-**Depends on**: Phase 8
-**Requirements**: [REQ-ERR-001, REQ-ERR-002, REQ-ERR-003]
-**Success Criteria** (what must be TRUE):
-  1. Duplicate Twilio webhook (same message_sid) → no duplicate order created
-  2. LLM API down → customer receives friendly error message in WhatsApp
-  3. Empty or non-text message body → 200 OK, no graph invoked
-  4. 200+ rapid messages from same number → rate limiter engages (429 or silent drop)
-  5. /health returns correct status with DB and LangGraph check
-**Plans**: TBD
-
-### Phase 10: E2E Testing & MVP Launch
-**Goal**: Full end-to-end validation, test coverage, production deployment, and smoke test on real WhatsApp number.
-**Depends on**: Phase 9
-**Requirements**: [REQ-TEST-001, REQ-PROD-001]
-**Success Criteria** (what must be TRUE):
-  1. Vitest unit tests pass for route_after_extraction, assign_order, signature validation
-  2. LangGraph integration test: complete order in one message asserts order_id not null
-  3. Full E2E: real WhatsApp message → order on dashboard → driver assigned → driver delivered → customer confirmed (< 30 seconds)
-  4. Production smoke test on real Twilio number passes
-  5. UptimeRobot monitor on /health configured
-**Plans**: TBD
-
-### Phase 11: Order History & Search
-**Goal**: Add historical order visibility and search so owners can track past orders and spot patterns.
-**Depends on**: Phase 10
-**Requirements**: [REQ-HIST-001]
-**Success Criteria** (what must be TRUE):
-  1. Date range filter shows only orders in that range
-  2. Search by customer name or phone returns matching results
-  3. CSV export downloads correctly formatted file with all fields
-  4. Metrics cards (orders today, this week, avg delivery time) update in real-time
-**Plans**: TBD
-
-### Phase 12: LangGraph PostgresSaver — Phase 2 Persistence
-**Goal**: Replace in-memory MemorySaver with PostgresSaver so conversation state survives server restarts.
-**Depends on**: Phase 11
-**Requirements**: [REQ-PERS-001]
-**Success Criteria** (what must be TRUE):
-  1. Start order conversation, restart server, send follow-up → agent remembers context
-  2. Thread older than 24h → fresh thread (TTL enforced)
-  3. No regression in extraction accuracy compared to MemorySaver
-**Plans**: TBD
+Plans:
+- [ ] 05-01: TBD (run /gsd-plan-phase 5 to break down)
 
 ## Progress
 
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation — DB Schema & Security | 3/3 | Complete | 2026-06-20 |
-| 2. LangGraph — Stateful Multi-Turn | 1/1 | Complete | 2026-06-20 |
-| 3. LangGraph — Complete Order Pipeline | 1/1 | Complete | 2026-06-20 |
-| 4. Dashboard — Real-Time Kanban | 1/1 | Complete | 2026-06-20 |
-| 5. Driver Management — Dashboard CRUD | 0/0 | Not started | - |
-| 6. Driver Mobile App — Order Management | 1/1 | Complete | 2026-06-21 |
-| 7. Business Onboarding & Multi-Tenancy | 0/0 | Not started | - |
-| 8. LLM Decision & Prompt Tuning | 0/0 | Not started | - |
-| 9. Error Handling & Production Hardening | 0/0 | Not started | - |
-| 10. E2E Testing & MVP Launch | 0/0 | Not started | - |
-| 11. Order History & Search | 0/0 | Not started | - |
-| 12. LangGraph PostgresSaver | 0/0 | Not started | - |
+| 1. Foundation & Webhook Setup | 0/1 | Not started | - |
+| 2. LangGraph Core & Inventory Validation | 0/1 | Not started | - |
+| 3. Live Business Dashboard | 0/1 | Not started | - |
+| 4. Driver App & Auto-Assignment | 0/1 | Not started | - |
+| 5. Notification Orchestration | 0/1 | Not started | - |
