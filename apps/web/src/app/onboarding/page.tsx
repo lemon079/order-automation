@@ -72,7 +72,8 @@ export default function OnboardingPage() {
         setLoading(true);
         // TODO: Implement actual invite sending via Supabase inviteUserByEmail
         toast.success('Business created! Welcome aboard 🎉');
-        router.push(createdOrgId ? ROUTES.dashboard(createdOrgId) : '/');
+        // Land on the org-scoped dashboard (the primary UI).
+        router.push(createdOrgId ? ROUTES.dashboard(createdOrgId) : ROUTES.signin);
         router.refresh();
     };
 

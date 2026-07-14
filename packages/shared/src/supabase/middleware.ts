@@ -43,7 +43,13 @@ export async function updateSession(request: NextRequest) {
     "/forgot-password",
     "/reset-password",
   ];
-  const publicApiPrefixes = ["/api/twilio", "/api/process-calls", "/api/driver"];
+  const publicApiPrefixes = [
+    "/api/twilio",
+    "/api/process-calls",
+    "/api/driver",
+    "/api/health",
+    "/api/v1/webhook",
+  ];
 
   const isPublicPath = publicPaths.some(
     (path) => request.nextUrl.pathname === path,
@@ -59,14 +65,23 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Redirect authenticated users from auth pages to dashboard
+  // Redirect authenticated users away from auth pages, straight to their
+  // org dashboard (or onboarding if they have no org yet).
   if (
     user &&
     (request.nextUrl.pathname === "/signin" ||
       request.nextUrl.pathname === "/signup")
   ) {
+    const { data: orgMember } = await supabase
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = orgMember?.organization_id
+      ? `/org/${orgMember.organization_id}/dashboard`
+      : "/onboarding";
     return NextResponse.redirect(url);
   }
 

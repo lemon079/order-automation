@@ -4,12 +4,32 @@ import { createClient as createServerClient } from "@repo/shared/supabase/server
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/dashboard";
+  const explicitNext = searchParams.get("next");
 
   if (code) {
     const supabase = await createServerClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      // Resolve the post-login destination: an explicit ?next, else the user's
+      // org dashboard, else onboarding. (Replaces the removed /dashboard route.)
+      let next = explicitNext;
+      if (!next) {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        const { data: orgMember } = user
+          ? await supabase
+              .from("organization_members")
+              .select("organization_id")
+              .eq("user_id", user.id)
+              .limit(1)
+              .maybeSingle()
+          : { data: null };
+        next = orgMember?.organization_id
+          ? `/org/${orgMember.organization_id}/dashboard`
+          : "/onboarding";
+      }
+
       const forwardedHost = request.headers.get("x-forwarded-host");
       const isLocalEnv = process.env.NODE_ENV === "development";
       if (isLocalEnv) {
