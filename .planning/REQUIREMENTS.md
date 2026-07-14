@@ -15,7 +15,7 @@
 
 ### Dashboard (Business Owner)
 
-- [ ] **DASH-01**: Live WebSocket-driven view of incoming and active orders.
+- [ ] **DASH-01**: Live view of incoming and active orders.
 - [ ] **DASH-02**: Live view of drivers and their current loads.
 - [ ] **DASH-03**: Owner can manually reassign an order to a different driver.
 - [ ] **DASH-04**: CRUD interface for managing the product catalog (in addition to POS sync).
@@ -43,40 +43,42 @@
 
 ## Out of Scope
 
-| Feature | Reason |
-|---------|--------|
-| Complex routing algorithms | Focus is strictly on simple load-balancing (order count) to avoid bloat. |
-| Custom chat interface | Customers must use WhatsApp natively to ensure zero habit-change. |
-| Complex multi-screen driver app | Driver UX must be "minimal tech-savviness assumed" (single screen). |
+| Feature                         | Reason                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| Complex routing algorithms      | Focus is strictly on simple load-balancing (order count) to avoid bloat. |
+| Custom chat interface           | Customers must use WhatsApp natively to ensure zero habit-change.        |
+| Complex multi-screen driver app | Driver UX must be "minimal tech-savviness assumed" (single screen).      |
 
 ## Traceability
 
-| Requirement | Phase | Status |
-|-------------|-------|--------|
-| INTK-01 | TBD | Pending |
-| INTK-02 | TBD | Pending |
-| INTK-03 | TBD | Pending |
-| INTK-04 | TBD | Pending |
-| INTK-05 | TBD | Pending |
-| DASH-01 | TBD | Pending |
-| DASH-02 | TBD | Pending |
-| DASH-03 | TBD | Pending |
-| DASH-04 | TBD | Pending |
-| DRIV-01 | TBD | Pending |
-| DRIV-02 | TBD | Pending |
-| DRIV-03 | TBD | Pending |
-| DRIV-04 | TBD | Pending |
-| ORCH-01 | TBD | Pending |
-| ORCH-02 | TBD | Pending |
-| ORCH-03 | TBD | Pending |
-| ORCH-04 | TBD | Pending |
-| ORCH-05 | TBD | Pending |
+| Requirement | Phase | Status  |
+| ----------- | ----- | ------- |
+| INTK-01     | TBD   | Pending |
+| INTK-02     | TBD   | Pending |
+| INTK-03     | TBD   | Pending |
+| INTK-04     | TBD   | Pending |
+| INTK-05     | TBD   | Pending |
+| DASH-01     | TBD   | Pending |
+| DASH-02     | TBD   | Pending |
+| DASH-03     | TBD   | Pending |
+| DASH-04     | TBD   | Pending |
+| DRIV-01     | TBD   | Pending |
+| DRIV-02     | TBD   | Pending |
+| DRIV-03     | TBD   | Pending |
+| DRIV-04     | TBD   | Pending |
+| ORCH-01     | TBD   | Pending |
+| ORCH-02     | TBD   | Pending |
+| ORCH-03     | TBD   | Pending |
+| ORCH-04     | TBD   | Pending |
+| ORCH-05     | TBD   | Pending |
 
 **Coverage:**
+
 - v1 requirements: 18 total
 - Mapped to phases: 0
 - Unmapped: 18 ⚠️
 
 ---
-*Requirements defined: 2026-07-13*
-*Last updated: 2026-07-13 after initial definition*
+
+_Requirements defined: 2026-07-13_
+_Last updated: 2026-07-13 after initial definition_
