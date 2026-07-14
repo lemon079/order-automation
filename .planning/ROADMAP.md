@@ -20,13 +20,19 @@ This document outlines the core phases for building the automated WhatsApp order
 
 ## Phase 4: Driver App & Auto-Assignment
 **Goal:** Build a mobile-optimized Next.js route wrapped in Capacitor for Delivery Drivers.
-**Requirements Addressed:** REQ-4
+**Requirements Addressed:** REQ-4 (REQ-4.1–REQ-4.8)
+**Plans:** 3 plans
 **Details:**
 - One-screen minimal design.
 - Shows what to deliver, where to go, and customer contact.
 - Offline support (syncing when signal returns).
 - Auto-assignment logic (simple round-robin or active delivery count based).
 - Driver timeout handling (Owner intervention).
+
+Plans:
+- [ ] 04-01-PLAN.md — Auto-assignment RPC (advisory-locked, fewest-active-orders) + delivery idempotency fix [wave 1]
+- [ ] 04-02-PLAN.md — Capacitor shell (server.url) + offline Preferences queue + native JWT persistence + gated native build [wave 1]
+- [ ] 04-03-PLAN.md — /driver mobile UI (PIN login, one-screen deliveries, offline Mark actions, Realtime) + owner-intervention dashboard [wave 2]
 
 ## Phase 5: Notifications & Polishing
 **Goal:** End-to-end customer notifications and final deployment polish.
