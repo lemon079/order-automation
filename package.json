@@ -19,5 +19,8 @@
   "packageManager": "npm@10.2.4",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "langchain": "^1.5.3"
   }
 }
