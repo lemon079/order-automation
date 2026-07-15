@@ -12,15 +12,18 @@ _Last updated: 2026-07-14_
    - AgentState, nodes, conditional routing; PostgresSaver persistence (lazy-init).
    - Supabase inventory tools (`check_inventory`, `finalize_order`).
 
-3. **Phase 3: Live Business Dashboard**
+3. **Phase 3: Live Business Dashboard & Org Management**
    - **Org-based** real-time Kanban dashboard (`/org/[orgId]/dashboard`) — driver sidebar, order detail sheet, manual reassignment, Supabase Realtime.
-   - _(The earlier flat `/dashboard` + `/dashboard/catalog` were removed on 2026-07-14; org-based is the retained UI. Product-catalog CRUD is no longer present — re-add under org routes if needed.)_
+   - **Products Management** (`/org/[orgId]/products`) — CRUD functionality for inventory.
+   - **Orders Management** (`/org/[orgId]/orders`) — Responsive grid layout with date filtering, and a native-feeling responsive Order Details modal (Shadcn Dialog on desktop, Drawer on mobile).
+   - **Modular Settings** (`/org/[orgId]/settings`) — Profile, Business, Security, and Danger Zone settings fully typed and separated.
 
-4. **Session hardening (2026-07-14)**
-   - Fixed the Next.js build (lazy agent Supabase/Twilio/Postgres clients; removed `/dashboard` route entirely).
-   - Aligned UI with the DB schema (removed phantom `Order` columns, `delivery_address`→`dropoff_address`, `OrderDraft` status enum, authenticated browser client).
+4. **Session hardening & DB Polish (2026-07-15)**
+   - Fixed the Next.js build (lazy agent Supabase/Twilio/Postgres clients).
+   - Aligned UI with the DB schema (removed `customer_email`, made `pickup_address` optional).
    - Fixed middleware: `/api/health` + `/api/v1/webhook` are public; auth pages resolve org directly.
    - **Payment (simple): COD / JazzCash** — migration applied (`orders.payment_method`, `orders.payment_status`, `businesses.jazzcash_number` + businesses UPDATE RLS); JazzCash number editable in Settings; driver order-detail API returns it.
+   - Fixed monorepo `type-check` and `lint` pipeline (ESLint 9 compatibility).
 
 ---
 

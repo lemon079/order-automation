@@ -26,10 +26,12 @@ We have completed **Phases 1, 2, and 3**. The foundation of the system is functi
 
 ### The Live Dashboard (Phase 3)
 
-- **Real-Time Kanban Board**: Implemented at `apps/web/src/app/dashboard`. It uses Supabase WebSockets (`supabase.channel`) to instantly move orders between `Pending`, `Assigned`, and `Delivered` columns without refreshing.
+- **Real-Time Kanban Board**: Implemented at `apps/web/src/app/(root)/org/[orgId]/dashboard`. It uses Supabase WebSockets (`supabase.channel`) to instantly move orders between `Pending`, `Assigned`, and `Delivered` columns without refreshing.
 - **Smart Refresh Rate Limiter**: Added a manual fallback refresh button that automatically disables itself for 30 seconds to prevent DB spam.
 - **In-Line Driver Assignment**: Implemented a dropdown on every order card, allowing the owner to instantly assign a driver.
-- **Product Catalog CRUD**: Implemented at ``apps/web/src/app/dashboard/catalog` to let the business owner` manage items available for AI inventory checks.
+- **Product Catalog CRUD**: Implemented at `apps/web/src/app/(root)/org/[orgId]/products` to let the business owner manage items available for AI inventory checks.
+- **Orders & Details UI**: Implemented at `apps/web/src/app/(root)/org/[orgId]/orders` with robust date filtering and a responsive details modal (Shadcn Dialog on desktop, Drawer on mobile).
+- **Modular Settings**: Fully typed and modularized Profile, Business, Security, and Danger Zone settings panels.
 
 ---
 
