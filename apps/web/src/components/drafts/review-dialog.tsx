@@ -5,8 +5,8 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
     Button,
-    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
-    Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerFooter,
+    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+    Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle,
     Input, Label, toast
 } from '@repo/ui';
 import { OrderDraft, createOrderSchema, CreateOrderInput } from '@repo/shared';
@@ -65,12 +65,11 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
     const params = useParams();
     const orgId = params?.orgId as string;
 
-    const form = useForm<CreateOrderInput>({
+    const form = useForm({
         resolver: zodResolver(createOrderSchema),
         defaultValues: {
             customer_name: draft.customer_name || '',
             customer_phone: draft.customer_phone || '',
-            customer_email: draft.customer_email || '',
             pickup_address: draft.pickup_address || '',
             dropoff_address: draft.dropoff_address || '',
             items: draft.items?.length ? draft.items : [{ name: '', quantity: 1 }],
@@ -83,7 +82,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
         name: "items"
     });
 
-    const onApprove = async (data: CreateOrderInput) => {
+    const onSubmit = async (data: any) => {
         setSubmitting(true);
         try {
             const result = await approveDraft(draft.id, data, orgId);
@@ -97,7 +96,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
             } else {
                 toast.error(result.message ?? 'Failed to approve the order. Please try again.');
             }
-        } catch (error) {
+        } catch {
             toast.error('An unexpected error occurred');
         } finally {
             setSubmitting(false);
@@ -116,7 +115,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
             } else {
                 toast.error(result.message ?? 'Failed to reject the draft. Please try again.');
             }
-        } catch (error) {
+        } catch {
             toast.error('An unexpected error occurred');
         } finally {
             setSubmitting(false);
@@ -124,7 +123,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
     };
 
     return (
-        <form onSubmit={form.handleSubmit(onApprove)} className={isDrawer ? "space-y-6" : "flex flex-col h-full"}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className={isDrawer ? "space-y-6" : "flex flex-col h-full"}>
             <div className={isDrawer ? "space-y-6" : "grid grid-cols-1 md:grid-cols-2 gap-8 py-4"}>
                 {/* Left Column: Customer & Locations */}
                 <div className="space-y-6">
@@ -226,7 +225,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
                                 <div className="flex items-center gap-1.5 mb-1 text-primary/80 font-medium">
                                     <MessageSquare className="h-3 w-3" /> Original Transcript
                                 </div>
-                                "{draft.transcript_text}"
+                                &quot;{draft.transcript_text}&quot;
                             </div>
                         )}
                     </div>

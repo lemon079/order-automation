@@ -42,8 +42,8 @@ export const checkInventoryTool = tool(
       );
       
       return `Found items:\n${results.join('\n')}`;
-    } catch (e: any) {
-      return `Error checking inventory: ${e.message}`;
+    } catch (e: unknown) {
+      return `Error checking inventory: ${e instanceof Error ? e.message : String(e)}`;
     }
   },
   {
@@ -108,8 +108,8 @@ export const finalizeOrderTool = tool(
       // and insert into `order_items` here for strict relational integrity.
       
       return `Order successfully finalized and sent to the business dashboard. Order ID: ${order.id}`;
-    } catch (e: any) {
-      return `Error finalizing order: ${e.message}`;
+    } catch (e: unknown) {
+      return `Error finalizing order: ${e instanceof Error ? e.message : String(e)}`;
     }
   },
   {

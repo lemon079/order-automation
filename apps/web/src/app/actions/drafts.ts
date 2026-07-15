@@ -5,7 +5,7 @@ import {
   createServiceRoleClient,
 } from "@repo/shared/supabase/server";
 import { revalidatePath } from "next/cache";
-import { CreateOrderInput, OrderDraft, ApiResponse } from "@repo/shared";
+import { CreateOrderInput, OrderDraft, ApiResponse, Tables, OrderItem } from "@repo/shared";
 import { friendlyError } from "@/lib/errors";
 import {
   getBusinessIdForOrg,
@@ -53,14 +53,20 @@ export async function getPendingDrafts(orgId: string): Promise<OrderDraft[]> {
     return [];
   }
 
+  type DraftWithTranscript = Tables<"order_drafts"> & {
+    call_transcripts: { transcript: string; call_sid: string | null } | null;
+  };
+
   // Transform data to match OrderDraft interface
-  return data.map((draft: any) => ({
+  return (data as unknown as DraftWithTranscript[]).map((draft) => ({
     ...draft,
+    items: (draft.items as unknown) as OrderItem[],
+    status: draft.status as "pending" | "pending_review" | "approved" | "rejected",
     transcript_text: draft.call_transcripts?.transcript || "",
     source: draft.call_transcripts?.call_sid?.startsWith("whatsapp")
       ? "whatsapp"
       : "voice",
-  }));
+  })) as unknown as OrderDraft[];
 }
 
 /**
@@ -68,7 +74,7 @@ export async function getPendingDrafts(orgId: string): Promise<OrderDraft[]> {
  */
 export async function approveDraft(
   draftId: string,
-  orderData: CreateOrderInput,
+  orderData: any,
   orgId: string,
 ): Promise<ApiResponse<{ orderId: string }>> {
   console.log("[approveDraft] Starting approval for draft:", draftId);
@@ -104,8 +110,7 @@ export async function approveDraft(
     .insert({
       customer_name: orderData.customer_name,
       customer_phone: orderData.customer_phone,
-      customer_email: orderData.customer_email,
-      pickup_address: orderData.pickup_address,
+      pickup_address: orderData.pickup_address || "",
       pickup_contact_name: orderData.pickup_contact_name,
       pickup_contact_phone: orderData.pickup_contact_phone,
       pickup_time_window_start: orderData.pickup_time_window_start,
@@ -119,6 +124,10 @@ export async function approveDraft(
       internal_notes: orderData.internal_notes,
       business_id: businessId,
       status: "pending",
+      delivery_fee: orderData.delivery_fee || 0,
+      total_amount: orderData.total_amount || 0,
+      payment_method: orderData.payment_method || 'cod',
+      payment_status: orderData.payment_status || 'unpaid',
     })
     .select()
     .single();
@@ -136,7 +145,7 @@ export async function approveDraft(
 
   // 2. Create Order Items
   if (orderData.items && orderData.items.length > 0) {
-    const itemsToInsert = orderData.items.map((item) => ({
+    const itemsToInsert = orderData.items.map((item: any) => ({
       order_id: order.id,
       item_name: item.name,
       quantity: item.quantity,

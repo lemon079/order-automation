@@ -59,9 +59,10 @@ export async function POST(request: NextRequest) {
       .from("call_transcripts")
       .insert({
         call_sid: callSid,
+        customer_phone: "",
         recording_sid: recordingSid,
         audio_url: `${recordingUrl}.mp3`, // Twilio provides .mp3 format
-        transcript: null,
+        transcript: "",
         processed: false,
       })
       .select()

@@ -1,5 +1,12 @@
 // UI Components
 export { Badge } from "./components/badge";
+export { Calendar } from "./components/calendar";
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+} from "./components/popover";
 export { Button } from "./components/button";
 export {
   Card,
@@ -50,6 +57,16 @@ export {
 export { Skeleton } from "./components/skeleton";
 export { Switch } from "./components/switch";
 export { Toaster, toast } from "./components/sonner";
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableCaption,
+} from "./components/table";
 
 // Utilities
 export { cn } from "./lib/utils";

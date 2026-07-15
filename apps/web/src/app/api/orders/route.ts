@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import { TablesInsert } from "@repo/shared";
 import {
   getBusinessIdForOrg,
   requireOrgMembership,
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
       businessId = (await getBusinessIdForOrg(orgId)) ?? undefined;
     }
 
-    const { orgId: _orgId, ...orderFields } = sanitizedBody as Record<string, unknown>;
+    const { orgId: _orgId, ...orderFields } = sanitizedBody;
 
     // Insert order
     const { data, error } = await supabase
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
           ...orderFields,
           business_id: businessId ?? null,
           status: "pending",
-        },
+        } as TablesInsert<"orders">,
       ])
       .select()
       .single();
@@ -76,6 +77,28 @@ export async function POST(request: NextRequest) {
         { error: "Failed to create order" },
         { status: 500 },
       );
+    }
+
+    // Deduct stock for items that have a product_id
+    if (orderFields.items && Array.isArray(orderFields.items)) {
+      for (const item of orderFields.items) {
+        if (item.product_id && item.quantity) {
+          // Fetch current product stock
+          const { data: product } = await supabase
+            .from("products")
+            .select("in_stock_quantity")
+            .eq("id", item.product_id)
+            .single();
+
+          if (product && typeof product.in_stock_quantity === 'number') {
+            const newStock = Math.max(0, product.in_stock_quantity - item.quantity);
+            await supabase
+              .from("products")
+              .update({ in_stock_quantity: newStock })
+              .eq("id", item.product_id);
+          }
+        }
+      }
     }
 
     return NextResponse.json(data, { status: 201 });
@@ -106,6 +129,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const orgId = searchParams.get("orgId");
     const status = searchParams.get("status");
+    const date = searchParams.get("date");
     const limit = parseInt(searchParams.get("limit") || "50");
     const offset = parseInt(searchParams.get("offset") || "0");
 
@@ -141,6 +165,19 @@ export async function GET(request: NextRequest) {
     // Filter by status if provided
     if (status) {
       query = query.eq("status", status);
+    }
+
+    // Filter by date if provided
+    if (date) {
+      const startOfDay = new Date(date);
+      startOfDay.setHours(0, 0, 0, 0);
+      
+      const endOfDay = new Date(date);
+      endOfDay.setHours(23, 59, 59, 999);
+
+      query = query
+        .gte("created_at", startOfDay.toISOString())
+        .lte("created_at", endOfDay.toISOString());
     }
 
     const { data, error, count } = await query;

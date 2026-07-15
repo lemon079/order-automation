@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { Json } from "@repo/shared";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { executeCallIntake } from "@repo/langgraph";
 
@@ -11,7 +12,7 @@ import { executeCallIntake } from "@repo/langgraph";
  * 3. Insert into order_drafts
  * 4. Mark call_transcripts.processed = true
  */
-export async function POST(request: NextRequest) {
+export async function POST() {
   try {
     const supabase = createServiceRoleClient();
 
@@ -101,17 +102,17 @@ export async function POST(request: NextRequest) {
           .from("order_drafts")
           .insert({
             call_transcript_id: transcript.id,
-            customer_name: result.extraction.customerName,
-            customer_phone: result.extraction.customerPhone,
-            pickup_address: result.extraction.pickupAddress,
+            customer_name: result.extraction.customerName || null,
+            customer_phone: result.extraction.customerPhone || "",
+            pickup_address: result.extraction.pickupAddress || null,
             dropoff_address: result.extraction.dropoffAddress,
-            items: result.extraction.items,
+            items: result.extraction.items as unknown as Json,
             special_instructions: result.extraction.specialInstructions,
             confidence_score: result.extraction.confidenceScore,
             status,
             // Validation data
             is_valid: result.validation?.isValid ?? false,
-            validation_issues: result.validation?.issues ?? [],
+            validation_issues: (result.validation?.issues ?? []) as unknown as Json,
             priority: result.validation?.priority ?? "normal",
             validation_summary: result.validation?.summary ?? null,
           });

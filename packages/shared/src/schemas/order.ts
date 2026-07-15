@@ -5,8 +5,10 @@ import { z } from "zod";
  * Validates individual items in an order
  */
 export const orderItemSchema = z.object({
+  product_id: z.string().optional(),
   name: z.string().min(1, "Item name is required"),
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
+  price: z.number().min(0).optional(),
   weight: z.number().optional(),
 });
 
@@ -19,15 +21,12 @@ export type OrderItem = z.infer<typeof orderItemSchema>;
 export const createOrderSchema = z.object({
   // Customer details
   customer_name: z.string().min(1, "Customer name is required"),
-  customer_phone: z.string().min(1, "Customer phone is required"),
-  customer_email: z
+  customer_phone: z
     .string()
-    .email("Invalid email")
-    .optional()
-    .or(z.literal("")),
+    .min(10, { message: "Phone number must be at least 10 characters." }),
 
-  // Pickup location
-  pickup_address: z.string().min(1, "Pickup address is required"),
+  // Pickup location (Optional, defaults to business location)
+  pickup_address: z.string().optional(),
   pickup_contact_name: z.string().optional(),
   pickup_contact_phone: z.string().optional(),
   pickup_time_window_start: z.string().optional(),
@@ -46,6 +45,12 @@ export const createOrderSchema = z.object({
   // Notes
   special_instructions: z.string().optional(),
   internal_notes: z.string().optional(),
+
+  // Financials
+  total_amount: z.number().min(0, "Total amount cannot be negative").default(0),
+  delivery_fee: z.number().min(0, "Delivery fee cannot be negative").default(0),
+  payment_method: z.enum(["cod", "jazzcash"]).default("cod"),
+  payment_status: z.enum(["unpaid", "paid"]).default("unpaid"),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
@@ -91,8 +96,8 @@ export interface Order extends CreateOrderInput {
   business_id?: string | null;
   customer_id?: string | null;
   // Payment (simple): how the customer pays + whether it's settled
-  payment_method?: "cod" | "jazzcash";
-  payment_status?: "unpaid" | "paid";
+  payment_method: "cod" | "jazzcash";
+  payment_status: "unpaid" | "paid";
 }
 
 /**
@@ -105,7 +110,6 @@ export interface OrderDraft {
   // Flat fields matching DB columns
   customer_name?: string;
   customer_phone?: string;
-  customer_email?: string;
   pickup_address?: string;
   dropoff_address?: string;
   special_instructions?: string;

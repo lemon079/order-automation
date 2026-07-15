@@ -1,7 +1,7 @@
 // API base URL — points to apps/web where the driver endpoints live
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
-export async function apiRequest<T = any>(
+export async function apiRequest<T = unknown>(
   path: string,
   options: RequestInit = {},
   token?: string | null,

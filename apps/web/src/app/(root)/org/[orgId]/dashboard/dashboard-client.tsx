@@ -72,6 +72,14 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<string>("CONNECTING");
 
+  const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(interval);
+  }, []);
+
   // Fetch business info for organization
   const { data: businessData } = useQuery({
     queryKey: ["business", orgId],
@@ -90,7 +98,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   const businessId = businessData?.id ?? null;
 
   // Fetch orders
-  const { data: ordersData, isLoading: ordersLoading, refetch: refetchOrders } = useOrders({ orgId });
+  const { data: ordersData, refetch: refetchOrders } = useOrders({ orgId });
 
   // Fetch drivers
   const { data: driversData, isLoading: driversLoading, refetch: refetchDrivers } = useQuery({
@@ -156,7 +164,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [orgId, queryClient, selectedOrderId, supabase]);
+  }, [orgId, queryClient, selectedOrderId, supabase, refetchAssignments]);
 
   // Filter orders related to active business and board columns
   const activeOrders = (ordersData?.orders || []).filter(
@@ -174,6 +182,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   // Reassignment handler
   const handleAssignDriver = async (orderId: string, driverId: string) => {
     try {
+      setProcessingOrderId(orderId);
       await updateOrder.mutateAsync({
         id: orderId,
         data: {
@@ -186,6 +195,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       }
     } catch (err) {
       console.error("Failed to assign driver:", err);
+    } finally {
+      setProcessingOrderId(null);
     }
   };
 
@@ -197,6 +208,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   ) => {
     if (!canTransitionTo(currentStatus, nextStatus)) return;
     try {
+      setProcessingOrderId(orderId);
       await updateOrder.mutateAsync({
         id: orderId,
         data: {
@@ -208,12 +220,15 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       }
     } catch (err) {
       console.error("Failed to update status:", err);
+    } finally {
+      setProcessingOrderId(null);
     }
   };
 
   // Cancel order handler
   const handleCancelOrder = async (orderId: string) => {
     try {
+      setProcessingOrderId(orderId);
       await updateOrder.mutateAsync({
         id: orderId,
         data: {
@@ -225,6 +240,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       }
     } catch (err) {
       console.error("Failed to cancel order:", err);
+    } finally {
+      setProcessingOrderId(null);
     }
   };
 
@@ -269,7 +286,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       </div>
 
       {/* Main Grid Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Kanban Board columns (occupies 3/4 width on desktop) */}
         <div className="xl:col-span-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Pending Column */}
@@ -288,6 +305,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   key={order.id}
                   order={order}
                   drivers={drivers}
+                  now={now}
+                  isProcessing={processingOrderId === order.id}
                   onClick={() => setSelectedOrderId(order.id)}
                   onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
                   onCancel={() => handleCancelOrder(order.id)}
@@ -306,7 +325,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                 </Badge>
                 {(() => {
                   const staleCount = getOrdersByStatus("assigned").filter(
-                    (o: Order) => Date.now() - new Date(o.created_at).getTime() > 15 * 60 * 1000
+                    (o: Order) => now - new Date(o.created_at).getTime() > 15 * 60 * 1000
                   ).length;
                   return staleCount > 0 ? (
                     <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] animate-pulse">
@@ -322,6 +341,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   key={order.id}
                   order={order}
                   drivers={drivers}
+                  now={now}
+                  isProcessing={processingOrderId === order.id}
                   onClick={() => setSelectedOrderId(order.id)}
                   onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
                   onNextStatus={() => handleTransitionStatus(order.id, "assigned", "in_transit")}
@@ -347,6 +368,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   key={order.id}
                   order={order}
                   drivers={drivers}
+                  now={now}
+                  isProcessing={processingOrderId === order.id}
                   onClick={() => setSelectedOrderId(order.id)}
                   onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
                   onNextStatus={() => handleTransitionStatus(order.id, "in_transit", "delivered")}
@@ -372,6 +395,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   key={order.id}
                   order={order}
                   drivers={drivers}
+                  now={now}
+                  isProcessing={processingOrderId === order.id}
                   onClick={() => setSelectedOrderId(order.id)}
                 />
               ))}
@@ -410,8 +435,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                     <Badge
                       variant="secondary"
                       className={`text-xs ${driver.active_order_count > 0
-                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 font-medium"
-                          : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 font-medium"
+                        ? "bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 font-medium"
+                        : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 font-medium"
                         }`}
                     >
                       {driver.active_order_count} active
@@ -436,12 +461,12 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   </Badge>
                   <Badge
                     className={`capitalize text-xs font-semibold ${selectedOrder.status === "pending"
-                        ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                        : selectedOrder.status === "assigned"
-                          ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
-                          : selectedOrder.status === "in_transit"
-                            ? "bg-indigo-100 text-indigo-800 hover:bg-indigo-200"
-                            : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                      ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                      : selectedOrder.status === "assigned"
+                        ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
+                        : selectedOrder.status === "in_transit"
+                          ? "bg-indigo-100 text-indigo-800 hover:bg-indigo-200"
+                          : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                       }`}
                   >
                     {selectedOrder.status.replace("_", " ")}
@@ -676,6 +701,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
 interface OrderCardProps {
   order: Order;
   drivers?: Driver[];
+  now: number;
+  isProcessing?: boolean;
   onClick: () => void;
   onAssignDriver?: (driverId: string) => void;
   onNextStatus?: () => void;
@@ -685,6 +712,8 @@ interface OrderCardProps {
 function OrderCard({
   order,
   drivers = [],
+  now,
+  isProcessing = false,
   onClick,
   onAssignDriver,
   onNextStatus,
@@ -697,7 +726,7 @@ function OrderCard({
   };
 
   const isStale = order.status === 'assigned' &&
-    Date.now() - new Date(order.created_at).getTime() > STALE_THRESHOLD_MS;
+    now - new Date(order.created_at).getTime() > STALE_THRESHOLD_MS;
 
   const statusColors: Record<string, string> = {
     pending: "border-l-amber-500 bg-amber-50/10 hover:bg-amber-50/20 dark:bg-amber-950/5 dark:hover:bg-amber-950/10",
@@ -778,8 +807,8 @@ function OrderCard({
           {order.status === "pending" && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
-                  Assign Driver
+                <Button size="sm" disabled={isProcessing} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+                  {isProcessing ? "Processing..." : "Assign Driver"}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-[220px] overflow-y-auto">
@@ -796,14 +825,14 @@ function OrderCard({
           )}
 
           {order.status === "assigned" && onNextStatus && (
-            <Button size="sm" onClick={onNextStatus} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
-              Mark In Transit
+            <Button size="sm" onClick={onNextStatus} disabled={isProcessing} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+              {isProcessing ? "Processing..." : "Mark In Transit"}
             </Button>
           )}
 
           {order.status === "in_transit" && onNextStatus && (
-            <Button size="sm" onClick={onNextStatus} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-1">
-              Mark Delivered
+            <Button size="sm" onClick={onNextStatus} disabled={isProcessing} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-1">
+              {isProcessing ? "Processing..." : "Mark Delivered"}
             </Button>
           )}
 
@@ -811,6 +840,7 @@ function OrderCard({
             <Button
               variant="ghost"
               size="sm"
+              disabled={isProcessing}
               className="text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 hover:text-red-600 mt-1 font-semibold"
               onClick={onCancel}
             >

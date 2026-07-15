@@ -3,7 +3,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useRouter, useParams, usePathname } from 'next/navigation';
 import { getUserOrganizations, type Organization, type OrganizationMember } from '@/app/actions/organizations';
-import { ROUTES } from '@/lib/constants';
 
 interface OrganizationContextValue {
     orgs: OrganizationMember[];
@@ -47,6 +46,9 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
                 const valid = stored && members.some(m => m.organization_id === stored);
                 const chosen = valid ? stored : members[0].organization_id;
                 // Redirect to the dashboard of the chosen org
+                if (typeof window !== 'undefined') {
+                    document.cookie = `lastActiveOrg=${chosen}; path=/; max-age=31536000; SameSite=Lax`;
+                }
                 router.replace(`/org/${chosen}/dashboard`);
                 return;
             } else {
@@ -59,6 +61,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
                 if (typeof window !== 'undefined') {
                     localStorage.setItem('lastActiveOrg', activeOrgId);
+                    document.cookie = `lastActiveOrg=${activeOrgId}; path=/; max-age=31536000; SameSite=Lax`;
                 }
             }
 
@@ -67,7 +70,10 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     }, [router, activeOrgId]);
 
     const switchOrg = (orgId: string) => {
-        if (typeof window !== 'undefined') localStorage.setItem('lastActiveOrg', orgId);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('lastActiveOrg', orgId);
+            document.cookie = `lastActiveOrg=${orgId}; path=/; max-age=31536000; SameSite=Lax`;
+        }
 
         // Swap out the current orgId in the path for the new one
         if (activeOrgId && pathname) {

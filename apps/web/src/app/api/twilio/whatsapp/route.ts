@@ -236,12 +236,12 @@ Hi ${order.customer_name}, driver ${driverName} has marked your order #${order.o
       customer_phone: result.extraction.customerPhone || customerPhone,
       pickup_address: result.extraction.pickupAddress,
       dropoff_address: result.extraction.dropoffAddress,
-      items: result.extraction.items,
+      items: result.extraction.items as unknown as import("@repo/shared").Json,
       special_instructions: result.extraction.specialInstructions,
       confidence_score: result.extraction.confidenceScore,
       status,
       is_valid: result.validation?.isValid ?? true,
-      validation_issues: result.validation?.issues ?? [],
+      validation_issues: (result.validation?.issues ?? []) as unknown as import("@repo/shared").Json,
       priority: result.validation?.priority ?? "normal",
       validation_summary: result.validation?.summary ?? null,
       business_id: businessId !== "default-business-id" ? businessId : null,
@@ -282,45 +282,10 @@ function extractPhone(whatsappId: string): string {
 }
 
 /**
- * Build follow-up message asking for missing required information
- */
-function buildFollowUpMessage(
-  errors: ValidationIssue[],
-  extraction: any,
-): string {
-  const parts = [
-    "⚠️ *We need a bit more information to process your order:*\n",
-  ];
-
-  // Add each follow-up question
-  errors.forEach((error, index) => {
-    parts.push(`${index + 1}. ${error.suggestedQuestion}`);
-  });
-
-  // Show what we already have
-  const captured: string[] = [];
-  if (extraction.customerName)
-    captured.push(`✓ Name: ${extraction.customerName}`);
-  if (extraction.pickupAddress)
-    captured.push(`✓ Pickup: ${extraction.pickupAddress}`);
-  if (extraction.dropoffAddress)
-    captured.push(`✓ Delivery: ${extraction.dropoffAddress}`);
-
-  if (captured.length > 0) {
-    parts.push("\n*What we have so far:*");
-    parts.push(...captured);
-  }
-
-  parts.push("\nPlease reply with the missing details. 📝");
-
-  return parts.join("\n");
-}
-
-/**
  * Build a confirmation message from extraction
  */
 function buildConfirmation(
-  extraction: any,
+  extraction: Record<string, any>,
   warnings: ValidationIssue[],
 ): string {
   const parts = ["✅ *Order Received!*\n"];
@@ -336,7 +301,7 @@ function buildConfirmation(
   }
   if (extraction.items && extraction.items.length > 0) {
     const itemList = extraction.items
-      .map((i: any) => `  • ${i.quantity}x ${i.name}`)
+      .map((i: Record<string, unknown>) => `  • ${i.quantity}x ${i.name}`)
       .join("\n");
     parts.push(`📦 Items:\n${itemList}`);
   }

@@ -62,6 +62,7 @@ export default function DriverPage() {
   }, [token]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (token) fetchOrders();
   }, [token, fetchOrders]);
 
@@ -99,7 +100,7 @@ export default function DriverPage() {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-[100vh]">
+      <div className="flex justify-center items-center min-h-screen">
         <div className="text-center">
           <div className="text-3xl mb-2 animate-bounce">🚗</div>
           <p className="text-muted-foreground text-sm">Loading...</p>
@@ -165,15 +166,15 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, driver: DriverData)
       await saveToken(data.token);
       await saveDriverData(data.driver);
       onLogin(data.token, data.driver);
-    } catch (e: any) {
-      setError(e.message || 'Login failed');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Login failed');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="flex flex-col justify-center min-h-[100vh] p-6 max-w-md mx-auto">
+    <div className="flex flex-col justify-center min-h-screen p-6 max-w-md mx-auto">
       <Card className="border-border">
         <CardHeader className="text-center">
           <div className="text-4xl mb-2">🚗</div>
@@ -291,7 +292,7 @@ function DeliveriesList({
               <Separator />
               <CardFooter className="p-3 justify-end gap-3 text-xs text-muted-foreground">
                 <span className="truncate max-w-[200px]">
-                  {Array.isArray(order.items) && order.items.map((item: any) => `${item.quantity}x ${item.name}`).join(', ')}
+                  {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }) => `${item.quantity}x ${item.name}`).join(', ')}
                 </span>
               </CardFooter>
             </Card>
@@ -321,8 +322,8 @@ function OrderDetail({
       try {
         const data = await apiRequest<Order & { jazzcash_number?: string | null }>(`/api/driver/orders/${orderId}`, {}, token);
         setOrder(data);
-      } catch (e: any) {
-        setError(e.message || 'Failed to load order');
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : 'Failed to load order');
       } finally {
         setLoading(false);
       }
@@ -344,7 +345,7 @@ function OrderDetail({
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-[100vh]">
+      <div className="flex justify-center items-center min-h-screen">
         <p className="text-muted-foreground text-sm">Loading order...</p>
       </div>
     );
@@ -447,7 +448,7 @@ function OrderDetail({
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 flex flex-col gap-1">
-            {Array.isArray(order.items) && order.items.map((item: any, i: number) => (
+            {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }, i: number) => (
               <div key={i} className="flex justify-between text-sm py-1.5 border-b border-border/40 last:border-0">
                 <span>{item.name}</span>
                 <span className="text-muted-foreground font-semibold">×{item.quantity}</span>

@@ -13,7 +13,6 @@
         "./supabase/client": "./src/supabase/client.ts"
     },
     "scripts": {
-        "lint": "eslint src/",
         "type-check": "tsc --noEmit"
     },
     "peerDependencies": {

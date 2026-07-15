@@ -10,6 +10,7 @@ import {
   Zap,
   Shield,
   CheckCircle2,
+  Archive
 } from "lucide-react";
 
 // ─── App Identity ─────────────────────────────────────────────────────────────
@@ -25,6 +26,7 @@ export const ROUTES = {
   drafts: (orgId: string) => `/org/${orgId}/drafts`,
   drivers: (orgId: string) => `/org/${orgId}/drivers`,
   customers: (orgId: string) => `/org/${orgId}/customers`,
+  products: (orgId: string) => `/org/${orgId}/products`,
   settings: (orgId: string) => `/org/${orgId}/settings`,
   signin: "/signin",
   signup: "/signup",
@@ -41,7 +43,7 @@ export const ROUTES = {
 export const ONBOARDING_STEPS = [
   { id: 1, label: "Your Details" },
   { id: 2, label: "Business" },
-  { id: 3, label: "Team" },
+  { id: 3, label: "Drivers" },
 ] as const;
 
 // ─── Sidebar Navigation ───────────────────────────────────────────────────────
@@ -51,6 +53,7 @@ export const getNavItems = (orgId: string) => [
   { name: "Orders", href: ROUTES.orders(orgId), icon: Package },
   { name: "Drivers", href: ROUTES.drivers(orgId), icon: Truck },
   { name: "Customers", href: ROUTES.customers(orgId), icon: Users },
+  { name: "Products", href: ROUTES.products(orgId), icon: Archive },
 ];
 
 export const getSystemNavItems = (orgId: string) => [

@@ -75,7 +75,10 @@ export async function createOrganization(
     .eq("user_id", user.id);
 
   const alreadyExists = existingOrgs?.some(
-    (m: any) => m.organizations?.name?.toLowerCase() === name.toLowerCase(),
+    (m: { organizations: { name: string } | null | { name: string }[] }) => {
+      const orgName = Array.isArray(m.organizations) ? m.organizations[0]?.name : m.organizations?.name;
+      return orgName?.toLowerCase() === name.toLowerCase();
+    }
   );
 
   if (alreadyExists) {

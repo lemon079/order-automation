@@ -5,7 +5,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { LogOut, User, Menu, ChevronsUpDown, Check, Building2, PlusCircle } from 'lucide-react';
+import { LogOut, User, Menu, ChevronsUpDown, Check, Building2, PlusCircle, Package } from 'lucide-react';
 import {
     Separator, Button, Sheet, SheetContent, SheetTrigger, SheetTitle,
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -13,8 +13,7 @@ import {
 } from '@repo/ui';
 import { useAuth } from '@/contexts/auth-context';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Package } from 'lucide-react';
-import { getNavItems, getSystemNavItems, APP_NAME } from '@/lib/constants';
+import { getNavItems, getSystemNavItems } from '@/lib/constants';
 import { useOrganization } from '@/contexts/organization-context';
 import content from '@/lib/content.json';
 

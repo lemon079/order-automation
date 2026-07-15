@@ -17,6 +17,7 @@ import type {
 export interface GetOrdersParams {
   orgId?: string;
   status?: OrderStatus;
+  date?: string;
   limit?: number;
   offset?: number;
 }

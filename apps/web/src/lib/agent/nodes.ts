@@ -63,7 +63,7 @@ import { interrupt } from "@langchain/langgraph";
 
 export const humanReview = (state: typeof AgentState.State) => {
   // The interrupt will pause execution here and surface the payload to the dashboard/client
-  const reviewResult = interrupt({
+  interrupt({
     instruction: "Review the agent's proposed action before completing the interaction.",
     lastMessage: state.messages[state.messages.length - 1],
   });

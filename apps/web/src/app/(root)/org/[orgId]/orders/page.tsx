@@ -1,28 +1,33 @@
 'use client';
 
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Button, Card, CardContent, Badge, Skeleton } from '@repo/ui';
+import { Button, Card, CardContent, Badge, Skeleton, Popover, PopoverTrigger, PopoverContent, Calendar } from '@repo/ui';
 import {
     Plus,
-    Calendar,
+    Calendar as CalendarIcon,
     Package,
     Phone,
     ChevronRight,
-    Clock
+    X
 } from 'lucide-react';
 import { useOrders } from '@repo/shared';
+import type { Order } from '@repo/shared';
 import { format } from 'date-fns';
 import { cn } from '@repo/ui/lib/utils';
 import { ORDER_STATUS_CONFIG, ROUTES } from '@/lib/constants';
 import content from '@/lib/content.json';
+import { OrderDetailsModal } from './order-details-modal';
 
 const c = content.orders;
 
 export default function OrdersPage() {
     const params = useParams();
     const orgId = params?.orgId as string;
-    const { data, isLoading } = useOrders({ orgId });
+    const [date, setDate] = useState<Date | undefined>(undefined);
+    const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+    const { data, isLoading } = useOrders({ orgId, date: date?.toISOString() });
     const orders = data?.orders ?? [];
 
     const getStatusConfig = (status: string) =>
@@ -39,102 +44,123 @@ export default function OrdersPage() {
                     <h1 className="text-3xl font-bold tracking-tight">{c.title}</h1>
                     <p className="text-muted-foreground mt-1">{c.subtitle}</p>
                 </div>
-                <Button size="lg" className="shadow-sm hover:shadow-md transition-all" asChild>
-                    <Link href={ROUTES.newOrder(orgId)}>
-                        <Plus className="size-5 mr-2" />
-                        {c.newOrderLabel}
-                    </Link>
-                </Button>
+                <div className="flex items-center gap-3">
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                    "justify-start text-left font-normal",
+                                    !date && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {date ? format(date, "PPP") : <span>Pick a date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="end">
+                            <div className="flex items-center justify-between p-2 border-b">
+                                <span className="text-sm font-medium">Filter by Date</span>
+                                {date && (
+                                    <Button variant="ghost" size="sm" onClick={() => setDate(undefined)} className="h-6 text-xs px-2">
+                                        <X className="h-3 w-3 mr-1" /> Clear
+                                    </Button>
+                                )}
+                            </div>
+                            <Calendar
+                                mode="single"
+                                selected={date}
+                                onSelect={setDate}
+                            />
+                        </PopoverContent>
+                    </Popover>
+
+                    <Button size="lg" className="shadow-sm hover:shadow-md transition-all" asChild>
+                        <Link href={ROUTES.newOrder(orgId)}>
+                            <Plus className="size-5 mr-2" />
+                            {c.newOrderLabel}
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
             {orders.length === 0 ? (
                 <EmptyState orgId={orgId} />
             ) : (
-                <div className="grid gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {orders.map((order) => {
                         const status = getStatusConfig(order.status);
 
                         return (
-                            <Link key={order.id} href={`/org/${orgId}/orders/${order.id}`}>
-                                <Card className="group hover:shadow-md transition-all duration-200 border-muted/60 hover:border-primary/20 overflow-hidden">
-                                    <CardContent className="p-0">
-                                        <div className="flex flex-col md:flex-row">
-                                            {/* Left Section: Status & Date (Mobile) or Info */}
-                                            <div className="p-5 flex-1 space-y-4">
-                                                <div className="flex items-start justify-between">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                                                            <Package className="size-5" />
-                                                        </div>
-                                                        <div>
-                                                            <div className="font-semibold text-lg hover:text-primary transition-colors">
-                                                                {order.customer_name}
-                                                            </div>
-                                                            <div className="flex items-center text-muted-foreground text-sm gap-2">
-                                                                <Phone className="size-3" />
-                                                                {order.customer_phone}
-                                                            </div>
-                                                        </div>
+                            <div 
+                                key={order.id} 
+                                onClick={() => setSelectedOrder(order)}
+                                className="cursor-pointer"
+                            >
+                                <Card className="group hover:shadow-md transition-all duration-200 border-muted/60 hover:border-primary/20 h-full flex flex-col">
+                                    <CardContent className="p-0 flex-1 flex flex-col">
+                                        {/* Top Section: Status & Info */}
+                                        <div className="p-5 flex-1 space-y-4">
+                                            <div className="flex items-start justify-between">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                                                        <Package className="size-5" />
                                                     </div>
-                                                    <Badge variant="outline" className={cn("px-3 py-1 font-medium border", status.className)}>
-                                                        {status.label}
-                                                    </Badge>
-                                                </div>
-
-                                                <div className="grid md:grid-cols-2 gap-3 pt-2">
-                                                    <div className="bg-muted/30 p-3 rounded-lg space-y-1.5 border border-transparent hover:border-border transition-colors">
-                                                        <div className="text-xs text-muted-foreground uppercase tracking-wider font-medium flex items-center gap-1.5">
-                                                            <div className="size-1.5 rounded-full bg-green-500" />
-                                                            {c.addressLabels.pickup}
+                                                    <div>
+                                                        <div className="font-semibold text-lg hover:text-primary transition-colors line-clamp-1">
+                                                            {order.customer_name}
                                                         </div>
-                                                        <div className="text-sm font-medium line-clamp-2 leading-snug">
-                                                            {order.pickup_address}
-                                                        </div>
-                                                    </div>
-                                                    <div className="bg-muted/30 p-3 rounded-lg space-y-1.5 border border-transparent hover:border-border transition-colors">
-                                                        <div className="text-xs text-muted-foreground uppercase tracking-wider font-medium flex items-center gap-1.5">
-                                                            <div className="size-1.5 rounded-full bg-red-500" />
-                                                            {c.addressLabels.dropoff}
-                                                        </div>
-                                                        <div className="text-sm font-medium line-clamp-2 leading-snug">
-                                                            {order.dropoff_address}
+                                                        <div className="flex items-center text-muted-foreground text-sm gap-2">
+                                                            <Phone className="size-3" />
+                                                            {order.customer_phone}
                                                         </div>
                                                     </div>
                                                 </div>
+                                                <Badge variant="outline" className={cn("px-3 py-1 font-medium border", status.className)}>
+                                                    {status.label}
+                                                </Badge>
                                             </div>
 
-                                            {/* Right Section: Metadata & Action */}
-                                            <div className="bg-muted/15 border-t md:border-t-0 md:border-l p-5 md:w-64 flex flex-row md:flex-col justify-between items-center md:items-start gap-4">
-                                                <div className="space-y-3 w-full">
-                                                    <div className="flex items-center text-sm text-muted-foreground gap-2">
-                                                        <Calendar className="size-4 text-muted-foreground/70" />
-                                                        {format(new Date(order.created_at), 'MMM d, yyyy')}
+                                            <div className="pt-2">
+                                                <div className="bg-muted/30 p-3 rounded-lg space-y-1.5 border border-transparent hover:border-border transition-colors">
+                                                    <div className="text-xs text-muted-foreground uppercase tracking-wider font-medium flex items-center gap-1.5">
+                                                        <div className="size-1.5 rounded-full bg-red-500" />
+                                                        {c.addressLabels.dropoff}
                                                     </div>
-                                                    <div className="flex items-center text-sm text-muted-foreground gap-2">
-                                                        <Clock className="size-4 text-muted-foreground/70" />
-                                                        {format(new Date(order.created_at), 'h:mm a')}
+                                                    <div className="text-sm font-medium line-clamp-2 leading-snug">
+                                                        {order.dropoff_address}
                                                     </div>
-                                                    <div className="flex items-center text-sm text-muted-foreground gap-2">
-                                                        <Package className="size-4 text-muted-foreground/70" />
-                                                        {Array.isArray(order.items) ? order.items.length : 0} {c.metaLabels.items}
-                                                    </div>
-                                                </div>
-
-                                                <div className="hidden md:flex w-full justify-end mt-auto">
-                                                    <Button size="sm" variant="ghost" className="text-primary group-hover:translate-x-1 transition-transform p-0 hover:bg-transparent">
-                                                        {c.detailsLabel}
-                                                        <ChevronRight className="size-4 ml-1" />
-                                                    </Button>
                                                 </div>
                                             </div>
                                         </div>
+
+                                        {/* Bottom Section: Metadata */}
+                                        <div className="bg-muted/15 border-t p-4 flex justify-between items-center text-muted-foreground text-sm mt-auto">
+                                            <div className="flex gap-4">
+                                                <div className="flex items-center gap-1.5">
+                                                    <CalendarIcon className="size-4 opacity-70" />
+                                                    {format(new Date(order.created_at), 'MMM d, h:mm a')}
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Package className="size-4 opacity-70" />
+                                                    {Array.isArray(order.items) ? order.items.length : 0} {c.metaLabels.items}
+                                                </div>
+                                            </div>
+                                            <ChevronRight className="size-4 text-primary opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+                                        </div>
                                     </CardContent>
                                 </Card>
-                            </Link>
+                            </div>
                         );
                     })}
                 </div>
             )}
+
+            <OrderDetailsModal 
+                order={selectedOrder} 
+                open={!!selectedOrder} 
+                onOpenChange={(open) => !open && setSelectedOrder(null)} 
+            />
         </div>
     );
 }
