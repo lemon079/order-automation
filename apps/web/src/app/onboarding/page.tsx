@@ -3,12 +3,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Package, ArrowRight, ArrowLeft, Loader2, Plus, X, Check } from 'lucide-react';
-import { Button, Input, Separator, toast } from '@repo/ui';
+import { Button, Input, Separator, toast, PhoneNumberInput } from '@repo/ui';
 import { createBrowserClient } from '@repo/shared';
 import { createOrganization } from '@/app/actions/organizations';
 import { ROUTES, ONBOARDING_STEPS } from '@/lib/constants';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { PhoneNumberInput } from '@/components/phone-input';
 
 export default function OnboardingPage() {
     const router = useRouter();
@@ -146,9 +145,6 @@ export default function OnboardingPage() {
                                         ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</>
                                         : <>Continue <ArrowRight className="ml-2 h-4 w-4" /></>
                                     }
-                                </Button>
-                                <Button type="button" variant="ghost" className="w-full text-muted-foreground" onClick={() => setCurrentStep(2)} disabled={loading}>
-                                    Skip for now
                                 </Button>
                             </form>
                         </>

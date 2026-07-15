@@ -304,6 +304,16 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                 <Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
                   {getOrdersByStatus("assigned").length}
                 </Badge>
+                {(() => {
+                  const staleCount = getOrdersByStatus("assigned").filter(
+                    (o: Order) => Date.now() - new Date(o.created_at).getTime() > 15 * 60 * 1000
+                  ).length;
+                  return staleCount > 0 ? (
+                    <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] animate-pulse">
+                      {staleCount} stale
+                    </Badge>
+                  ) : null;
+                })()}
               </span>
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 pr-1">
@@ -399,11 +409,10 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   <div className="flex items-center gap-2">
                     <Badge
                       variant="secondary"
-                      className={`text-xs ${
-                        driver.active_order_count > 0
+                      className={`text-xs ${driver.active_order_count > 0
                           ? "bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 font-medium"
                           : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 font-medium"
-                      }`}
+                        }`}
                     >
                       {driver.active_order_count} active
                     </Badge>
@@ -426,15 +435,14 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                     Order #{selectedOrder.order_number}
                   </Badge>
                   <Badge
-                    className={`capitalize text-xs font-semibold ${
-                      selectedOrder.status === "pending"
+                    className={`capitalize text-xs font-semibold ${selectedOrder.status === "pending"
                         ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
                         : selectedOrder.status === "assigned"
-                        ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
-                        : selectedOrder.status === "in_transit"
-                        ? "bg-indigo-100 text-indigo-800 hover:bg-indigo-200"
-                        : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                    }`}
+                          ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
+                          : selectedOrder.status === "in_transit"
+                            ? "bg-indigo-100 text-indigo-800 hover:bg-indigo-200"
+                            : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                      }`}
                   >
                     {selectedOrder.status.replace("_", " ")}
                   </Badge>
@@ -581,8 +589,8 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                       {selectedOrder.status === "pending"
                         ? "Confirm Driver Assignment"
                         : selectedOrder.status === "assigned"
-                        ? "Mark In Transit"
-                        : "Mark Delivered"}
+                          ? "Mark In Transit"
+                          : "Mark Delivered"}
                     </Button>
                   )}
                   {selectedOrder.status !== "delivered" && (
@@ -682,9 +690,14 @@ function OrderCard({
   onNextStatus,
   onCancel,
 }: OrderCardProps) {
+  const STALE_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes
+
   const getElapsedTime = (dateString: string) => {
     return formatDistanceToNow(new Date(dateString), { addSuffix: false });
   };
+
+  const isStale = order.status === 'assigned' &&
+    Date.now() - new Date(order.created_at).getTime() > STALE_THRESHOLD_MS;
 
   const statusColors: Record<string, string> = {
     pending: "border-l-amber-500 bg-amber-50/10 hover:bg-amber-50/20 dark:bg-amber-950/5 dark:hover:bg-amber-950/10",
@@ -697,30 +710,36 @@ function OrderCard({
 
   return (
     <Card
-      className={`border-l-4 ${
-        statusColors[order.status] || "border-l-slate-200"
-      } shadow-sm hover:shadow-md transition duration-200 cursor-pointer flex flex-col p-4 bg-card text-card-foreground select-none`}
+      className={`border-l-4 ${statusColors[order.status] || "border-l-slate-200"
+        } shadow-sm hover:shadow-md transition duration-200 cursor-pointer flex flex-col p-4 bg-card text-card-foreground select-none`}
       onClick={onClick}
     >
       <div className="flex items-center justify-between border-b pb-2 mb-2.5">
         <span className="font-extrabold text-sm text-foreground tracking-tight">
           #{order.order_number}
         </span>
-        <span className="text-[10px] text-muted-foreground font-medium flex items-center gap-1">
-          <Clock className="h-3 w-3" />
-          {getElapsedTime(order.created_at)}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {isStale && (
+            <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] font-semibold px-1.5 py-0.5 animate-pulse">
+              ⚠ Needs attention
+            </Badge>
+          )}
+          <span className="text-[10px] text-muted-foreground font-medium flex items-center gap-1">
+            <Clock className="h-3 w-3" />
+            {getElapsedTime(order.created_at)}
+          </span>
+        </div>
       </div>
 
       <div className="space-y-1.5 flex-1">
         <div className="text-sm font-semibold text-foreground truncate flex items-center gap-1.5">
-          <User className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+          <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           {order.customer_name}
         </div>
 
         {order.dropoff_address && (
           <div className="text-xs text-muted-foreground line-clamp-2 flex items-start gap-1">
-            <MapPin className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0 mt-0.5" />
+            <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
             <span className="truncate">{order.dropoff_address}</span>
           </div>
         )}
@@ -744,7 +763,7 @@ function OrderCard({
 
         {assignedDriver && (
           <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-foreground bg-slate-50 dark:bg-slate-900 border rounded px-2 py-1">
-            <Truck className="h-3.5 w-3.5 text-indigo-500 flex-shrink-0" />
+            <Truck className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
             <span className="truncate">Driver: {assignedDriver.name}</span>
           </div>
         )}

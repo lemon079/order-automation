@@ -98,6 +98,12 @@ export const finalizeOrderTool = tool(
       
       if (orderError) throw orderError;
 
+      // Auto-assign the fewest active-orders driver
+      const { error: assignErr } = await supabase.rpc('assign_least_loaded_driver', { p_order_id: order.id });
+      if (assignErr) {
+        console.error('[finalize_order] auto-assign failed:', assignErr);
+      }
+
       // Note: A more complex version would also map items to actual product_ids 
       // and insert into `order_items` here for strict relational integrity.
       

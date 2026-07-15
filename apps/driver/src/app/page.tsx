@@ -1,0 +1,506 @@
+'use client';
+
+import { useState, useEffect, useCallback, useRef } from 'react';
+import type { Order } from '@repo/shared';
+import { createBrowserClient } from '@repo/shared';
+import {
+  Button,
+  Input,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+  Badge,
+  Separator,
+  PhoneNumberInput
+} from '@repo/ui';
+import { getToken, saveToken, saveDriverData, getDriverData, clearToken, clearDriverData, DriverData } from '@/lib/token';
+import { initQueueDrain, readQueue } from '@/lib/queue';
+import { apiRequest } from '@/lib/api';
+
+export default function DriverPage() {
+  const [token, setToken] = useState<string | null>(null);
+  const [driver, setDriver] = useState<DriverData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  const drainInitRef = useRef(false);
+
+  // Load persisted auth on mount
+  useEffect(() => {
+    (async () => {
+      const t = await getToken();
+      const d = await getDriverData();
+      if (t && d) {
+        setToken(t);
+        setDriver(d);
+      }
+      setLoading(false);
+    })();
+  }, []);
+
+  // Init queue drain once authenticated
+  useEffect(() => {
+    if (token && !drainInitRef.current) {
+      drainInitRef.current = true;
+      initQueueDrain();
+    }
+  }, [token]);
+
+  // Fetch orders when authenticated
+  const fetchOrders = useCallback(async () => {
+    if (!token) return;
+    try {
+      const data = await apiRequest<{ orders: Order[] }>('/api/driver/orders', {}, token);
+      setOrders(data.orders || []);
+    } catch (e) {
+      console.error('[Driver] Failed to fetch orders:', e);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (token) fetchOrders();
+  }, [token, fetchOrders]);
+
+  // Supabase Realtime — listen for new/updated orders assigned to this driver
+  useEffect(() => {
+    if (!driver) return;
+
+    const supabase = createBrowserClient();
+    const channel = supabase
+      .channel('driver-orders-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders', filter: `assigned_driver_id=eq.${driver.id}` },
+        () => {
+          // Refetch the full order list on any change to orders assigned to us
+          fetchOrders();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [driver, fetchOrders]);
+
+  // Refresh pending queue state
+  useEffect(() => {
+    if (!token) return;
+    const interval = setInterval(async () => {
+      const q = await readQueue();
+      setPendingIds(new Set(q.map(a => a.orderId)));
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [token]);
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-[100vh]">
+        <div className="text-center">
+          <div className="text-3xl mb-2 animate-bounce">🚗</div>
+          <p className="text-muted-foreground text-sm">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!token || !driver) {
+    return <LoginScreen onLogin={(t, d) => { setToken(t); setDriver(d); }} />;
+  }
+
+  if (selectedOrder) {
+    return (
+      <OrderDetail
+        orderId={selectedOrder}
+        token={token}
+        isPending={pendingIds.has(selectedOrder)}
+        onBack={() => { setSelectedOrder(null); fetchOrders(); }}
+      />
+    );
+  }
+
+  return (
+    <DeliveriesList
+      orders={orders}
+      driver={driver}
+      pendingIds={pendingIds}
+      onSelect={setSelectedOrder}
+      onRefresh={fetchOrders}
+      onLogout={async () => {
+        await clearToken();
+        await clearDriverData();
+        setToken(null);
+        setDriver(null);
+        drainInitRef.current = false;
+      }}
+    />
+  );
+}
+
+// ─── LOGIN ──────────────────────────────────────────────
+function LoginScreen({ onLogin }: { onLogin: (token: string, driver: DriverData) => void }) {
+  const [phone, setPhone] = useState('');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+
+    try {
+      const data = await apiRequest<{ token: string; driver: DriverData }>(
+        '/api/driver/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ phone_number: phone, pin }),
+        },
+      );
+
+      await saveToken(data.token);
+      await saveDriverData(data.driver);
+      onLogin(data.token, data.driver);
+    } catch (e: any) {
+      setError(e.message || 'Login failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col justify-center min-h-[100vh] p-6 max-w-md mx-auto">
+      <Card className="border-border">
+        <CardHeader className="text-center">
+          <div className="text-4xl mb-2">🚗</div>
+          <CardTitle className="text-xl font-bold">Driver Login</CardTitle>
+          <CardDescription>Enter your phone number and PIN to start deliveries</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {error && (
+              <div className="bg-destructive/10 text-destructive border border-destructive/20 text-sm p-3 rounded-md">
+                {error}
+              </div>
+            )}
+
+            <PhoneNumberInput
+              value={phone}
+              onChange={setPhone}
+              disabled={submitting}
+              className="bg-muted/50 text-foreground"
+            />
+
+            <Input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              placeholder="4-digit PIN"
+              value={pin}
+              onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              required
+              className="bg-muted/50 text-center tracking-widest text-lg font-mono"
+            />
+
+            <Button type="submit" disabled={submitting || pin.length < 4} className="w-full mt-2">
+              {submitting ? 'Signing in...' : 'Sign In'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── DELIVERIES LIST ────────────────────────────────────
+function DeliveriesList({
+  orders, driver, pendingIds, onSelect, onRefresh, onLogout,
+}: {
+  orders: Order[];
+  driver: DriverData;
+  pendingIds: Set<string>;
+  onSelect: (id: string) => void;
+  onRefresh: () => void;
+  onLogout: () => void;
+}) {
+  return (
+    <div className="min-h-screen bg-background pb-12">
+      <div className="flex justify-between items-center p-4 border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
+        <div>
+          <h2 className="font-bold text-lg">Hi, {driver.name} 👋</h2>
+          <p className="text-muted-foreground text-xs">{orders.length} active {orders.length === 1 ? 'delivery' : 'deliveries'}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={onRefresh} className="h-9 px-3">
+            ↻
+          </Button>
+          <Button variant="destructive" size="sm" onClick={onLogout} className="h-9 px-3">
+            Logout
+          </Button>
+        </div>
+      </div>
+
+      {pendingIds.size > 0 && (
+        <div className="bg-destructive/10 text-destructive text-center py-2 text-xs font-semibold animate-pulse border-b border-destructive/20">
+          ⏳ {pendingIds.size} action{pendingIds.size > 1 ? 's' : ''} pending sync
+        </div>
+      )}
+
+      <div className="p-4 flex flex-col gap-4">
+        {orders.length === 0 ? (
+          <div className="text-center py-16">
+            <div className="text-5xl mb-4">📦</div>
+            <h3 className="font-semibold text-lg mb-1">No active deliveries</h3>
+            <p className="text-muted-foreground text-sm">Waiting for new assignments</p>
+          </div>
+        ) : (
+          orders.map(order => (
+            <Card
+              key={order.id}
+              className="cursor-pointer hover:bg-accent/40 active:scale-[0.98] transition border-border"
+              onClick={() => onSelect(order.id)}
+            >
+              <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="text-sm font-bold">
+                  Order #{order.order_number || order.id.slice(0, 8)}
+                </CardTitle>
+                <div className="flex gap-2">
+                  {pendingIds.has(order.id) && (
+                    <Badge variant="destructive" className="animate-pulse py-0.5 px-2 text-[10px]">
+                      Sync pending
+                    </Badge>
+                  )}
+                  <Badge variant="secondary" className="capitalize py-0.5 px-2 text-[10px]">
+                    {order.status === 'in_transit' ? 'In Transit' : order.status}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="p-4 pt-0 pb-3 text-sm flex flex-col gap-2">
+                <div className="flex items-start gap-2">
+                  <span className="text-muted-foreground">📍</span>
+                  <span className="line-clamp-2">{order.dropoff_address}</span>
+                </div>
+                <div className="flex items-center gap-2 text-muted-foreground text-xs mt-1">
+                  <span>🧑 {order.customer_name}</span>
+                </div>
+              </CardContent>
+              <Separator />
+              <CardFooter className="p-3 justify-end gap-3 text-xs text-muted-foreground">
+                <span className="truncate max-w-[200px]">
+                  {Array.isArray(order.items) && order.items.map((item: any) => `${item.quantity}x ${item.name}`).join(', ')}
+                </span>
+              </CardFooter>
+            </Card>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── ORDER DETAIL ───────────────────────────────────────
+function OrderDetail({
+  orderId, token, isPending, onBack,
+}: {
+  orderId: string;
+  token: string;
+  isPending: boolean;
+  onBack: () => void;
+}) {
+  const [order, setOrder] = useState<(Order & { jazzcash_number?: string | null }) | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [acting, setActing] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await apiRequest<Order & { jazzcash_number?: string | null }>(`/api/driver/orders/${orderId}`, {}, token);
+        setOrder(data);
+      } catch (e: any) {
+        setError(e.message || 'Failed to load order');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [orderId, token]);
+
+  const handleMark = async (status: 'in_transit' | 'delivered') => {
+    if (!order) return;
+    setActing(true);
+    setError('');
+
+    const { submitAction } = await import('@/lib/queue');
+    await submitAction({ orderId: order.id, status }, token);
+
+    // Optimistic update
+    setOrder(prev => prev ? { ...prev, status } : prev);
+    setActing(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-[100vh]">
+        <p className="text-muted-foreground text-sm">Loading order...</p>
+      </div>
+    );
+  }
+
+  if (!order) {
+    return (
+      <div className="p-4 flex flex-col gap-4">
+        {error && (
+          <div className="bg-destructive/10 text-destructive border border-destructive/20 text-sm p-3 rounded-md">
+            {error}
+          </div>
+        )}
+        <Button onClick={onBack}>← Back</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background pb-12">
+      <div className="flex justify-between items-center p-4 border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
+        <Button variant="outline" size="sm" onClick={onBack} className="h-9 px-3">
+          ← Back
+        </Button>
+        <div className="flex gap-2">
+          {isPending && (
+            <Badge variant="destructive" className="animate-pulse">
+              Sync pending
+            </Badge>
+          )}
+          <Badge className="capitalize">
+            {order.status === 'in_transit' ? 'In Transit' : order.status}
+          </Badge>
+        </div>
+      </div>
+
+      <div className="p-4 flex flex-col gap-4 max-w-md mx-auto">
+        {error && (
+          <div className="bg-destructive/10 text-destructive border border-destructive/20 text-sm p-3 rounded-md">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <h2 className="font-extrabold text-2xl">Order #{order.order_number || order.id.slice(0, 8)}</h2>
+          <p className="text-muted-foreground text-xs mt-1">
+            Created {new Date(order.created_at).toLocaleString()}
+          </p>
+        </div>
+
+        {/* Customer Card */}
+        <Card className="border-border">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <span>👤</span> Customer Details
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            <div className="text-sm font-medium">{order.customer_name}</div>
+            <Button
+              className="mt-3 w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+              asChild
+            >
+              <a href={`tel:${order.customer_phone}`}>
+                📞 Call {order.customer_phone}
+              </a>
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Delivery Address Card */}
+        <Card className="border-border">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <span>📍</span> Delivery Location
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0 flex flex-col gap-3">
+            <div className="text-sm">{order.dropoff_address}</div>
+            <Button
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              asChild
+            >
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.dropoff_address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                🗺️ Open in Google Maps
+              </a>
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Items Card */}
+        <Card className="border-border">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <span>📦</span> Items List
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0 flex flex-col gap-1">
+            {Array.isArray(order.items) && order.items.map((item: any, i: number) => (
+              <div key={i} className="flex justify-between text-sm py-1.5 border-b border-border/40 last:border-0">
+                <span>{item.name}</span>
+                <span className="text-muted-foreground font-semibold">×{item.quantity}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* JazzCash Info */}
+        {order.jazzcash_number && (
+          <Card className="border-amber-500/30 bg-amber-500/5">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-sm font-semibold text-amber-500 flex items-center gap-2">
+                <span>💳</span> JazzCash Payment
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 pt-0 text-sm">
+              Send payments to business JazzCash: <strong className="text-amber-500">{order.jazzcash_number}</strong>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Action Buttons */}
+        <div className="flex flex-col gap-3 mt-4">
+          {order.status === 'assigned' && (
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+              onClick={() => handleMark('in_transit')}
+              disabled={acting}
+            >
+              {acting ? 'Updating...' : '🚗 Mark Picked Up'}
+            </Button>
+          )}
+
+          {(order.status === 'assigned' || order.status === 'in_transit') && (
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              onClick={() => handleMark('delivered')}
+              disabled={acting}
+            >
+              {acting ? 'Updating...' : '✅ Mark Delivered'}
+            </Button>
+          )}
+
+          {order.status === 'delivered' && (
+            <div className="text-center py-6 bg-accent/40 rounded-lg border border-border">
+              <div className="text-4xl mb-2">✅</div>
+              <p className="font-bold text-sm">Order Delivered</p>
+              <p className="text-muted-foreground text-xs mt-1">Customer notified</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

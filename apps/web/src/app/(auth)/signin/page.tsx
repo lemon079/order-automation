@@ -39,7 +39,18 @@ export default function SignInPage() {
             setLoading(false);
         } else {
             toast.success(c.toasts.success);
-            router.push('/');
+
+            // Fetch user's organization members
+            const { data: orgs } = await supabase
+                .from('organization_members')
+                .select('organization_id')
+                .limit(1);
+
+            const destination = orgs && orgs.length > 0
+                ? `/org/${orgs[0].organization_id}/dashboard`
+                : ROUTES.onboarding;
+
+            router.push(destination);
             router.refresh();
         }
     };

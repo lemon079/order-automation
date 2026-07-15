@@ -101,6 +101,11 @@ export async function PATCH(
       return NextResponse.json({ error: "Failed to fetch order" }, { status: 500 });
     }
 
+    // Short-circuit if order is already in the requested status
+    if (order.status === status) {
+      return NextResponse.json(order);
+    }
+
     // 2. Update order status
     const { data: updatedOrder, error: updateError } = await supabase
       .from("orders")

@@ -1,225 +1,138 @@
-# OrderAuto - Simple Authentication Setup
+# Order Automation Monorepo
 
-A clean Next.js app with basic Supabase authentication - no roles, no complexity, just simple email/password auth with email confirmation.
+A multi-workspace Turborepo coordinating AI-driven phone intake, live organization order dashboards, auto-assignment, and offline-first mobile driver deliveries.
 
-## 🎯 What's Included
+---
 
-- ✅ **Supabase Authentication**: Email/password + magic link signin
-- ✅ **Email Confirmation**: Users must verify email before signing in
-- ✅ **Protected Routes**: Dashboard requires authentication
-- ✅ **Clean UI**: Modern design with Shadcn UI components
-- ✅ **Basic Profile**: Auto-created on signup
+## 🎯 Project Overview
 
-## 🚀 Quick Start
+This repository is structured as a monorepo consisting of backend libraries, shared packages, and two principal apps:
+- **`apps/web`**: Next.js 16 organization dashboard (Kanban view, manual assign, agent log views) and public webhooks.
+- **`apps/driver`**: Capacitor-wrapped Next.js 16 mobile-optimized driver delivery app with offline actions queue and realtime updates.
+- **`packages/shared`**: Core database schema types (`Order`), client/server Supabase SSR wrappers, and standard hooks.
+- **`packages/ui`**: Shared UI component library built on shadcn/ui primitives and styled with Tailwind CSS v4.
+- **`packages/langgraph`**: LangGraph agent workflow utilizing Gemini 2.5 Flash for phone call transcripts validation & order drafting.
 
-### 1. Install Dependencies
+---
 
+## 📁 Repository Structure
+
+```
+order-automation/
+├── apps/
+│   ├── web/               # Next.js web application & webhooks
+│   └── driver/            # Next.js mobile app wrapped with Capacitor
+├── packages/
+│   ├── shared/            # Shared DB utilities, schemas, and api hooks
+│   ├── ui/                # Shared shadcn/ui components (Tailwind v4)
+│   └── langgraph/         # AI agent state graph & tool definitions
+├── supabase/
+│   ├── migrations/        # SQL migration files
+│   └── config.toml        # Local Supabase settings
+├── package.json           # Monorepo workspaces definition
+└── turbo.json             # Turborepo task pipeline configuration
+```
+
+---
+
+## 🚀 Getting Started
+
+Follow these steps to configure your environment and run the project locally.
+
+### 📋 Prerequisites
+
+- **Node.js**: `v18.0.0` or higher
+- **npm**: `v10.0.0` or higher
+- **Docker Desktop**: Required to run local Supabase services
+- **Supabase CLI**: Recommended to manage migrations locally
+- **Android Studio / Xcode**: Optional, required for native emulator builds of the driver app
+
+---
+
+### 🛠️ Step-by-Step Initialization
+
+#### 1. Clone & Install Dependencies
+Run from the root directory:
 ```bash
 npm install
 ```
 
-### 2. Setup Supabase
-
-1. Create project at [supabase.com](https://supabase.com)
-2. Copy your credentials to `.env.local`:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://yourproject.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+#### 2. Start Local Supabase services
+Ensure Docker Desktop is running, then start the Supabase emulator:
+```bash
+npx supabase start
 ```
+This boots up Postgres, Auth, Storage, and Studio locally. The terminal output will display local credentials and the Studio URL (typically `http://localhost:54323`).
 
-### 3. Run Database Schema
+#### 3. Run Schema Migrations
+Apply migrations to prepare your local DB:
+```bash
+npx supabase db reset
+```
+This runs all migrations under `supabase/migrations/` sequentially, seeding the schema.
 
-1. Go to **Supabase Dashboard** → **SQL Editor**
-2. Copy contents of `supabase/schema.sql`
-3. Paste and click **Run**
+#### 4. Configure Environment Variables
+You must set up environment variables in both applications.
 
-This creates:
+- **For the Web Dashboard (`apps/web/.env.local`)**:
+  ```env
+  NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+  NEXT_PUBLIC_SUPABASE_ANON_KEY=your_local_anon_key
+  SUPABASE_SERVICE_ROLE_KEY=your_local_service_role_key
+  GOOGLE_API_KEY=your_gemini_api_key
+  TWILIO_ACCOUNT_SID=your_twilio_sid
+  TWILIO_AUTH_TOKEN=your_twilio_auth_token
+  TWILIO_WHATSAPP_NUMBER=your_twilio_whatsapp_number
+  ```
 
-- `profiles` table (auto-populated on signup)
-- Basic RLS policies (users can only see their own profile)
-- Trigger to create profile when user signs up
+- **For the Driver Application (`apps/driver/.env.local`)**:
+  ```env
+  NEXT_PUBLIC_API_URL=http://localhost:3000
+  NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+  NEXT_PUBLIC_SUPABASE_ANON_KEY=your_local_anon_key
+  ```
 
-### 4. Start Development Server
-
+#### 5. Launch Local Dev Servers
+Boot all monorepo applications concurrently using Turbo:
 ```bash
 npm run dev
 ```
-
-Visit [http://localhost:3000](http://localhost:3000)
-
-## 📁 Project Structure
-
-```
-order-automation/
-├── src/
-│   ├── app/
-│   │   ├── (auth)/          # Auth pages
-│   │   │   ├── signin/      # Sign in page
-│   │   │   ├── signup/      # Sign up page
-│   │   │   └── callback/    # Auth callback
-│   │   ├── dashboard/       # Protected dashboard
-│   │   └── page.tsx         # Landing page
-│   ├── components/
-│   │   └── ui/              # Shadcn UI components
-│   └── lib/
-│       ├── supabase/
-│       │   ├── client.ts    # Browser client
-│       │   ├── server.ts    # Server client
-│       │   └── middleware.ts # Auth middleware
-│       └── auth-context.tsx # Auth state management
-├── supabase/
-│   └── schema.sql           # Database schema
-└── .env.local               # Environment variables
-```
-
-## 🔑 Authentication Flow
-
-### Signup
-
-1. User visits `/signup`
-2. Enters email and password
-3. Supabase sends verification email
-4. User clicks link in email
-5. Profile auto-created via database trigger
-6. User can now sign in
-
-### Signin
-
-1. User visits `/signin`
-2. **Option A**: Email + password → Redirected to `/dashboard`
-3. **Option B**: Magic link → Email sent → Click link → Redirected to `/dashboard`
-
-### Protected Routes
-
-- Middleware checks if user is authenticated
-- Unauthenticated users → Redirected to `/signin`
-- Authenticated users on `/signin` or `/signup` → Redirected to `/dashboard`
-
-## 🗄️ Database Schema
-
-### profiles Table
-
-```sql
-id          uuid          (references auth.users)
-email       text          (unique)
-full_name   text
-created_at  timestamp
-updated_at  timestamp
-```
-
-### RLS Policies
-
-- Users can SELECT their own profile
-- Users can UPDATE their own profile
-- No cross-user access
-
-## 🛠️ Available Pages
-
-| Route | Description | Protected |
-|-------|-------------|-----------|
-| `/` | Landing page | ❌ |
-| `/signin` | Sign in page | ❌ |
-| `/signup` | Sign up page | ❌ |
-| `/dashboard` | User dashboard | ✅ |
-| `/callback` | Auth callback handler | ❌ |
-
-## 📝 Environment Variables
-
-| Variable | Description |
-|----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Your Supabase anon/public key |
-
-Get these from **Supabase Dashboard** → **Settings** → **API**.
-
-## 🎨 Customization
-
-### Update Landing Page
-
-Edit `src/app/page.tsx` to customize your landing page.
-
-### Add More Protected Pages
-
-1. Create page in `src/app/your-page/page.tsx`
-2. Middleware automatically protects it
-3. Use `useAuth()` hook to access user data:
-
-```tsx
-'use client';
-import { useAuth } from '@/lib/auth-context';
-
-export default function YourPage() {
-  const { user, logout } = useAuth();
-  
-  return <div>Hello {user?.email}!</div>;
-}
-```
-
-### Customize Dashboard
-
-Edit `src/app/dashboard/page.tsx` to build your app's main interface.
-
-## 🔧 Development Tips
-
-### Check Auth State
-
-```tsx
-const { user, loading } = useAuth();
-
-if (loading) return <div>Loading...</div>;
-if (!user) return <div>Not signed in</div>;
-return <div>Welcome {user.email}</div>;
-```
-
-### Logout
-
-```tsx
-const { logout } = useAuth();
-
-<Button onClick={logout}>Sign Out</Button>
-```
-
-### Access Supabase Client
-
-```tsx
-import { createClient } from '@/lib/supabase/client';
-
-const supabase = createClient();
-await supabase.from('profiles').select('*');
-```
-
-## 🚨 Email Confirmation
-
-Supabase requires email confirmation by default:
-
-- Users must click the link in their email before signing in
-- Attempting to sign in before confirmation shows error message
-- Resend verification: Supabase Dashboard → Authentication → Users → Resend
-
-### Disable Email Confirmation (Development Only)
-
-1. Supabase Dashboard → **Authentication** → **Settings**
-2. **Email Auth** → Turn OFF "Enable email confirmations"
-3. Users can sign in immediately after signup
-
-> ⚠️ **Production**: Keep email confirmation ON for security
-
-## 📚 Next Steps
-
-1. **Run the schema** in Supabase SQL Editor
-2. **Test signup/signin** flow
-3. **Build your features** on the `/dashboard` page
-4. **Add more pages** as needed
-
-## 🔗 Tech Stack
-
-- [Next.js 15](https://nextjs.org/) - React framework
-- [Supabase](https://supabase.com/) - Backend & Auth
-- [Tailwind CSS v4](https://tailwindcss.com/) - Styling
-- [Shadcn UI](https://ui.shadcn.com/) - Components
-- [TypeScript](https://www.typescriptlang.org/) - Type safety
+- **Web App**: Launches on [http://localhost:3000](http://localhost:3000)
+- **Driver App**: Launches on [http://localhost:3001](http://localhost:3001)
 
 ---
 
-**That's it!** You now have a clean, production-ready authentication system. Start building! 🚀
+## 📱 Driver App Native Workflow (Capacitor)
+
+The driver application runs as a static Next.js export packaged via Capacitor.
+
+#### Synchronize Web Assets
+Whenever you modify pages in the driver app, compile the static export and synchronize with the native platforms:
+```bash
+# Compile and sync
+npm run build --workspace=@repo/driver
+npx cap sync --project=apps/driver
+```
+
+#### Running on Native Platforms
+Launch the native IDEs (Android Studio / Xcode) to run the app on emulators or real devices:
+```bash
+# Android
+npx cap open android --project=apps/driver
+
+# iOS (macOS required)
+npx cap open ios --project=apps/driver
+```
+
+---
+
+## 🧪 Testing
+
+Run vitest across workspaces to verify correctness:
+```bash
+# Run all tests
+npm run test
+
+# Run a specific app's tests
+npm run test --workspace=@repo/web
+```

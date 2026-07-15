@@ -3,7 +3,8 @@
 import * as React from 'react';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
-import { Input, cn } from '@repo/ui';
+import { Input } from './input';
+import { cn } from '@/lib/utils';
 
 // Custom input that forwards ref to Shadcn's Input component
 const ShadcnPhoneInput = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(

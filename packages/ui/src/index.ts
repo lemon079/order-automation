@@ -84,3 +84,5 @@ export {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "./components/dropdown-menu";
+
+export { PhoneNumberInput } from "./components/phone-input";

@@ -5,10 +5,28 @@ import { ArrowRight, Package } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { PORTAL_ITEMS, FEATURE_ITEMS, ROUTES } from '@/lib/constants';
 import content from '@/lib/content.json';
+import { createClient } from '@repo/shared/supabase/server';
 
 const c = content.landing;
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  let destination: string = ROUTES.signin;
+  if (user) {
+    const { data: orgMember } = await supabase
+      .from('organization_members')
+      .select('organization_id')
+      .eq('user_id', user.id)
+      .limit(1)
+      .maybeSingle();
+
+    destination = orgMember?.organization_id
+      ? ROUTES.dashboard(orgMember.organization_id)
+      : ROUTES.onboarding;
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       {/* Navbar */}
@@ -27,7 +45,9 @@ export default function LandingPage() {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button size="sm">{c.nav.cta}</Button>
+            <Button size="sm" asChild>
+              <Link href={destination}>{c.nav.cta}</Link>
+            </Button>
           </div>
         </div>
       </header>
@@ -49,7 +69,7 @@ export default function LandingPage() {
               </p>
               <div className="flex gap-4 pt-4">
                 <Button size="lg" className="h-12 px-8 text-lg bg-linear-to-r from-primary to-blue-600 hover:from-primary/90 hover:to-blue-600/90 shadow-lg shadow-primary/25" asChild>
-                  <Link href={ROUTES.signin}>{c.hero.primaryCta}</Link>
+                  <Link href={destination}>{c.hero.primaryCta}</Link>
                 </Button>
                 <Button size="lg" variant="outline" className="h-12 px-8 text-lg hover:bg-primary/5" asChild>
                   <Link href="/sales">{c.hero.secondaryCta}</Link>

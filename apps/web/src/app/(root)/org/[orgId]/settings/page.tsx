@@ -9,10 +9,9 @@ import {
     Card, CardHeader, CardTitle, CardContent, CardDescription,
     Button, Input, Label, Switch, Separator,
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose,
-    toast, Skeleton,
+    toast, Skeleton, PhoneNumberInput,
 } from '@repo/ui';
 import { User, Bell, Shield, Palette, Trash2, Eye, EyeOff, Loader2, CreditCard } from 'lucide-react';
-import { PhoneNumberInput } from '@/components/phone-input';
 import { ROUTES } from '@/lib/constants';
 import content from '@/lib/content.json';
 
