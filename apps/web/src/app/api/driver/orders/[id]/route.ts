@@ -38,7 +38,18 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(order);
+    // Include the business JazzCash number so the driver can offer online payment
+    let jazzcash_number: string | null = null;
+    if (order.business_id) {
+      const { data: business } = await supabase
+        .from("businesses")
+        .select("jazzcash_number")
+        .eq("id", order.business_id)
+        .single();
+      jazzcash_number = business?.jazzcash_number ?? null;
+    }
+
+    return NextResponse.json({ ...order, jazzcash_number });
   } catch (error) {
     console.error("[Driver Order Details API] Server error:", error);
     return NextResponse.json(

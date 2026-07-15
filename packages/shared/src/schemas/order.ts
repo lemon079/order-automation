@@ -86,13 +86,13 @@ export interface Order extends CreateOrderInput {
   pickup_lng?: number;
   dropoff_lat?: number;
   dropoff_lng?: number;
-  estimated_distance?: number;
-  estimated_duration?: number;
-  driver_id?: string;
+  // FK to drivers.id (the only driver column on `orders`)
   assigned_driver_id?: string | null;
   business_id?: string | null;
   customer_id?: string | null;
-  completed_at?: string;
+  // Payment (simple): how the customer pays + whether it's settled
+  payment_method?: "cod" | "jazzcash";
+  payment_status?: "unpaid" | "paid";
 }
 
 /**
@@ -100,7 +100,7 @@ export interface Order extends CreateOrderInput {
  */
 export interface OrderDraft {
   id: string;
-  call_transcript_id: string;
+  call_transcript_id: string | null;
 
   // Flat fields matching DB columns
   customer_name?: string;
@@ -112,7 +112,13 @@ export interface OrderDraft {
   items: OrderItem[];
 
   confidence_score: number;
-  status: "pending_review" | "approved" | "rejected";
+  // Matches the order_drafts.status CHECK constraint
+  status: "pending" | "pending_review" | "approved" | "rejected";
+  is_valid?: boolean;
+  validation_issues?: unknown[];
+  priority?: "urgent" | "normal" | "low";
+  validation_summary?: string | null;
+  business_id?: string | null;
   created_at: string;
   updated_at: string;
 

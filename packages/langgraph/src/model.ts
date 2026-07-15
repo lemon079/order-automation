@@ -1,14 +1,17 @@
-import { ChatOllama } from "@langchain/ollama";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 
-// Initialize Ollama model (gpt-oss:20b-cloud)
-// Make sure Ollama is running locally: ollama serve
-// And the model is pulled: ollama pull gpt-oss:20b-cloud
+/**
+ * Create the LLM used by the call-intake graph nodes.
+ *
+ * Uses Google Gemini 2.5 Flash via the official LangChain integration
+ * (`@langchain/google-genai`). Set the API key in the environment:
+ *
+ *   GOOGLE_API_KEY=your-key   (get one at https://aistudio.google.com/apikey)
+ */
 export function createModel() {
-  return new ChatOllama({
-    model: "gpt-oss:20b-cloud",
+  return new ChatGoogleGenerativeAI({
+    model: "gemini-2.5-flash",
     temperature: 0.3,
-    // Default baseUrl is http://localhost:11434
-    // Uncomment below to use a custom Ollama server:
-    // baseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
+    apiKey: process.env.GOOGLE_API_KEY,
   });
 }

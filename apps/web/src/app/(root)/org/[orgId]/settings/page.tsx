@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from 'next-themes';
 import { createBrowserClient } from '@repo/shared';
@@ -11,7 +11,7 @@ import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose,
     toast, Skeleton,
 } from '@repo/ui';
-import { User, Bell, Shield, Palette, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { User, Bell, Shield, Palette, Trash2, Eye, EyeOff, Loader2, CreditCard } from 'lucide-react';
 import { PhoneNumberInput } from '@/components/phone-input';
 import { ROUTES } from '@/lib/constants';
 import content from '@/lib/content.json';
@@ -22,7 +22,15 @@ export default function SettingsPage() {
     const { user, loading: authLoading } = useAuth();
     const { theme, setTheme } = useTheme();
     const router = useRouter();
+    const params = useParams();
+    const orgId = params?.orgId as string | undefined;
     const supabase = createBrowserClient();
+
+    // ─── Business / Payment state ───
+    const [businessId, setBusinessId] = useState<string | null>(null);
+    const [jazzcashNumber, setJazzcashNumber] = useState('');
+    const [businessLoading, setBusinessLoading] = useState(true);
+    const [businessSaving, setBusinessSaving] = useState(false);
 
     // ─── Profile state ───
     const [fullName, setFullName] = useState('');
@@ -50,6 +58,42 @@ export default function SettingsPage() {
             setPhone(user.user_metadata?.phone_number ?? '');
         }
     }, [user]);
+
+    // ─── Load the business for this org (JazzCash number) ───
+    useEffect(() => {
+        if (!orgId) return;
+        let active = true;
+        (async () => {
+            setBusinessLoading(true);
+            const { data } = await supabase
+                .from('businesses')
+                .select('id, jazzcash_number')
+                .eq('organization_id', orgId)
+                .maybeSingle();
+            if (active && data) {
+                setBusinessId(data.id);
+                setJazzcashNumber(data.jazzcash_number ?? '');
+            }
+            if (active) setBusinessLoading(false);
+        })();
+        return () => { active = false; };
+    }, [orgId, supabase]);
+
+    // ─── Save Business / Payment ───
+    const handleSaveBusiness = async () => {
+        if (!businessId) { toast.error('No business found for this organization.'); return; }
+        setBusinessSaving(true);
+        const { error } = await supabase
+            .from('businesses')
+            .update({ jazzcash_number: jazzcashNumber.trim() || null })
+            .eq('id', businessId);
+        if (error) {
+            toast.error('Failed to save the JazzCash number. Please try again.');
+        } else {
+            toast.success('Payment settings saved.');
+        }
+        setBusinessSaving(false);
+    };
 
     // ─── Save Profile ───
     const handleSaveProfile = async () => {
@@ -165,6 +209,43 @@ export default function SettingsPage() {
                         {profileSaving
                             ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</>
                             : c.profile.saveLabel
+                        }
+                    </Button>
+                </CardContent>
+            </Card>
+
+            {/* ─── Business & Payment ─── */}
+            <Card>
+                <CardHeader>
+                    <div className="flex items-center gap-2">
+                        <CreditCard className="h-5 w-5" />
+                        <CardTitle>Business & Payment</CardTitle>
+                    </div>
+                    <CardDescription>
+                        Your JazzCash number. Drivers see this on their app and read it out to
+                        customers who want to pay online. Cash on delivery needs no setup.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="jazzcash">JazzCash Number</Label>
+                        <Input
+                            id="jazzcash"
+                            type="tel"
+                            inputMode="numeric"
+                            placeholder="e.g. 03001234567"
+                            value={jazzcashNumber}
+                            onChange={(e) => setJazzcashNumber(e.target.value)}
+                            disabled={businessLoading}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Leave empty if you only accept cash on delivery.
+                        </p>
+                    </div>
+                    <Button onClick={handleSaveBusiness} disabled={businessSaving || businessLoading || !businessId}>
+                        {businessSaving
+                            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</>
+                            : 'Save Payment Settings'
                         }
                     </Button>
                 </CardContent>

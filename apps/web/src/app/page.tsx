@@ -49,7 +49,7 @@ export default function LandingPage() {
               </p>
               <div className="flex gap-4 pt-4">
                 <Button size="lg" className="h-12 px-8 text-lg bg-linear-to-r from-primary to-blue-600 hover:from-primary/90 hover:to-blue-600/90 shadow-lg shadow-primary/25" asChild>
-                  <Link href={ROUTES.dashboardRoot}>{c.hero.primaryCta}</Link>
+                  <Link href={ROUTES.signin}>{c.hero.primaryCta}</Link>
                 </Button>
                 <Button size="lg" variant="outline" className="h-12 px-8 text-lg hover:bg-primary/5" asChild>
                   <Link href="/sales">{c.hero.secondaryCta}</Link>

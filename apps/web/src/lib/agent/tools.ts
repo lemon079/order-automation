@@ -1,14 +1,24 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 // We use the Service Role Key here because this runs in a Twilio Webhook context
 // which is unauthenticated by default (no user session cookie).
 // RLS is bypassed, so we MUST strictly enforce business_id in our queries.
-const getSupabase = () => createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_KEY || 'dummy'
-);
+//
+// The client is created lazily (not at module load) so that `next build`'s
+// page-data collection can import this module without the runtime env vars
+// present. It is only instantiated on the first tool invocation at request time.
+let _supabase: SupabaseClient | null = null;
+function getSupabase(): SupabaseClient {
+  if (!_supabase) {
+    _supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+  }
+  return _supabase;
+}
 
 export const checkInventoryTool = tool(
   async ({ business_id, item_name }) => {

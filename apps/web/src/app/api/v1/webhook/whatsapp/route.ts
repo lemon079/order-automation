@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import twilio from 'twilio';
-import { appGraph } from '@/lib/agent/graph';
+import { getAppGraph } from '@/lib/agent/graph';
 import { HumanMessage } from '@langchain/core/messages';
 
-const twilioClient = twilio(
-  process.env.TWILIO_ACCOUNT_SID,
-  process.env.TWILIO_AUTH_TOKEN
-);
+// Created lazily so `next build` can import this route without Twilio creds.
+let _twilioClient: ReturnType<typeof twilio> | null = null;
+function getTwilioClient() {
+  if (!_twilioClient) {
+    _twilioClient = twilio(
+      process.env.TWILIO_ACCOUNT_SID,
+      process.env.TWILIO_AUTH_TOKEN
+    );
+  }
+  return _twilioClient;
+}
 
 async function processWhatsAppMessage(from: string, body: string) {
   try {
@@ -32,12 +39,13 @@ async function processWhatsAppMessage(from: string, body: string) {
       })
     ];
 
+    const appGraph = getAppGraph();
     const result = await appGraph.invoke({ messages: input }, config);
     
     const finalMessage = result.messages[result.messages.length - 1];
     
     // Send response via Twilio REST API
-    await twilioClient.messages.create({
+    await getTwilioClient().messages.create({
       body: finalMessage.content as string,
       from: process.env.TWILIO_WHATSAPP_NUMBER, // e.g. 'whatsapp:+14155238886'
       to: from
