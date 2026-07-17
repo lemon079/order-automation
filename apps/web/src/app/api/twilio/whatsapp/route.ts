@@ -285,7 +285,7 @@ function extractPhone(whatsappId: string): string {
  * Build a confirmation message from extraction
  */
 function buildConfirmation(
-  extraction: { customerName?: string; pickupAddress?: string; dropoffAddress?: string; items?: Record<string, unknown>[]; specialInstructions?: string; [key: string]: unknown },
+  extraction: { customerName?: string | null; pickupAddress?: string | null; dropoffAddress?: string | null; items?: Record<string, unknown>[] | null; specialInstructions?: string | null },
   warnings: ValidationIssue[],
 ): string {
   const parts = ["✅ *Order Received!*\n"];

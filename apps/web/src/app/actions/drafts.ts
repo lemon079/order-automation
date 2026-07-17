@@ -153,8 +153,8 @@ export async function approveDraft(
   if (orderData.items && orderData.items.length > 0) {
     const itemsToInsert = orderData.items.map((item: { name?: string; quantity?: number; weight?: number }) => ({
       order_id: order.id,
-      item_name: item.name,
-      quantity: item.quantity,
+      item_name: item.name || "Unknown Item",
+      quantity: item.quantity || 1,
       weight: item.weight,
     }));
 
