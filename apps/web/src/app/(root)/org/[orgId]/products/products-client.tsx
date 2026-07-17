@@ -200,11 +200,12 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
             complete: async (results) => {
                 try {
                     // Expecting CSV headers: name, price, quantity
-                    const parsedProducts = results.data.map((row: any) => ({
-                        name: row.name || row.Name || "",
+                    const parsedData = results.data as Record<string, string | undefined>[];
+                    const parsedProducts = parsedData.map((row) => ({
+                        name: String(row.name || row.Name || ""),
                         price: Number(row.price || row.Price || 0),
                         in_stock_quantity: Number(row.quantity || row.Quantity || row.in_stock_quantity || 0)
-                    })).filter((p: any) => p.name); // Filter out rows without a name
+                    })).filter((p) => p.name !== ""); // Filter out rows without a name
 
                     if (parsedProducts.length === 0) {
                         toast.error("No valid products found in CSV. Ensure columns 'name', 'price', and 'quantity' exist.");
