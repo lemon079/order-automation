@@ -22,16 +22,19 @@ export async function GET(request: NextRequest) {
     let query = supabase.from("drivers").select("*").eq("is_active", true);
 
     if (orgId) {
-      const access = await requireOrgMembership(orgId);
+      // Parallelize checking membership and fetching the business
+      const [access, { data: business }] = await Promise.all([
+        requireOrgMembership(orgId),
+        supabase
+          .from("businesses")
+          .select("id")
+          .eq("organization_id", orgId)
+          .maybeSingle()
+      ]);
+
       if (!access.authorized) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
-
-      const { data: business } = await supabase
-        .from("businesses")
-        .select("id")
-        .eq("organization_id", orgId)
-        .maybeSingle();
 
       if (business) {
         query = query.eq("business_id", business.id);

@@ -3,8 +3,7 @@ import { NextRequest } from 'next/server';
 import { PATCH } from './route';
 import { createServiceRoleClient } from '@repo/shared/supabase/server';
 import { verifyDriverToken } from '@/lib/auth/driver-jwt';
-import * as twilio from 'twilio';
-
+import { type Mock } from 'vitest';
 // Mock dependencies
 vi.mock('@repo/shared/supabase/server', () => ({
   createServiceRoleClient: vi.fn(),
@@ -27,13 +26,13 @@ vi.mock('twilio', () => ({
 describe('PATCH /api/driver/orders/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (verifyDriverToken as any).mockResolvedValue({ driverId: 'd1', name: 'Test Driver' });
+    (verifyDriverToken as Mock).mockResolvedValue({ driverId: 'd1', name: 'Test Driver' });
     process.env.TWILIO_ACCOUNT_SID = 'test_sid';
     process.env.TWILIO_AUTH_TOKEN = 'test_token';
     process.env.TWILIO_WHATSAPP_NUMBER = 'whatsapp:+123';
   });
 
-  function createMockRequest(body: any) {
+  function createMockRequest(body: Record<string, unknown>) {
     return new NextRequest('http://localhost/api/driver/orders/123', {
       method: 'PATCH',
       headers: { Authorization: 'Bearer token' },
@@ -42,20 +41,12 @@ describe('PATCH /api/driver/orders/[id]', () => {
   }
 
   function setupSupabaseMock(orderStatus: string) {
-    const mockUpdate = vi.fn().mockReturnThis();
     const mockEq = vi.fn().mockReturnThis();
-    const mockSelect = vi.fn().mockReturnThis();
     const mockSingle = vi.fn().mockResolvedValue({
       data: { id: '123', status: orderStatus, business_id: 'b1', customer_phone: '123' },
       error: null,
     });
     
-    // For the update step
-    const mockUpdateSingle = vi.fn().mockResolvedValue({
-      data: { id: '123', status: 'delivered' },
-      error: null,
-    });
-
     const mockIs = vi.fn().mockResolvedValue({ error: null });
 
     const supabaseMock = {
@@ -117,7 +108,7 @@ describe('PATCH /api/driver/orders/[id]', () => {
       }
     });
 
-    (createServiceRoleClient as any).mockReturnValue(supabaseMock);
+    (createServiceRoleClient as Mock).mockReturnValue(supabaseMock);
     return supabaseMock;
   }
 
@@ -140,7 +131,7 @@ describe('PATCH /api/driver/orders/[id]', () => {
   });
 
   it('proceeds with update and calls Twilio if transitioning from in_transit to delivered', async () => {
-    const supabaseMock = setupSupabaseMock('in_transit');
+    setupSupabaseMock('in_transit');
     const req = createMockRequest({ status: 'delivered' });
     
     const response = await PATCH(req, { params: Promise.resolve({ id: '123' }) });

@@ -49,14 +49,20 @@ export async function POST(request: NextRequest) {
     let businessId = body.business_id as string | undefined;
 
     if (orgId) {
-      const access = await requireOrgMembership(orgId);
+      // Parallelize checking membership and fetching the business ID
+      const [access, fetchedBusinessId] = await Promise.all([
+        requireOrgMembership(orgId),
+        getBusinessIdForOrg(orgId)
+      ]);
+
       if (!access.authorized) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
-      businessId = (await getBusinessIdForOrg(orgId)) ?? undefined;
+      businessId = fetchedBusinessId ?? undefined;
     }
 
-    const { orgId: _orgId, ...orderFields } = sanitizedBody;
+    const orderFields = { ...sanitizedBody };
+    delete orderFields.orgId;
 
     // Insert order
     const { data, error } = await supabase
@@ -140,12 +146,16 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const access = await requireOrgMembership(orgId);
+    // Parallelize access check and business resolution
+    const [access, businessId] = await Promise.all([
+      requireOrgMembership(orgId),
+      getBusinessIdForOrg(orgId)
+    ]);
+
     if (!access.authorized) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const businessId = await getBusinessIdForOrg(orgId);
     if (!businessId) {
       return NextResponse.json({
         orders: [],

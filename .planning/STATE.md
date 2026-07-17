@@ -12,7 +12,7 @@ See: .planning/PROJECT.md (updated 2026-07-13)
 Phase: 4 of 5 (Driver App & Auto-Assignment) — PLANNED, ready to execute
 Plans complete: 3 of 3 across Phases 1–3; Phase 4 has 3 plans (04-01..04-03) authored + checker PASS
 Status: Ready for `/gsd-execute-phase 4`
-Last activity: 2026-07-14 — Switched agent LLM to Gemini 2.5 Flash; fixed the Next.js build (lazy agent Supabase/Twilio/Postgres clients); backfilled Phase 1–3 summaries; researched + planned + checker-verified Phase 4 (Capacitor server.url shell, @capacitor/preferences offline queue, advisory-locked auto-assign RPC); aligned UI with the DB schema; **reverted to the org-based dashboard** (removed the flat `/dashboard` page + catalog); **removed the `/dashboard` route entirely** (login/callback/middleware resolve org directly → `/org/[orgId]/dashboard`); **added simple payments** (migration `20260714130000` applied to live DB: `orders.payment_method` cod|jazzcash, `orders.payment_status`, `businesses.jazzcash_number` + UPDATE RLS; JazzCash number editable in Settings; driver order API returns it). Happy-path audit captured in `TODO.md`.
+Last activity: 2026-07-17 — Completed Production Readiness (Phase A): Generated dynamic favicons via next/og, added comprehensive SEO metadata, fixed 14 lint errors & 25 warnings, implemented global framer-motion animations (SmartDiv), polished UI layouts (order-form-client, OrderDetailsModal), and managed scripts via GSD commands. Switched agent LLM to Gemini 2.5 Flash; fixed the Next.js build; backfilled Phase 1–3 summaries; researched + planned Phase 4; aligned UI with DB schema; added simple payments (COD/JazzCash). Happy-path audit captured in `TODO.md`.
 
 Progress: [████████████░░░░░░░░] 3/5 phases (Phases 1–3 complete)
 

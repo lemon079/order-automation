@@ -165,7 +165,7 @@ Hi ${order.customer_name || "Customer"}, driver ${driverToken.name} has marked y
           if (accountSid && authToken && fromNumber) {
             try {
               const twilioModule = await import("twilio");
-              const twilioClient = (twilioModule.default || twilioModule) as any;
+              const twilioClient = (twilioModule.default || twilioModule) as (sid: string, token: string) => import('twilio').Twilio;
               const client = twilioClient(accountSid, authToken);
               await client.messages.create({
                 body: customerMsg,

@@ -16,12 +16,15 @@ import {
  * Fetch pending order drafts scoped to an organization
  */
 export async function getPendingDrafts(orgId: string): Promise<OrderDraft[]> {
-  const access = await requireOrgMembership(orgId);
+  const [access, businessId] = await Promise.all([
+    requireOrgMembership(orgId),
+    getBusinessIdForOrg(orgId)
+  ]);
+
   if (!access.authorized) {
     return [];
   }
 
-  const businessId = await getBusinessIdForOrg(orgId);
   if (!businessId) {
     return [];
   }
@@ -74,17 +77,20 @@ export async function getPendingDrafts(orgId: string): Promise<OrderDraft[]> {
  */
 export async function approveDraft(
   draftId: string,
-  orderData: any,
+  orderData: CreateOrderInput,
   orgId: string,
 ): Promise<ApiResponse<{ orderId: string }>> {
   console.log("[approveDraft] Starting approval for draft:", draftId);
 
-  const access = await requireOrgMembership(orgId);
+  const [access, businessId] = await Promise.all([
+    requireOrgMembership(orgId),
+    getBusinessIdForOrg(orgId)
+  ]);
+
   if (!access.authorized) {
     return { status: 403, data: null, message: "Forbidden" };
   }
 
-  const businessId = await getBusinessIdForOrg(orgId);
   if (!businessId) {
     return {
       status: 400,
@@ -145,7 +151,7 @@ export async function approveDraft(
 
   // 2. Create Order Items
   if (orderData.items && orderData.items.length > 0) {
-    const itemsToInsert = orderData.items.map((item: any) => ({
+    const itemsToInsert = orderData.items.map((item: { name?: string; quantity?: number; weight?: number }) => ({
       order_id: order.id,
       item_name: item.name,
       quantity: item.quantity,

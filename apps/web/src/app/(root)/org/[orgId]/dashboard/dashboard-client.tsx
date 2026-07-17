@@ -37,6 +37,7 @@ import {
   Truck,
   Calendar,
   Navigation,
+  LoaderCircle,
 } from "lucide-react";
 import {
   getGoogleMapsUrl,
@@ -44,6 +45,7 @@ import {
   getConnectionStatusColor,
 } from "./dashboard-helpers";
 import { formatDistanceToNow } from "date-fns";
+import { getStatusColorClasses } from "@/lib/order-status";
 
 interface DashboardClientProps {
   orgId: string;
@@ -98,7 +100,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   const businessId = businessData?.id ?? null;
 
   // Fetch orders
-  const { data: ordersData, refetch: refetchOrders } = useOrders({ orgId });
+  const { data: ordersData, isLoading: ordersLoading, refetch: refetchOrders } = useOrders({ orgId });
 
   // Fetch drivers
   const { data: driversData, isLoading: driversLoading, refetch: refetchDrivers } = useQuery({
@@ -183,10 +185,15 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   const handleAssignDriver = async (orderId: string, driverId: string) => {
     try {
       setProcessingOrderId(orderId);
+      const order = activeOrders.find((o: Order) => o.id === orderId);
+      const newStatus = order && (order.status === "in_transit" || order.status === "delivered")
+        ? order.status
+        : "assigned";
+
       await updateOrder.mutateAsync({
         id: orderId,
         data: {
-          status: "assigned",
+          status: newStatus,
           assigned_driver_id: driverId,
         },
       });
@@ -286,15 +293,24 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       </div>
 
       {/* Main Grid Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Kanban Board columns (occupies 3/4 width on desktop) */}
-        <div className="xl:col-span-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Pending Column */}
+      <div className="grid grid-cols-1 gap-6">
+        {/* Kanban Board columns (occupies full width) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {ordersLoading ? (
+            <div className="col-span-1 md:col-span-2 lg:col-span-4 flex items-center justify-center h-[calc(100vh-280px)] min-h-[500px] border rounded-xl bg-muted/10">
+              <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                <LoaderCircle className="h-8 w-8 animate-spin" />
+                <p>Loading orders...</p>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Pending Column */}
           <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
             <div className="flex items-center justify-between mb-4 px-2">
               <span className="font-semibold text-foreground text-sm flex items-center gap-2">
                 Pending
-                <Badge variant="secondary" className="bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300">
+                <Badge variant="secondary" className={getStatusColorClasses("pending")}>
                   {getOrdersByStatus("pending").length}
                 </Badge>
               </span>
@@ -320,7 +336,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
             <div className="flex items-center justify-between mb-4 px-2">
               <span className="font-semibold text-foreground text-sm flex items-center gap-2">
                 Assigned
-                <Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
+                <Badge variant="secondary" className={getStatusColorClasses("assigned")}>
                   {getOrdersByStatus("assigned").length}
                 </Badge>
                 {(() => {
@@ -357,7 +373,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
             <div className="flex items-center justify-between mb-4 px-2">
               <span className="font-semibold text-foreground text-sm flex items-center gap-2">
                 In Transit
-                <Badge variant="secondary" className="bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300">
+                <Badge variant="secondary" className={getStatusColorClasses("in_transit")}>
                   {getOrdersByStatus("in_transit").length}
                 </Badge>
               </span>
@@ -384,7 +400,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
             <div className="flex items-center justify-between mb-4 px-2">
               <span className="font-semibold text-foreground text-sm flex items-center gap-2">
                 Delivered
-                <Badge variant="secondary" className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300">
+                <Badge variant="secondary" className={getStatusColorClasses("delivered")}>
                   {getOrdersByStatus("delivered").length}
                 </Badge>
               </span>
@@ -402,52 +418,12 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
               ))}
             </div>
           </div>
+            </>
+          )}
         </div>
 
-        {/* Drivers Sidebar (occupies 1/4 width on desktop) */}
-        <div className="xl:col-span-1 bg-card rounded-xl border shadow-sm p-4 flex flex-col h-[calc(100vh-280px)] min-h-[500px]">
-          <h2 className="font-bold text-foreground text-lg mb-4 flex items-center gap-2">
-            <Truck className="h-5 w-5 text-indigo-500" />
-            Active Drivers
-          </h2>
-
-          <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-            {driversLoading ? (
-              <div className="text-center text-sm text-muted-foreground py-8">Loading drivers...</div>
-            ) : drivers.length === 0 ? (
-              <div className="text-center text-sm text-muted-foreground py-8">No drivers registered.</div>
-            ) : (
-              drivers.map((driver) => (
-                <div
-                  key={driver.id}
-                  className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition duration-150"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="size-9 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center font-bold text-indigo-700 dark:text-indigo-300 text-sm">
-                      {driver.name.split(" ").map((n: string) => n[0]).join("")}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-foreground text-sm">{driver.name}</div>
-                      <div className="text-xs text-muted-foreground">{driver.phone_number}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant="secondary"
-                      className={`text-xs ${driver.active_order_count > 0
-                        ? "bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 font-medium"
-                        : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 font-medium"
-                        }`}
-                    >
-                      {driver.active_order_count} active
-                    </Badge>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
       </div>
+
 
       {/* Details Slide-In Drawer */}
       <Sheet open={!!selectedOrderId} onOpenChange={(open) => !open && setSelectedOrderId(null)}>
@@ -460,14 +436,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                     Order #{selectedOrder.order_number}
                   </Badge>
                   <Badge
-                    className={`capitalize text-xs font-semibold ${selectedOrder.status === "pending"
-                      ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                      : selectedOrder.status === "assigned"
-                        ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
-                        : selectedOrder.status === "in_transit"
-                          ? "bg-indigo-100 text-indigo-800 hover:bg-indigo-200"
-                          : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                      }`}
+                    className={`capitalize text-xs font-semibold ${getStatusColorClasses(selectedOrder.status)}`}
                   >
                     {selectedOrder.status.replace("_", " ")}
                   </Badge>
@@ -575,22 +544,24 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   <span className="text-sm font-semibold text-foreground">Driver Assignment</span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm">
+                      <Button variant="outline" size="sm" disabled={selectedOrder.status === "delivered" || selectedOrder.status === "cancelled"}>
                         {selectedOrder.assigned_driver_id
                           ? drivers.find((d) => d.id === selectedOrder.assigned_driver_id)?.name || "Assigned"
                           : "Unassigned"}
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {drivers.map((driver) => (
-                        <DropdownMenuItem
-                          key={driver.id}
-                          onClick={() => handleAssignDriver(selectedOrder.id, driver.id)}
-                        >
-                          {driver.name} ({driver.active_order_count} active)
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
+                    {selectedOrder.status !== "delivered" && selectedOrder.status !== "cancelled" && (
+                      <DropdownMenuContent align="end">
+                        {drivers.map((driver) => (
+                          <DropdownMenuItem
+                            key={driver.id}
+                            onClick={() => handleAssignDriver(selectedOrder.id, driver.id)}
+                          >
+                            {driver.name} ({driver.active_order_count} active)
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    )}
                   </DropdownMenu>
                 </div>
 
@@ -728,19 +699,19 @@ function OrderCard({
   const isStale = order.status === 'assigned' &&
     now - new Date(order.created_at).getTime() > STALE_THRESHOLD_MS;
 
-  const statusColors: Record<string, string> = {
-    pending: "border-l-amber-500 bg-amber-50/10 hover:bg-amber-50/20 dark:bg-amber-950/5 dark:hover:bg-amber-950/10",
-    assigned: "border-l-blue-500 bg-blue-50/10 hover:bg-blue-50/20 dark:bg-blue-950/5 dark:hover:bg-blue-950/10",
-    in_transit: "border-l-indigo-500 bg-indigo-50/10 hover:bg-indigo-50/20 dark:bg-indigo-950/5 dark:hover:bg-indigo-950/10",
-    delivered: "border-l-emerald-500 bg-emerald-50/10 hover:bg-emerald-50/20 dark:bg-emerald-950/5 dark:hover:bg-emerald-950/10",
-  };
-
   const assignedDriver = drivers.find((d) => d.id === order.assigned_driver_id);
+
+  // Use the left border for a subtle pop, but apply the background classes as requested
+  const statusClasses = getStatusColorClasses(order.status);
+  let borderClass = "border-l-slate-200";
+  if (order.status === "pending") borderClass = "border-l-amber-500";
+  else if (order.status === "assigned") borderClass = "border-l-blue-500";
+  else if (order.status === "in_transit") borderClass = "border-l-purple-500";
+  else if (order.status === "delivered") borderClass = "border-l-emerald-500";
 
   return (
     <Card
-      className={`border-l-4 ${statusColors[order.status] || "border-l-slate-200"
-        } shadow-sm hover:shadow-md transition duration-200 cursor-pointer flex flex-col p-4 bg-card text-card-foreground select-none`}
+      className={`border-l-4 ${borderClass} ${statusClasses} shadow-sm hover:shadow-md transition duration-200 cursor-pointer flex flex-col p-4 select-none`}
       onClick={onClick}
     >
       <div className="flex items-center justify-between border-b pb-2 mb-2.5">

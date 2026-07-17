@@ -6,7 +6,7 @@ import {
     DialogDescription, DialogFooter, DialogClose, Input, Label, toast,
     Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from "@repo/ui";
-import { Plus, Minus, Upload, Trash2, Loader2, Package, Edit2, Check, X } from "lucide-react";
+import { Plus, Minus, Upload, Trash2, Loader2, Edit2, Check, X } from "lucide-react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "./data-table";
 import {
@@ -157,7 +157,7 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
             } else {
                 toast.error(res.message);
             }
-        } catch (error: unknown) {
+        } catch {
             toast.error("An error occurred");
         } finally {
             setLoading(false);
@@ -182,7 +182,7 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
             } else {
                 toast.error(res.message);
             }
-        } catch (error: unknown) {
+        } catch {
             toast.error("An error occurred");
         } finally {
             setLoading(false);
@@ -200,7 +200,7 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
             complete: async (results) => {
                 try {
                     // Expecting CSV headers: name, price, quantity
-                    const parsedProducts = results.data.map((row: any) => ({
+                    const parsedProducts = results.data.map((row: Record<string, string | undefined>) => ({
                         name: row.name || row.Name || "",
                         price: Number(row.price || row.Price || 0),
                         in_stock_quantity: Number(row.quantity || row.Quantity || row.in_stock_quantity || 0)
@@ -219,7 +219,7 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
                     } else {
                         toast.error(res.message);
                     }
-                } catch (error) {
+                } catch {
                     toast.error("Error importing products");
                 } finally {
                     setImportLoading(false);
@@ -267,7 +267,7 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
             } else {
                 toast.error(res.message);
             }
-        } catch (error: unknown) {
+        } catch {
             toast.error("An error occurred while updating the product");
         } finally {
             setSaveLoading(false);

@@ -2,8 +2,24 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Driver App',
-  description: 'Order delivery driver application',
+  title: {
+    template: '%s | Order Automation Driver',
+    default: 'Order Automation Driver',
+  },
+  description: 'Driver portal for managing and fulfilling deliveries.',
+  openGraph: {
+    title: 'Order Automation Driver',
+    description: 'Driver portal for managing and fulfilling deliveries.',
+    url: 'https://driver.yourdomain.com',
+    siteName: 'Order Automation Driver',
+    locale: 'en_US',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Order Automation Driver',
+    description: 'Driver portal for managing and fulfilling deliveries.',
+  },
 };
 
 export const viewport: Viewport = {

@@ -124,7 +124,7 @@ Hi ${order.customer_name}, driver ${driverName} has marked your order #${order.o
       if (accountSid && authToken) {
         try {
           const twilioModule = await import("twilio");
-          const twilioClient = (twilioModule.default || twilioModule) as any;
+          const twilioClient = (twilioModule.default || twilioModule) as (sid: string, token: string) => import('twilio').Twilio;
           const client = twilioClient(accountSid, authToken);
           await client.messages.create({
             body: customerMsg,
@@ -285,7 +285,7 @@ function extractPhone(whatsappId: string): string {
  * Build a confirmation message from extraction
  */
 function buildConfirmation(
-  extraction: Record<string, any>,
+  extraction: { customerName?: string; pickupAddress?: string; dropoffAddress?: string; items?: Record<string, unknown>[]; specialInstructions?: string; [key: string]: unknown },
   warnings: ValidationIssue[],
 ): string {
   const parts = ["✅ *Order Received!*\n"];

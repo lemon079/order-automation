@@ -25,8 +25,10 @@ export function ProfileSettings({ content }: { content: ProfileContent }) {
     const [phone, setPhone] = useState('');
     const [profileSaving, setProfileSaving] = useState(false);
 
+
     useEffect(() => {
         if (user) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setFullName(user.user_metadata?.full_name ?? user.user_metadata?.name ?? user.email?.split('@')[0] ?? '');
             setPhone(user.user_metadata?.phone_number ?? '');
         }

@@ -82,7 +82,7 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
         name: "items"
     });
 
-    const onSubmit = async (data: any) => {
+    const onSubmit = async (data: CreateOrderInput) => {
         setSubmitting(true);
         try {
             const result = await approveDraft(draft.id, data, orgId);

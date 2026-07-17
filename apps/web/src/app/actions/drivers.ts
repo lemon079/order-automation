@@ -48,14 +48,14 @@ export async function createDriverAction(
     pin: string
 ) {
     const authClient = await createClient();
-    const { data: { user } } = await authClient.auth.getUser();
-    if (!user) return { status: 401, message: "Unauthorized" };
 
-    const { data: business, error: bizError } = await authClient
-        .from("businesses")
-        .select("id")
-        .eq("organization_id", orgId)
-        .maybeSingle();
+    // Parallelize Auth Check and Get Business
+    const [{ data: { user } }, { data: business, error: bizError }] = await Promise.all([
+        authClient.auth.getUser(),
+        authClient.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+    ]);
+
+    if (!user) return { status: 401, message: "Unauthorized" };
 
     if (bizError) {
         console.error("Error fetching business:", bizError);
@@ -111,14 +111,14 @@ export async function createDriversBulkAction(
     if (driversList.length === 0) return { status: 200, message: "No drivers to create" };
 
     const authClient = await createClient();
-    const { data: { user } } = await authClient.auth.getUser();
-    if (!user) return { status: 401, message: "Unauthorized" };
 
-    const { data: business, error: bizError } = await authClient
-        .from("businesses")
-        .select("id")
-        .eq("organization_id", orgId)
-        .maybeSingle();
+    // Parallelize Auth Check and Get Business
+    const [{ data: { user } }, { data: business, error: bizError }] = await Promise.all([
+        authClient.auth.getUser(),
+        authClient.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+    ]);
+
+    if (!user) return { status: 401, message: "Unauthorized" };
 
     if (bizError) {
         console.error("Error fetching business:", bizError);

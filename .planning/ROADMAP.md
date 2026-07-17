@@ -10,7 +10,7 @@ This document outlines the core phases for building the automated WhatsApp order
 **Goal:** Integrate LangGraph and Gemini 2.5 Flash to handle incoming WhatsApp messages, check inventory, and finalize orders.
 **Requirements Addressed:** REQ-2
 
-## Phase 3: Live Business Dashboard
+## Phase 3: Live Business Dashboard (Completed)
 **Goal:** Create a real-time web dashboard for the Business Owner/Manager to view incoming orders and assign drivers.
 **Requirements Addressed:** REQ-3
 **Details:**

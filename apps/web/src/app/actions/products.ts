@@ -38,17 +38,13 @@ export async function createProductAction(
 ) {
     const supabase = await createClient();
     
-    // Auth Check
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { status: 401, message: "Unauthorized" };
+    // Parallelize Auth Check and Get Business
+    const [{ data: { user } }, { data: business }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+    ]);
 
-    // Get Business
-    const { data: business } = await supabase
-        .from("businesses")
-        .select("id")
-        .eq("organization_id", orgId)
-        .maybeSingle();
-        
+    if (!user) return { status: 401, message: "Unauthorized" };
     if (!business) return { status: 404, message: "Business not found" };
 
     // Insert Product
@@ -98,17 +94,13 @@ export async function importProductsAction(
 ) {
     const supabase = await createClient();
     
-    // Auth Check
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { status: 401, message: "Unauthorized" };
+    // Parallelize Auth Check and Get Business
+    const [{ data: { user } }, { data: business }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+    ]);
 
-    // Get Business
-    const { data: business } = await supabase
-        .from("businesses")
-        .select("id")
-        .eq("organization_id", orgId)
-        .maybeSingle();
-        
+    if (!user) return { status: 401, message: "Unauthorized" };
     if (!business) return { status: 404, message: "Business not found" };
 
     // Map products to insert array

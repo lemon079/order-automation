@@ -28,7 +28,6 @@ export default function CustomersPage() {
                     <h1 className="text-3xl font-bold">{c.title}</h1>
                     <p className="text-muted-foreground">{c.subtitle}</p>
                 </div>
-                <Button>{c.addCustomerLabel}</Button>
             </div>
 
             {/* Stats */}
