@@ -1,7 +1,7 @@
 import { createClient } from '@repo/shared/supabase/server';
 import DashboardClient from './dashboard-client';
 
-export default async function DashboardPage({ params }: { params: Promise<{ orgId: string }> }) {
+export default async function DashboardPage({ params }: { params: Promise<{ orgId: string; businessId: string }> }) {
     const supabase = await createClient();
     
     const [{ orgId }, { data: { user } }] = await Promise.all([

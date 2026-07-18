@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useCreateOrder } from '@repo/shared';
@@ -13,6 +13,8 @@ import { useState, useEffect } from 'react';
 
 export default function OrderFormClient({ initialProducts, orgId }: { initialProducts: Product[], orgId: string }) {
     const router = useRouter();
+    const params = useParams();
+    const businessId = (params?.businessId as string) || '';
     const { mutateAsync: createOrder, isPending } = useCreateOrder();
 
 
@@ -80,7 +82,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
         try {
             await createOrder({ ...data, orgId });
             toast.success('Order created successfully!');
-            router.push(ROUTES.orders(orgId));
+            router.push(ROUTES.orders(orgId, businessId));
             router.refresh();
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Failed to create order');

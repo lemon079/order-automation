@@ -55,7 +55,7 @@ export async function createOrganization(
   phone?: string,
   address?: string,
   businessType?: string
-): Promise<ApiResponse<{ orgId: string }>> {
+): Promise<ApiResponse<{ orgId: string; businessId: string }>> {
   // Verify the caller is authenticated using the cookie-based client
   const authClient = await createClient();
   const {
@@ -153,16 +153,16 @@ export async function createOrganization(
     };
   }
 
-  const { error: businessError } = await supabase.from("businesses").insert({
+  const { data: businessData, error: businessError } = await supabase.from("businesses").insert({
     organization_id: finalOrg!.id,
     name,
     phone,
     address,
     business_type: businessType || "general",
     twilio_number: `whatsapp:+pending-${finalOrg!.id.replace(/-/g, "").slice(0, 12)}`,
-  });
+  }).select("id").single();
 
-  if (businessError) {
+  if (businessError || !businessData) {
     await supabase
       .from("organization_members")
       .delete()
@@ -175,10 +175,13 @@ export async function createOrganization(
     };
   }
 
-  revalidatePath(ROUTES.dashboard(finalOrg!.id));
+  revalidatePath(ROUTES.dashboard(finalOrg!.id, businessData.id));
   return {
     status: 200,
-    data: { orgId: finalOrg!.id },
-    message: "Business created successfully.",
+    data: {
+      orgId: finalOrg!.id,
+      businessId: businessData.id,
+    },
+    message: "Organization created successfully",
   };
 }

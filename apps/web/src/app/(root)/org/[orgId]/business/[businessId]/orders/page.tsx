@@ -25,6 +25,7 @@ const c = content.orders;
 export default function OrdersPage() {
     const params = useParams();
     const orgId = params?.orgId as string;
+    const businessId = params?.businessId as string;
     const [date, setDate] = useState<Date | undefined>(undefined);
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
     const { data, isLoading } = useOrders({ orgId, date: date?.toISOString() });
@@ -76,7 +77,7 @@ export default function OrdersPage() {
                     </Popover>
 
                     <Button size="lg" className="shadow-sm hover:shadow-md transition-all" asChild>
-                        <Link href={ROUTES.newOrder(orgId)}>
+                        <Link href={ROUTES.newOrder(orgId, businessId)}>
                             <Plus className="size-5 mr-2" />
                             {c.newOrderLabel}
                         </Link>
@@ -85,7 +86,7 @@ export default function OrdersPage() {
             </div>
 
             {orders.length === 0 ? (
-                <EmptyState orgId={orgId} />
+                <EmptyState orgId={orgId} businessId={businessId} />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {orders.map((order) => {
@@ -212,7 +213,7 @@ function OrdersSkeleton() {
     );
 }
 
-function EmptyState({ orgId }: { orgId: string }) {
+function EmptyState({ orgId, businessId }: { orgId: string; businessId: string }) {
     return (
         <Card className="border-dashed border-2 shadow-sm bg-muted/5">
             <CardContent className="flex flex-col items-center justify-center py-16 text-center space-y-4">
@@ -226,7 +227,7 @@ function EmptyState({ orgId }: { orgId: string }) {
                     </p>
                 </div>
                 <Button size="lg" className="mt-4" asChild>
-                    <Link href={ROUTES.newOrder(orgId)}>
+                    <Link href={ROUTES.newOrder(orgId, businessId)}>
                         {c.empty.cta}
                     </Link>
                 </Button>

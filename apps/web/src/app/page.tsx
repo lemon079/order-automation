@@ -17,13 +17,23 @@ export default async function LandingPage() {
   if (user) {
     const { data: orgMember } = await supabase
       .from('organization_members')
-      .select('organization_id')
+      .select(`
+          organization_id,
+          organizations (
+              businesses (
+                  id
+              )
+          )
+      `)
       .eq('user_id', user.id)
       .limit(1)
       .maybeSingle();
 
+    const businesses = (orgMember?.organizations as any)?.businesses;
+    const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : 'pending';
+
     destination = orgMember?.organization_id
-      ? ROUTES.dashboard(orgMember.organization_id)
+      ? ROUTES.dashboard(orgMember.organization_id, businessId)
       : ROUTES.onboarding;
   }
 

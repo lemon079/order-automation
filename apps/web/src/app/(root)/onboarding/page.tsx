@@ -24,6 +24,7 @@ export default function OnboardingPage() {
     const [businessType, setBusinessType] = useState<'restaurant' | 'pharmacy' | 'other'>('restaurant');
     const [customBusinessType, setCustomBusinessType] = useState('');
     const [createdOrgId, setCreatedOrgId] = useState<string | null>(null);
+    const [createdBusinessId, setCreatedBusinessId] = useState<string | null>(null);
 
     // Drivers setup state
     const [driversList, setDriversList] = useState<Array<{ name: string; phone: string; pin: string }>>([]);
@@ -48,7 +49,10 @@ export default function OnboardingPage() {
             setLoading(false);
             return;
         }
-        if (result.data?.orgId) setCreatedOrgId(result.data.orgId);
+        if (result.data?.orgId) {
+            setCreatedOrgId(result.data.orgId);
+            if (result.data.businessId) setCreatedBusinessId(result.data.businessId);
+        }
         setLoading(false);
         setCurrentStep(2);
     };
@@ -94,7 +98,11 @@ export default function OnboardingPage() {
             }
 
             toast.success('Welcome aboard 🎉');
-            router.push(ROUTES.dashboard(createdOrgId));
+            if (createdBusinessId) {
+                router.push(ROUTES.dashboard(createdOrgId, createdBusinessId));
+            } else {
+                router.push(ROUTES.dashboard(createdOrgId, 'pending'));
+            }
             router.refresh();
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : 'An error occurred finishing setup');

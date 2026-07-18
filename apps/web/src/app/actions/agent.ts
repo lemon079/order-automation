@@ -40,25 +40,11 @@ function serializeMessages(messages: BaseMessage[]): SerializedMessage[] {
 }
 
 export async function sendMessageToAgent(
-  orgId: string,
+  businessId: string,
   text: string,
   threadId: string
 ) {
   try {
-    const supabase = await createClient();
-
-    // 1. Get the business ID corresponding to this organization
-    const { data: business, error: bizError } = await supabase
-      .from("businesses")
-      .select("id")
-      .eq("organization_id", orgId)
-      .single();
-
-    if (bizError || !business?.id) {
-      throw new Error(`Failed to resolve business for organization: ${orgId}`);
-    }
-
-    const businessId = business.id;
     const config = { configurable: { thread_id: threadId, business_id: businessId } };
 
     // 2. Build graph input with state fields

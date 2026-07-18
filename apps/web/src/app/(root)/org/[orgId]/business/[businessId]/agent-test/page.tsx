@@ -18,6 +18,7 @@ import {
 export default function AgentTestPage() {
   const params = useParams();
   const orgId = (params?.orgId as string) || "";
+  const businessId = (params?.businessId as string) || "";
 
   const [messages, setMessages] = useState<SerializedMessage[]>([]);
   const [inputText, setInputText] = useState("");
@@ -45,7 +46,7 @@ export default function AgentTestPage() {
     // Fetch initial history (or send empty request to get greeting)
     const initHistory = async () => {
       setLoading(true);
-      const res = await sendMessageToAgent(orgId, "Hello", threadId);
+      const res = await sendMessageToAgent(businessId, "Hello", threadId);
       if (res.success && res.messages) {
         setMessages(res.messages);
       }
@@ -76,7 +77,7 @@ export default function AgentTestPage() {
     setLoading(true);
 
     try {
-      const res = await sendMessageToAgent(orgId, userText, threadId);
+      const res = await sendMessageToAgent(businessId, userText, threadId);
       if (res.success && res.messages) {
         setMessages(res.messages);
       } else {

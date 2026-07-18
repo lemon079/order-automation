@@ -50,7 +50,13 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
                 const chosen = valid ? stored : members[0].organization_id;
                 
                 const chosenMember = members.find(m => m.organization_id === chosen);
-                const businessId = chosenMember?.organizations.businesses?.[0]?.id || 'pending';
+                const businesses = chosenMember?.organizations.businesses;
+                const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : null;
+
+                if (!businessId) {
+                    router.replace('/onboarding');
+                    return;
+                }
 
                 // Redirect to the dashboard of the chosen org
                 if (typeof window !== 'undefined') {
@@ -59,13 +65,19 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
                 router.replace(`/org/${chosen}/business/${businessId}/dashboard`);
                 return;
             } else {
-                // Valid route with orgId -> store it as lastActiveOrg
-                const isMember = members.some(m => m.organization_id === activeOrgId);
-                if (!isMember) {
-                    router.replace('/onboarding');
-                    return;
+                if (activeOrgId && activeBusinessId && !pathname.includes('settings')) {
+                    const isValidOrg = members.some(m => m.organization_id === activeOrgId);
+                    if (!isValidOrg) {
+                        const firstValid = members[0];
+                        const businesses = firstValid.organizations.businesses;
+                        const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : null;
+                        if (businessId) {
+                            router.replace(`/org/${firstValid.organization_id}/business/${businessId}/dashboard`);
+                        } else {
+                            router.replace('/onboarding');
+                        }
+                    }
                 }
-
                 if (typeof window !== 'undefined') {
                     localStorage.setItem('lastActiveOrg', activeOrgId);
                     document.cookie = `lastActiveOrg=${activeOrgId}; path=/; max-age=31536000; SameSite=Lax`;
@@ -74,7 +86,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
             setIsLoading(false);
         })();
-    }, [router, activeOrgId]);
+    }, [router, activeOrgId, activeBusinessId, pathname]);
 
     const switchOrg = (orgId: string) => {
         if (typeof window !== 'undefined') {
@@ -83,7 +95,13 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         }
 
         const chosenMember = orgs.find(m => m.organization_id === orgId);
-        const businessId = chosenMember?.organizations.businesses?.[0]?.id || 'pending';
+        const businesses = chosenMember?.organizations.businesses;
+        const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : null;
+
+        if (!businessId) {
+            router.push('/onboarding');
+            return;
+        }
 
         // Swap out the current orgId and businessId in the path for the new ones
         if (activeOrgId && activeBusinessId && pathname) {
