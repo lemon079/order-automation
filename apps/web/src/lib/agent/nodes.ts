@@ -1,17 +1,31 @@
 import { END } from "@langchain/langgraph";
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import { ChatOllama } from "@langchain/ollama";
 import { AgentState, BusinessContext } from "./state";
 import { agentTools } from "./tools";
 import { RunnableConfig } from "@langchain/core/runnables";
 
 // ─── LLM Setup ─────────────────────────────────────────────────────────────────
 
-const llm = new ChatGoogleGenerativeAI({
-  model: "gemini-3.5-flash",
-  temperature: 0.3,
-});
+const provider = (process.env.AGENT_MODEL_PROVIDER || "gemini").toLowerCase();
 
+const getModel = () => {
+  if (provider === "ollama") {
+    return new ChatOllama({
+      model: process.env.OLLAMA_MODEL || "gpt-oss:20b-cloud",
+      baseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
+      temperature: 0.3,
+    });
+  } else {
+    return new ChatGoogleGenerativeAI({
+      model: "gemini-3.5-flash",
+      temperature: 0.3,
+    });
+  }
+};
+
+const llm = getModel();
 const llmWithTools = llm.bindTools(agentTools);
 
 // ─── Dynamic System Prompt Builder ─────────────────────────────────────────────

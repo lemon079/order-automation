@@ -113,11 +113,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     const pathname = usePathname();
     const params = useParams();
     const activeOrgId = params?.orgId as string || '';
+    const activeBusinessId = params?.businessId as string || '';
     const { user, logout } = useAuth();
     const { state, toggleSidebar } = useSidebar();
 
-    const navItems = activeOrgId ? getNavItems(activeOrgId) : [];
-    const systemNavItems = activeOrgId ? getSystemNavItems(activeOrgId) : [];
+    const navItems = (activeOrgId && activeBusinessId) ? getNavItems(activeOrgId, activeBusinessId) : [];
+    const systemNavItems = (activeOrgId && activeBusinessId) ? getSystemNavItems(activeOrgId, activeBusinessId) : [];
 
     return (
         <Sidebar collapsible="icon" {...props}>

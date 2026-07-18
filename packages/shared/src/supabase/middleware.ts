@@ -45,7 +45,6 @@ export async function updateSession(request: NextRequest) {
     "/reset-password",
   ];
   const publicApiPrefixes = [
-    "/api/twilio",
     "/api/process-calls",
     "/api/driver",
     "/api/health",
@@ -61,6 +60,9 @@ export async function updateSession(request: NextRequest) {
   // 1. Redirect unauthenticated users to signin
   if (!user) {
     if (!isPublicPath && !isPublicApi) {
+      if (request.method !== "GET") {
+        return new NextResponse("Unauthorized", { status: 401 });
+      }
       const url = request.nextUrl.clone();
       url.pathname = "/signin";
       return NextResponse.redirect(url);
@@ -93,6 +95,9 @@ export async function updateSession(request: NextRequest) {
     // Case A: User has NO organization
     if (!hasOrg) {
       if (!isOnboardingRoute) {
+        if (request.method !== "GET") {
+          return new NextResponse("Onboarding required", { status: 400 });
+        }
         const url = request.nextUrl.clone();
         url.pathname = "/onboarding";
         return NextResponse.redirect(url);
@@ -102,6 +107,9 @@ export async function updateSession(request: NextRequest) {
 
     // Case B: User HAS organization(s)
     if (isOnboardingRoute || isAuthRoute) {
+      if (request.method !== "GET") {
+        return supabaseResponse;
+      }
       const url = request.nextUrl.clone();
       url.pathname = `/org/${activeOrgId}/dashboard`;
       return NextResponse.redirect(url);
@@ -115,6 +123,9 @@ export async function updateSession(request: NextRequest) {
       );
 
       if (!isMember) {
+        if (request.method !== "GET") {
+          return new NextResponse("Forbidden", { status: 403 });
+        }
         const url = request.nextUrl.clone();
         url.pathname = `/org/${activeOrgId}/dashboard`;
         return NextResponse.redirect(url);

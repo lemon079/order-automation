@@ -10,7 +10,8 @@ import {
   Zap,
   Shield,
   CheckCircle2,
-  Archive
+  Archive,
+  Bot
 } from "lucide-react";
 
 // ─── App Identity ─────────────────────────────────────────────────────────────
@@ -20,14 +21,15 @@ export const APP_TAGLINE = "Streamline Your Order Workflow";
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export const ROUTES = {
   home: "/",
-  dashboard: (orgId: string) => `/org/${orgId}/dashboard`,
-  orders: (orgId: string) => `/org/${orgId}/orders`,
-  newOrder: (orgId: string) => `/org/${orgId}/orders/new`,
-  drafts: (orgId: string) => `/org/${orgId}/drafts`,
-  drivers: (orgId: string) => `/org/${orgId}/drivers`,
-  customers: (orgId: string) => `/org/${orgId}/customers`,
-  products: (orgId: string) => `/org/${orgId}/products`,
-  settings: (orgId: string) => `/org/${orgId}/settings`,
+  dashboard: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/dashboard`,
+  orders: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders`,
+  newOrder: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders/new`,
+  drafts: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drafts`,
+  drivers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drivers`,
+  customers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/customers`,
+  products: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/products`,
+  settings: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/settings`,
+  agentTest: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/agent-test`,
   signin: "/signin",
   signup: "/signup",
   onboarding: "/onboarding",
@@ -41,23 +43,23 @@ export const ROUTES = {
 
 // ─── Onboarding Steps ─────────────────────────────────────────────────────────
 export const ONBOARDING_STEPS = [
-  { id: 1, label: "Your Details" },
-  { id: 2, label: "Business" },
-  { id: 3, label: "Drivers" },
-] as const;
+  { id: 1, label: "Business" },
+  { id: 2, label: "Drivers" },
+ ] as const;
 
 // ─── Sidebar Navigation ───────────────────────────────────────────────────────
-export const getNavItems = (orgId: string) => [
-  { name: "Dashboard", href: ROUTES.dashboard(orgId), icon: LayoutDashboard },
-  { name: "Order Drafts", href: ROUTES.drafts(orgId), icon: ListChecks },
-  { name: "Orders", href: ROUTES.orders(orgId), icon: Package },
-  { name: "Drivers", href: ROUTES.drivers(orgId), icon: Truck },
-  { name: "Customers", href: ROUTES.customers(orgId), icon: Users },
-  { name: "Products", href: ROUTES.products(orgId), icon: Archive },
+export const getNavItems = (orgId: string, businessId: string) => [
+  { name: "Dashboard", href: ROUTES.dashboard(orgId, businessId), icon: LayoutDashboard },
+  { name: "Order Drafts", href: ROUTES.drafts(orgId, businessId), icon: ListChecks },
+  { name: "Orders", href: ROUTES.orders(orgId, businessId), icon: Package },
+  { name: "Drivers", href: ROUTES.drivers(orgId, businessId), icon: Truck },
+  { name: "Customers", href: ROUTES.customers(orgId, businessId), icon: Users },
+  { name: "Products", href: ROUTES.products(orgId, businessId), icon: Archive },
+  { name: "Agent Test", href: ROUTES.agentTest(orgId, businessId), icon: Bot },
 ];
 
-export const getSystemNavItems = (orgId: string) => [
-  { name: "Settings", href: ROUTES.settings(orgId), icon: Settings },
+export const getSystemNavItems = (orgId: string, businessId: string) => [
+  { name: "Settings", href: ROUTES.settings(orgId, businessId), icon: Settings },
 ];
 
 // ─── Landing Page — Portals (Bento Grid) ─────────────────────────────────────

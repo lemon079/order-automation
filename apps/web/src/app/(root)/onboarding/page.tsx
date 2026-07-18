@@ -93,7 +93,7 @@ export default function OnboardingPage() {
                 }
             }
 
-            toast.success('Business and drivers setup complete! Welcome aboard 🎉');
+            toast.success('Welcome aboard 🎉');
             router.push(ROUTES.dashboard(createdOrgId));
             router.refresh();
         } catch (err: unknown) {
@@ -199,11 +199,10 @@ export default function OnboardingPage() {
                                                 type="button"
                                                 onClick={() => setBusinessType(value)}
                                                 disabled={loading}
-                                                className={`flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 text-sm font-medium transition-all ${
-                                                    businessType === value
+                                                className={`flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 text-sm font-medium transition-all ${businessType === value
                                                         ? 'border-primary bg-primary/5 text-primary'
                                                         : 'border-muted hover:border-muted-foreground/30 text-muted-foreground'
-                                                }`}
+                                                    }`}
                                             >
                                                 <Icon className="h-5 w-5" />
                                                 {label}

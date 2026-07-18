@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function DraftsPage({
     params,
 }: {
-    params: Promise<{ orgId: string }>;
+    params: Promise<{ orgId: string; businessId: string }>;
 }) {
     const { orgId } = await params;
     const drafts = await getPendingDrafts(orgId);

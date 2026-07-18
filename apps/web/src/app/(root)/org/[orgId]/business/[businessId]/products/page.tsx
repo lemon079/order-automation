@@ -6,7 +6,7 @@ export const metadata = {
 };
 
 interface ProductsPageProps {
-    params: Promise<{ orgId: string }>;
+    params: Promise<{ orgId: string; businessId: string }>;
 }
 
 export default async function ProductsPage({ params }: ProductsPageProps) {

@@ -15,6 +15,7 @@ export interface Organization {
   slug: string;
   logo_url: string | null;
   created_at: string;
+  businesses?: { id: string }[] | null;
 }
 
 export interface OrganizationMember {
@@ -34,7 +35,10 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
         name,
         slug,
         logo_url,
-        created_at
+        created_at,
+        businesses (
+          id
+        )
       )
     `);
 

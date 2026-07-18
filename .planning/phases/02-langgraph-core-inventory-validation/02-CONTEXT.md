@@ -6,28 +6,35 @@
 <domain>
 ## Phase Boundary
 
-Integrate Twilio WhatsApp webhook, LangGraph conversational agent (Gemini 2.5 Flash), and Supabase inventory lookup to support natural customer ordering. Extract customer details (Name, Address, Phone), check inventory in database, and finalize the order.
+Integrate LangGraph conversational agent (Gemini 2.5 Flash) and Supabase inventory lookup to support natural customer ordering. 
+
+**Scope Update:** Build a very basic chat interface inside the web dashboard under `/org/[orgId]/agent-test` so that the LangGraph agent can be tested directly in the browser before final Twilio WhatsApp webhook integration.
 
 </domain>
 
 <decisions>
 ## Implementation Decisions
 
+### Testing Chat Interface (Browser-based)
+- **D-01:** Create a simple chat testing page at `/org/[orgId]/agent-test` inside the Next.js app.
+- **D-02:** Create a Server Action or API route to execute the LangGraph agent on the server and return the conversation messages.
+- **D-03:** Store test message threads using the Postgres checkpointer, using a combination of customer session/phone and the business ID.
+
 ### Dynamic Business Resolution (Multi-tenancy)
-- **D-01:** Dynamically look up the business ID in the database `businesses` table by matching the Twilio `To` number.
-- **D-02:** Fallback to a default business ID specified in environment variables (e.g. `DEFAULT_BUSINESS_ID`) if the `To` number is not found.
+- **D-04:** Dynamically look up the business ID in the database `businesses` table by matching the Twilio `To` number.
+- **D-05:** Fallback to a default business ID specified in environment variables (e.g. `DEFAULT_BUSINESS_ID`) if the `To` number is not found.
 
 ### Customer Information Gathering
-- **D-03:** Extract name and address naturally. If details are missing, prompt politely for the remaining details without enforcing a rigid sequential form.
-- **D-04:** Implicitly accept the delivery address string unless it is too short or clearly invalid.
+- **D-06:** Extract name and address naturally. If details are missing, prompt politely for the remaining details without enforcing a rigid sequential form.
+- **D-07:** Implicitly accept the delivery address string unless it is too short or clearly invalid.
 
 ### Inventory Matching & Out-of-Stock
-- **D-05:** Present matching product choices and prices to the customer to clarify their selection when multiple matches occur.
-- **D-06:** Offer smart recommendations for out-of-stock items by suggesting similar or related items in the database.
+- **D-08:** Present matching product choices and prices to the customer to clarify their selection when multiple matches occur.
+- **D-09:** Offer smart recommendations for out-of-stock items by suggesting similar or related items in the database.
 
 ### the agent's Discretion
-- **D-07:** The agent has discretion on the exact wording of conversational prompts and matching threshold values.
-- **D-08:** The agent has discretion on when to trigger human review (HITL) on the dashboard for edge cases (e.g. complex queries or manual intervention requests).
+- **D-10:** The agent has discretion on the exact wording of conversational prompts and matching threshold values.
+- **D-11:** The agent has discretion on when to trigger human review (HITL) on the dashboard for edge cases (e.g. complex queries or manual intervention requests).
 
 </decisions>
 
@@ -60,6 +67,7 @@ Integrate Twilio WhatsApp webhook, LangGraph conversational agent (Gemini 2.5 Fl
 - Human review is managed by pausing graph execution using LangGraph `interrupt()`.
 
 ### Integration Points
+- `/org/[orgId]/agent-test` is the main entrypoint for browser-based testing.
 - `/api/v1/webhook/whatsapp` is the main entrypoint for Twilio message intake.
 
 </code_context>
@@ -67,7 +75,7 @@ Integrate Twilio WhatsApp webhook, LangGraph conversational agent (Gemini 2.5 Fl
 <specifics>
 ## Specific Ideas
 
-- Ensure clean multi-tenant message processing by matching Twilio incoming `To` parameters against `businesses.twilio_number`.
+- Make the chat test page look like a WhatsApp preview panel, displaying the message list and a side panel with the current state of variables (extracted customer details, matched items, and order status).
 
 </specifics>
 
