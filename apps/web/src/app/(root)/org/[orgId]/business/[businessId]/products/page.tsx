@@ -1,4 +1,4 @@
-import { getProductsForOrg } from "@/app/actions/products";
+import { getProductsForOrg, getBusinessTypeForOrg } from "@/app/actions/products";
 import ProductsClient from "./products-client";
 
 export const metadata = {
@@ -11,7 +11,16 @@ interface ProductsPageProps {
 
 export default async function ProductsPage({ params }: ProductsPageProps) {
     const { orgId } = await params;
-    const initialProducts = await getProductsForOrg(orgId);
+    const [initialProducts, businessType] = await Promise.all([
+        getProductsForOrg(orgId),
+        getBusinessTypeForOrg(orgId),
+    ]);
 
-    return <ProductsClient initialProducts={initialProducts} orgId={orgId} />;
+    return (
+        <ProductsClient
+            initialProducts={initialProducts}
+            orgId={orgId}
+            businessType={businessType}
+        />
+    );
 }

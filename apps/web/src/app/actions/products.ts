@@ -6,6 +6,20 @@ import { Tables } from "@repo/shared";
 
 export type Product = Tables<"products">;
 
+/** Flexible, business-type-specific attributes packed into products.metadata (JSONB). */
+export type ProductMetadata = Record<string, string | number | boolean | null>;
+
+/** Returns the active business's type for an org (drives dynamic product columns/forms). */
+export async function getBusinessTypeForOrg(orgId: string): Promise<string | null> {
+    const supabase = await createClient();
+    const { data: business } = await supabase
+        .from("businesses")
+        .select("business_type")
+        .eq("organization_id", orgId)
+        .maybeSingle();
+    return business?.business_type ?? null;
+}
+
 export async function getProductsForOrg(orgId: string): Promise<Product[]> {
     const supabase = await createClient();
     const { data: business } = await supabase
@@ -34,10 +48,11 @@ export async function createProductAction(
     orgId: string,
     name: string,
     price: number,
-    in_stock_quantity: number
+    in_stock_quantity: number,
+    metadata: ProductMetadata = {}
 ) {
     const supabase = await createClient();
-    
+
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business }] = await Promise.all([
         supabase.auth.getUser(),
@@ -54,7 +69,8 @@ export async function createProductAction(
             business_id: business.id,
             name,
             price,
-            in_stock_quantity
+            in_stock_quantity,
+            metadata
         });
 
     if (error) {
@@ -128,7 +144,7 @@ export async function importProductsAction(
 export async function updateProductAction(
     orgId: string,
     productId: string,
-    updates: { price?: number; in_stock_quantity?: number }
+    updates: { price?: number; in_stock_quantity?: number; metadata?: ProductMetadata }
 ) {
     const supabase = await createClient();
     

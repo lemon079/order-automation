@@ -4,19 +4,51 @@ import { useState, useRef } from "react";
 import {
     Button, Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter, DialogClose, Input, Label, toast,
-    Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue
+    Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Switch
 } from "@repo/ui";
 import { Plus, Minus, Upload, Trash2, Loader2, Edit2, Check, X } from "lucide-react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "./data-table";
 import {
     type Product,
+    type ProductMetadata,
     createProductAction,
     deleteProductAction,
     importProductsAction,
     updateProductAction
 } from "@/app/actions/products";
 import Papa from "papaparse";
+
+/**
+ * Business-type-specific product attributes (stored in products.metadata JSONB).
+ * A single source of truth drives BOTH the dynamic table columns and the
+ * dynamic Add/Edit form inputs, so they never drift apart.
+ */
+type MetaFieldType = "text" | "select" | "boolean";
+interface MetaFieldDef {
+    key: string;
+    label: string;
+    type: MetaFieldType;
+    options?: string[];
+    placeholder?: string;
+}
+
+const META_FIELDS: Record<string, MetaFieldDef[]> = {
+    restaurant: [
+        { key: "category", label: "Category", type: "text", placeholder: "e.g. Main Course" },
+        { key: "spice_level", label: "Spice Level", type: "select", options: ["Mild", "Medium", "Hot"] },
+    ],
+    pharmacy: [
+        { key: "dosage", label: "Dosage", type: "text", placeholder: "e.g. 500mg" },
+        { key: "prescription_required", label: "Rx Required", type: "boolean" },
+    ],
+};
+
+function getMetaFields(businessType?: string | null): MetaFieldDef[] {
+    if (!businessType) return [];
+    return META_FIELDS[businessType.toLowerCase()] ?? [];
+}
 
 /**
  * Stepper control for inline numeric editing.
@@ -107,8 +139,11 @@ function NumberStepper({
     );
 }
 
-export default function ProductsClient({ initialProducts, orgId }: { initialProducts: Product[], orgId: string }) {
+export default function ProductsClient({ initialProducts, orgId, businessType }: { initialProducts: Product[], orgId: string, businessType?: string | null }) {
     const [products, setProducts] = useState<Product[]>(initialProducts);
+
+    // Metadata fields active for this business type (empty for unknown/other types).
+    const metaFields = getMetaFields(businessType);
 
     // UI State
     const [loading, setLoading] = useState(false);
@@ -118,6 +153,32 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
     const [name, setName] = useState("");
     const [price, setPrice] = useState("");
     const [quantity, setQuantity] = useState("");
+    // Dynamic metadata field values for the Add form (keyed by field key).
+    const [metaValues, setMetaValues] = useState<Record<string, string | boolean>>({});
+
+    const setMetaValue = (key: string, value: string | boolean) =>
+        setMetaValues((prev) => ({ ...prev, [key]: value }));
+
+    /** Pack the active metadata fields into a clean JSONB object for Supabase. */
+    const packMetadata = (): ProductMetadata => {
+        const packed: ProductMetadata = {};
+        for (const f of metaFields) {
+            const v = metaValues[f.key];
+            if (f.type === "boolean") {
+                packed[f.key] = Boolean(v);
+            } else if (v !== undefined && String(v).trim() !== "") {
+                packed[f.key] = String(v);
+            }
+        }
+        return packed;
+    };
+
+    const resetAddForm = () => {
+        setName("");
+        setPrice("");
+        setQuantity("");
+        setMetaValues({});
+    };
 
     // Delete Modal State
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -144,14 +205,12 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
 
         setLoading(true);
         try {
-            const res = await createProductAction(orgId, name.trim(), Number(price), Number(quantity));
+            const res = await createProductAction(orgId, name.trim(), Number(price), Number(quantity), packMetadata());
             if (res.status === 200) {
                 toast.success(res.message);
                 setAddModalOpen(false);
-                setName("");
-                setPrice("");
-                setQuantity("");
-                // In a real app we'd refresh from server, but for now we'll do an optimistic-ish reload or use router.refresh() 
+                resetAddForm();
+                // In a real app we'd refresh from server, but for now we'll do an optimistic-ish reload or use router.refresh()
                 // Since this component is driven by server props, router.refresh() works well, but we need useRouter for that.
                 window.location.reload();
             } else {
@@ -289,6 +348,26 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
         return true;
     });
 
+    // Dynamic metadata columns generated from the active business type.
+    // Gracefully renders a muted "-" when a metadata field is missing.
+    const metaColumns: ColumnDef<Product>[] = metaFields.map((f) => ({
+        id: `meta_${f.key}`,
+        header: f.label,
+        cell: ({ row }) => {
+            const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+            const val = meta[f.key];
+            if (val === undefined || val === null || val === "") {
+                return <span className="text-muted-foreground">-</span>;
+            }
+            if (f.type === "boolean") {
+                return val
+                    ? <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">Yes</Badge>
+                    : <span className="text-muted-foreground">No</span>;
+            }
+            return <span>{String(val)}</span>;
+        },
+    }));
+
     const columns: ColumnDef<Product>[] = [
         {
             accessorKey: "name",
@@ -361,6 +440,7 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
                 );
             }
         },
+        ...metaColumns,
         {
             id: "actions",
             cell: ({ row }) => {
@@ -484,6 +564,54 @@ export default function ProductsClient({ initialProducts, orgId }: { initialProd
                                         />
                                     </div>
                                 </div>
+
+                                {/* Dynamic, business-type-specific attributes → packed into metadata JSONB */}
+                                {metaFields.length > 0 && (
+                                    <div className="space-y-4 rounded-lg border bg-muted/30 p-3">
+                                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                            {(businessType ?? "").charAt(0).toUpperCase() + (businessType ?? "").slice(1)} details
+                                        </p>
+                                        {metaFields.map((f) => (
+                                            <div key={f.key} className="space-y-2">
+                                                <Label>{f.label}</Label>
+                                                {f.type === "text" && (
+                                                    <Input
+                                                        placeholder={f.placeholder}
+                                                        value={String(metaValues[f.key] ?? "")}
+                                                        onChange={(e) => setMetaValue(f.key, e.target.value)}
+                                                    />
+                                                )}
+                                                {f.type === "select" && (
+                                                    <Select
+                                                        value={String(metaValues[f.key] ?? "")}
+                                                        onValueChange={(v) => setMetaValue(f.key, v)}
+                                                    >
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder={`Select ${f.label}`} />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {f.options?.map((o) => (
+                                                                <SelectItem key={o} value={o}>{o}</SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                )}
+                                                {f.type === "boolean" && (
+                                                    <div className="flex items-center gap-2">
+                                                        <Switch
+                                                            checked={Boolean(metaValues[f.key])}
+                                                            onCheckedChange={(v) => setMetaValue(f.key, v)}
+                                                        />
+                                                        <span className="text-sm text-muted-foreground">
+                                                            {Boolean(metaValues[f.key]) ? "Yes" : "No"}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
                                 <DialogFooter className="mt-6">
                                     <DialogClose asChild>
                                         <Button type="button" variant="outline" disabled={loading}>Cancel</Button>

@@ -527,6 +527,7 @@ export type Database = {
           created_at: string
           id: string
           in_stock_quantity: number
+          metadata: Json
           name: string
           price: number
           updated_at: string
@@ -536,6 +537,7 @@ export type Database = {
           created_at?: string
           id?: string
           in_stock_quantity?: number
+          metadata?: Json
           name: string
           price?: number
           updated_at?: string
@@ -545,6 +547,7 @@ export type Database = {
           created_at?: string
           id?: string
           in_stock_quantity?: number
+          metadata?: Json
           name?: string
           price?: number
           updated_at?: string
