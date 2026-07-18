@@ -71,7 +71,6 @@ test.describe('End-to-End Integration Flow', () => {
     } catch (e) {
       await adminPage.screenshot({ path: 'test-results/debug-admin-dropdown.png' });
       const html = await adminPage.content();
-      const fs = require('fs');
       fs.writeFileSync('test-results/debug-admin-dropdown.html', html);
       throw e;
     }
@@ -106,7 +105,6 @@ test.describe('End-to-End Integration Flow', () => {
     } catch (e) {
       await driverPage.screenshot({ path: 'test-results/debug-driver-page.png' });
       const html = await driverPage.content();
-      const fs = require('fs');
       fs.writeFileSync('test-results/debug-driver-page.html', html);
       console.log("DRIVER PAGE HTML SAVED.");
       throw e;
