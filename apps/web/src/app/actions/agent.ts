@@ -71,7 +71,7 @@ export async function sendMessageToAgent(
     };
 
     // 3. Invoke the LangGraph agent
-    const appGraph = getAppGraph();
+    const appGraph = await getAppGraph();
     const result = await appGraph.invoke(input, config);
 
     // 4. Retrieve complete updated conversation history

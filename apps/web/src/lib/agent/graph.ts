@@ -10,6 +10,7 @@ import { callModel, shouldContinue, humanReview } from "./nodes";
 // during `next build` page-data collection) does NOT open a Postgres pool or
 // run checkpointer.setup(). Everything is initialized on first request.
 let _appGraph: ReturnType<typeof buildGraph> | null = null;
+let _setupPromise: Promise<void> | null = null;
 
 function buildGraph() {
   // 1. Initialize Postgres Checkpointer for memory persistence
@@ -20,8 +21,7 @@ function buildGraph() {
   const checkpointer = new PostgresSaver(pool);
 
   // Setup the checkpoint tables (runs asynchronously)
-  // (It's safe to call multiple times as it uses 'IF NOT EXISTS')
-  checkpointer.setup().catch(console.error);
+  _setupPromise = checkpointer.setup();
 
   // 2. Initialize Tool Node
   const toolNode = new ToolNode(agentTools);
@@ -48,9 +48,12 @@ function buildGraph() {
 /**
  * Returns the compiled agent graph, building it on first call.
  */
-export function getAppGraph() {
+export async function getAppGraph() {
   if (!_appGraph) {
     _appGraph = buildGraph();
+  }
+  if (_setupPromise) {
+    await _setupPromise;
   }
   return _appGraph;
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import twilio from 'twilio';
 import { getAppGraph } from '@/lib/agent/graph';
 import { HumanMessage } from '@langchain/core/messages';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 // Created lazily so `next build` can import this route without Twilio creds.
 let _twilioClient: ReturnType<typeof twilio> | null = null;
@@ -15,13 +16,39 @@ function getTwilioClient() {
   return _twilioClient;
 }
 
-async function processWhatsAppMessage(from: string, body: string) {
+// Created lazily so `next build` can import this route without Supabase credentials.
+let _supabase: SupabaseClient | null = null;
+function getSupabase(): SupabaseClient {
+  if (!_supabase) {
+    _supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+  }
+  return _supabase;
+}
+
+async function processWhatsAppMessage(from: string, body: string, to: string) {
   try {
-    // Assuming 'from' looks like 'whatsapp:+1234567890'
-    // For business_id, we would theoretically look up the 'To' number in our DB.
-    // For this boilerplate, we'll hardcode or fetch a default business_id if needed, 
-    // but the tools need it. Let's pass a placeholder or get it.
-    const businessId = 'b0b741fb-995b-4375-8eb0-fbef6f731c3c'; // Replace with actual lookup
+    // Look up the business dynamically matching the Twilio 'To' number
+    let businessId = process.env.DEFAULT_BUSINESS_ID || 'b0b741fb-995b-4375-8eb0-fbef6f731c3c';
+    
+    if (to) {
+      const supabase = getSupabase();
+      const { data: business, error } = await supabase
+        .from('businesses')
+        .select('id')
+        .eq('twilio_number', to)
+        .single();
+      
+      if (error) {
+        console.error(`[webhook] Error looking up business for twilio number ${to}:`, error.message);
+      } else if (business?.id) {
+        businessId = business.id;
+      } else {
+        console.warn(`[webhook] No business found for twilio number ${to}. Falling back to default.`);
+      }
+    }
     
     console.log(`Processing message from ${from} for business ${businessId}...`);
     
@@ -39,7 +66,7 @@ async function processWhatsAppMessage(from: string, body: string) {
       })
     ];
 
-    const appGraph = getAppGraph();
+    const appGraph = await getAppGraph();
     const result = await appGraph.invoke({ messages: input }, config);
     
     const finalMessage = result.messages[result.messages.length - 1];
@@ -87,11 +114,12 @@ export async function POST(req: NextRequest) {
 
     const from = paramsObject.From;
     const body = paramsObject.Body;
+    const to = paramsObject.To;
 
-    console.log(`Received WhatsApp message from ${from}: ${body}`);
+    console.log(`Received WhatsApp message from ${from} to ${to}: ${body}`);
 
     // Fire background task (do not await)
-    void processWhatsAppMessage(from, body);
+    void processWhatsAppMessage(from, body, to);
 
     // Return empty 200 OK immediately to satisfy Twilio's 15s timeout
     return new NextResponse('', {
