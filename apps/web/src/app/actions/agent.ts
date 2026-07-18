@@ -61,13 +61,13 @@ export async function sendMessageToAgent(
     const businessId = business.id;
     const config = { configurable: { thread_id: threadId, business_id: businessId } };
 
-    // 2. Wrap user input in system context
+    // 2. Build graph input with state fields
     const input = {
       messages: [
-        new HumanMessage({
-          content: `[System Context: The business_id you must use for all tool calls is ${businessId}. The user phone is test-sender] User says: ${text}`,
-        }),
+        new HumanMessage({ content: text }),
       ],
+      business_id: businessId,
+      customer_phone: "test-sender",
     };
 
     // 3. Invoke the LangGraph agent

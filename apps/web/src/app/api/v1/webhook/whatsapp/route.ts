@@ -22,7 +22,7 @@ function getSupabase(): SupabaseClient {
   if (!_supabase) {
     _supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
+      process.env.SUPABASE_SERVICE_KEY!
     );
   }
   return _supabase;
@@ -54,20 +54,16 @@ async function processWhatsAppMessage(from: string, body: string, to: string) {
     
     const config = { configurable: { thread_id: from, business_id: businessId } };
     
-    // Inject the business_id into the prompt or let the tools pull from config if we passed it in state,
-    // but our tools explicitly expect `business_id` in the schema.
-    // The LLM will need to know it, so we can pass it via a system message if needed, 
-    // or we can wrap the tools. For now, the LLM might hallucinate it, so we should 
-    // probably inject it into the conversation or modify the tools.
-    // To keep it simple, we just pass the user's message.
-    const input = [
-      new HumanMessage({
-        content: `[System Context: The business_id you must use for all tool calls is ${businessId}. The user phone is ${from}] User says: ${body}`
-      })
-    ];
+    const input = {
+      messages: [
+        new HumanMessage({ content: body }),
+      ],
+      business_id: businessId,
+      customer_phone: from,
+    };
 
     const appGraph = await getAppGraph();
-    const result = await appGraph.invoke({ messages: input }, config);
+    const result = await appGraph.invoke(input, config);
     
     const finalMessage = result.messages[result.messages.length - 1];
     

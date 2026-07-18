@@ -1,131 +1,200 @@
-import { tool } from '@langchain/core/tools';
-import { z } from 'zod';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { tool } from "@langchain/core/tools";
+import { z } from "zod";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-// We use the Service Role Key here because this runs in a Twilio Webhook context
-// which is unauthenticated by default (no user session cookie).
-// RLS is bypassed, so we MUST strictly enforce business_id in our queries.
-//
-// The client is created lazily (not at module load) so that `next build`'s
-// page-data collection can import this module without the runtime env vars
-// present. It is only instantiated on the first tool invocation at request time.
+// Lazily initialized Supabase service-role client.
+// Not created at module load so that `next build` can import without env vars.
 let _supabase: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient {
   if (!_supabase) {
     _supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
+      process.env.SUPABASE_SERVICE_KEY!
     );
   }
   return _supabase;
 }
 
-export const checkInventoryTool = tool(
-  async ({ business_id, item_name }) => {
+// ─── Tool 1: Fetch Business Context ────────────────────────────────────────────
+
+export const fetchBusinessContextTool = tool(
+  async ({ business_id }) => {
     try {
       const supabase = getSupabase();
       const { data, error } = await supabase
-        .from('products')
-        .select('id, name, price, in_stock_quantity')
-        .eq('business_id', business_id)
-        .ilike('name', `%${item_name}%`)
+        .from("businesses")
+        .select("name, business_type, phone, address")
+        .eq("id", business_id)
+        .single();
+
+      if (error) throw error;
+      if (!data) return JSON.stringify({ error: "Business not found" });
+
+      // Map business_type to a conversational tone
+      let tone = "friendly";
+      const bType = (data.business_type || "general").toLowerCase();
+      if (bType === "restaurant") tone = "casual";
+      else if (bType === "pharmacy") tone = "professional";
+
+      return JSON.stringify({
+        name: data.name,
+        type: data.business_type || "general",
+        tone,
+        phone: data.phone || null,
+        address: data.address || null,
+      });
+    } catch (e: unknown) {
+      return JSON.stringify({
+        error: `Failed to fetch business context: ${e instanceof Error ? e.message : String(e)}`,
+      });
+    }
+  },
+  {
+    name: "fetch_business_context",
+    description:
+      "Fetches the business name, type, and tone from the database. Call this at the start of a new conversation to adapt your persona.",
+    schema: z.object({
+      business_id: z.string().describe("The UUID of the business"),
+    }),
+  }
+);
+
+// ─── Tool 2: Search Catalog ────────────────────────────────────────────────────
+
+export const searchCatalogTool = tool(
+  async ({ business_id, query }) => {
+    try {
+      const supabase = getSupabase();
+      const { data, error } = await supabase
+        .from("products")
+        .select("id, name, price, in_stock_quantity")
+        .eq("business_id", business_id)
+        .ilike("name", `%${query}%`)
         .limit(5);
 
       if (error) throw error;
 
       if (!data || data.length === 0) {
-        return `No items found matching "${item_name}".`;
+        return `No items found matching "${query}". The business may not carry this product.`;
       }
 
       const results = data.map(
-        (p) => `${p.name} - Price: $${p.price} - Stock: ${p.in_stock_quantity}`
+        (p) =>
+          `• ${p.name} — Rs. ${p.price} (${p.in_stock_quantity > 0 ? `${p.in_stock_quantity} in stock` : "OUT OF STOCK"})`
       );
-      
-      return `Found items:\n${results.join('\n')}`;
+
+      return `Found items:\n${results.join("\n")}`;
     } catch (e: unknown) {
-      return `Error checking inventory: ${e instanceof Error ? e.message : String(e)}`;
+      return `Error searching catalog: ${e instanceof Error ? e.message : String(e)}`;
     }
   },
   {
-    name: 'check_inventory',
-    description: 'Checks the product catalog for available items and prices. Always use this before confirming an order.',
+    name: "search_catalog",
+    description:
+      "Searches the product catalog for available items matching a query. Always use this before confirming any item — NEVER invent products or prices.",
     schema: z.object({
-      business_id: z.string().describe('The UUID of the business taking the order'),
-      item_name: z.string().describe('The name of the item to search for'),
+      business_id: z.string().describe("The UUID of the business"),
+      query: z.string().describe("The search term (item name or keyword)"),
     }),
   }
 );
 
-export const finalizeOrderTool = tool(
+// ─── Tool 3: Create Draft Order ────────────────────────────────────────────────
+
+export const createDraftOrderTool = tool(
   async ({ business_id, customer_name, customer_phone, delivery_address, items }) => {
     try {
       const supabase = getSupabase();
+
       // 1. Upsert customer
-      let customerId;
+      let customerId: string;
       const { data: existingCustomer } = await supabase
-        .from('customers')
-        .select('id')
-        .eq('business_id', business_id)
-        .eq('phone_number', customer_phone)
+        .from("customers")
+        .select("id")
+        .eq("business_id", business_id)
+        .eq("phone_number", customer_phone)
         .single();
 
       if (existingCustomer) {
         customerId = existingCustomer.id;
       } else {
         const { data: newCustomer, error: custError } = await supabase
-          .from('customers')
-          .insert({ business_id, name: customer_name, phone_number: customer_phone })
-          .select('id')
+          .from("customers")
+          .insert({
+            business_id,
+            name: customer_name,
+            phone_number: customer_phone,
+          })
+          .select("id")
           .single();
         if (custError) throw custError;
         customerId = newCustomer.id;
       }
 
-      // 2. Create Order
+      // 2. Calculate total
+      const totalAmount = items.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+
+      // 3. Create order with status 'draft'
       const { data: order, error: orderError } = await supabase
-        .from('orders')
+        .from("orders")
         .insert({
           business_id,
           customer_id: customerId,
-          customer_name: customer_name,
-          customer_phone: customer_phone,
+          customer_name,
+          customer_phone,
           dropoff_address: delivery_address,
-          status: 'pending',
-          items: items // We store raw JSONB for the dashboard view
+          status: "pending",
+          total_amount: totalAmount,
+          items: items, // JSONB
         })
-        .select('id')
+        .select("id, order_number")
         .single();
-      
+
       if (orderError) throw orderError;
 
-      // Auto-assign the fewest active-orders driver
-      const { error: assignErr } = await supabase.rpc('assign_least_loaded_driver', { p_order_id: order.id });
+      // 4. Auto-assign the least loaded driver
+      const { error: assignErr } = await supabase.rpc(
+        "assign_least_loaded_driver",
+        { p_order_id: order.id }
+      );
       if (assignErr) {
-        console.error('[finalize_order] auto-assign failed:', assignErr);
+        console.error("[create_draft_order] auto-assign failed:", assignErr);
       }
 
-      // Note: A more complex version would also map items to actual product_ids 
-      // and insert into `order_items` here for strict relational integrity.
-      
-      return `Order successfully finalized and sent to the business dashboard. Order ID: ${order.id}`;
+      return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. The order has been sent to the business dashboard.`;
     } catch (e: unknown) {
-      return `Error finalizing order: ${e instanceof Error ? e.message : String(e)}`;
+      return `Error creating order: ${e instanceof Error ? e.message : String(e)}`;
     }
   },
   {
-    name: 'finalize_order',
-    description: 'Finalizes the order and pushes it to the business dashboard. Only call this when all details (items, quantities, address, name) are confirmed.',
+    name: "create_draft_order",
+    description:
+      "Creates the order in the system. ONLY call this AFTER the customer has explicitly confirmed all details (items, quantities, prices, address, name). Never call this speculatively.",
     schema: z.object({
-      business_id: z.string().describe('The UUID of the business'),
-      customer_name: z.string().describe('The name of the customer'),
-      customer_phone: z.string().describe('The phone number of the customer'),
-      delivery_address: z.string().describe('The delivery address provided by the customer'),
-      items: z.array(z.object({
-        name: z.string(),
-        quantity: z.number(),
-      })).describe('The items and quantities ordered'),
+      business_id: z.string().describe("The UUID of the business"),
+      customer_name: z.string().describe("The customer's name"),
+      customer_phone: z.string().describe("The customer's phone number"),
+      delivery_address: z
+        .string()
+        .describe("The delivery address provided by the customer"),
+      items: z
+        .array(
+          z.object({
+            name: z.string(),
+            quantity: z.number(),
+            price: z.number(),
+          })
+        )
+        .describe("The confirmed items with name, quantity, and unit price"),
     }),
   }
 );
 
-export const agentTools = [checkInventoryTool, finalizeOrderTool];
+export const agentTools = [
+  fetchBusinessContextTool,
+  searchCatalogTool,
+  createDraftOrderTool,
+];

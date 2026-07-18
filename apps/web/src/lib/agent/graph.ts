@@ -4,7 +4,13 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { Pool } from "pg";
 import { AgentState } from "./state";
 import { agentTools } from "./tools";
-import { callModel, shouldContinue, humanReview } from "./nodes";
+import {
+  initializeContext,
+  agentProcessor,
+  validateExtraction,
+  shouldContinue,
+  postValidationRoute,
+} from "./nodes";
 
 // The graph is built lazily and memoized so that importing this module (e.g.
 // during `next build` page-data collection) does NOT open a Postgres pool or
@@ -20,24 +26,36 @@ function buildGraph() {
 
   const checkpointer = new PostgresSaver(pool);
 
-  // Setup the checkpoint tables (runs asynchronously)
+  // Setup the checkpoint tables
   _setupPromise = checkpointer.setup();
 
   // 2. Initialize Tool Node
   const toolNode = new ToolNode(agentTools);
 
   // 3. Define the Graph
+  //
+  //  START → initContext → agent → (conditional)
+  //                                  ├─ has tool calls → validate → (conditional)
+  //                                  │                                ├─ intercepted → agent (loop)
+  //                                  │                                └─ valid → tools → agent (loop)
+  //                                  └─ no tool calls → END
+  //
   const workflow = new StateGraph(AgentState)
-    .addNode("agent", callModel)
+    .addNode("initContext", initializeContext)
+    .addNode("agent", agentProcessor)
+    .addNode("validate", validateExtraction)
     .addNode("tools", toolNode)
-    .addNode("review", humanReview)
-    .addEdge(START, "agent")
+    .addEdge(START, "initContext")
+    .addEdge("initContext", "agent")
     .addConditionalEdges("agent", shouldContinue, {
-      tools: "tools",
-      __end__: "review",
+      validate: "validate",
+      __end__: "__end__",
     })
-    .addEdge("tools", "agent")
-    .addEdge("review", "__end__");
+    .addConditionalEdges("validate", postValidationRoute, {
+      agent: "agent",
+      tools: "tools",
+    })
+    .addEdge("tools", "agent");
 
   // 4. Compile the Graph
   return workflow.compile({
