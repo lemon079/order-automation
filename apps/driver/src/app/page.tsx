@@ -54,7 +54,9 @@ export default function DriverPage() {
   const fetchOrders = useCallback(async () => {
     if (!token) return;
     try {
+      console.log('[Driver] Fetching orders...');
       const data = await apiRequest<{ orders: Order[] }>('/api/driver/orders', {}, token);
+      console.log('[Driver] Fetched orders:', data.orders.length);
       setOrders(data.orders || []);
     } catch (e) {
       console.error('[Driver] Failed to fetch orders:', e);
