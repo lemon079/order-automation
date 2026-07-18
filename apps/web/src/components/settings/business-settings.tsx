@@ -1,12 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { createBrowserClient } from '@repo/shared';
+import { getBusinessSettings, updateBusinessSettings } from '@/app/actions/settings';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast } from '@repo/ui';
 import { CreditCard, Loader2 } from 'lucide-react';
 
 export function BusinessSettings({ orgId }: { orgId: string }) {
-    const supabase = createBrowserClient();
     const [businessId, setBusinessId] = useState<string | null>(null);
     const [jazzcashNumber, setJazzcashNumber] = useState('');
     const [businessLoading, setBusinessLoading] = useState(true);
@@ -17,31 +16,28 @@ export function BusinessSettings({ orgId }: { orgId: string }) {
         let active = true;
         (async () => {
             setBusinessLoading(true);
-            const { data } = await supabase
-                .from('businesses')
-                .select('id, jazzcash_number')
-                .eq('organization_id', orgId)
-                .maybeSingle();
-            if (active && data) {
-                setBusinessId(data.id);
-                setJazzcashNumber(data.jazzcash_number ?? '');
+            try {
+                const data = await getBusinessSettings(orgId);
+                if (active && data) {
+                    setBusinessId(data.id);
+                    setJazzcashNumber(data.jazzcash_number ?? '');
+                }
+            } catch (err) {
+                console.error(err);
             }
             if (active) setBusinessLoading(false);
         })();
         return () => { active = false; };
-    }, [orgId, supabase]);
+    }, [orgId]);
 
     const handleSaveBusiness = async () => {
         if (!businessId) { toast.error('No business found for this organization.'); return; }
         setBusinessSaving(true);
-        const { error } = await supabase
-            .from('businesses')
-            .update({ jazzcash_number: jazzcashNumber.trim() || null })
-            .eq('id', businessId);
-        if (error) {
-            toast.error('Failed to save the JazzCash number. Please try again.');
-        } else {
+        try {
+            await updateBusinessSettings(businessId, jazzcashNumber);
             toast.success('Payment settings saved.');
+        } catch (error) {
+            toast.error('Failed to save the JazzCash number. Please try again.');
         }
         setBusinessSaving(false);
     };

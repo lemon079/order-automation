@@ -46,6 +46,7 @@ import {
 } from "./dashboard-helpers";
 import { formatDistanceToNow } from "date-fns";
 import { getStatusColorClasses } from "@/lib/order-status";
+import { getBusinessForOrg, getOrderAssignments } from "@/app/actions/dashboard";
 
 interface DashboardClientProps {
   orgId: string;
@@ -82,19 +83,9 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     return () => clearInterval(interval);
   }, []);
 
-  // Fetch business info for organization
   const { data: businessData } = useQuery({
     queryKey: ["business", orgId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("businesses")
-        .select("*")
-        .eq("organization_id", orgId)
-        .maybeSingle();
-
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getBusinessForOrg(orgId),
   });
 
   const businessId = businessData?.id ?? null;
@@ -120,13 +111,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     queryKey: ["assignments", selectedOrderId],
     queryFn: async () => {
       if (!selectedOrderId) return [];
-      const { data, error } = await supabase
-        .from("assignments")
-        .select("*, drivers(name)")
-        .eq("order_id", selectedOrderId)
-        .order("assigned_at", { ascending: true });
-
-      if (error) throw error;
+      const data = await getOrderAssignments(selectedOrderId);
       return (data || []) as AssignmentRecord[];
     },
     enabled: !!selectedOrderId,
