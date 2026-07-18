@@ -48,6 +48,9 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
 
 export async function createOrganization(
   name: string,
+  phone?: string,
+  address?: string,
+  businessType?: string
 ): Promise<ApiResponse<{ orgId: string }>> {
   // Verify the caller is authenticated using the cookie-based client
   const authClient = await createClient();
@@ -149,6 +152,9 @@ export async function createOrganization(
   const { error: businessError } = await supabase.from("businesses").insert({
     organization_id: finalOrg!.id,
     name,
+    phone,
+    address,
+    business_type: businessType || "general",
     twilio_number: `whatsapp:+pending-${finalOrg!.id.replace(/-/g, "").slice(0, 12)}`,
   });
 

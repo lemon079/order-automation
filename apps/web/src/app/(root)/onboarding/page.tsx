@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Package, ArrowRight, ArrowLeft, Loader2, Plus, X, Check } from 'lucide-react';
+import { Package, ArrowRight, ArrowLeft, Loader2, Plus, X, Check, Store, Pill, MoreHorizontal } from 'lucide-react';
 import { Button, Input, Separator, toast, PhoneNumberInput } from '@repo/ui';
 import { createBrowserClient } from '@repo/shared';
 import { createOrganization } from '@/app/actions/organizations';
@@ -18,8 +18,11 @@ export default function OnboardingPage() {
     const [loading, setLoading] = useState(false);
 
     // Form state
-    const [phone, setPhone] = useState('');
     const [orgName, setOrgName] = useState('');
+    const [businessPhone, setBusinessPhone] = useState('');
+    const [businessAddress, setBusinessAddress] = useState('');
+    const [businessType, setBusinessType] = useState<'restaurant' | 'pharmacy' | 'other'>('restaurant');
+    const [customBusinessType, setCustomBusinessType] = useState('');
     const [createdOrgId, setCreatedOrgId] = useState<string | null>(null);
 
     // Drivers setup state
@@ -28,26 +31,18 @@ export default function OnboardingPage() {
     const [driverPhone, setDriverPhone] = useState('');
     const [driverPin, setDriverPin] = useState('');
 
-    // --- Step 1: Contact Details ---
+    // --- Step 1: Business Setup ---
     const handleStep1 = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
-        const { error } = await supabase.auth.updateUser({ data: { phone_number: phone } });
-        if (error) {
-            toast.error('Could not save your details. Please try again.');
-            setLoading(false);
-            return;
-        }
-        setLoading(false);
-        setCurrentStep(2);
-    };
+        if (!businessPhone.trim()) { toast.error('Please enter your business phone number.'); return; }
 
-    // --- Step 2: Business Setup ---
-    const handleStep2 = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!orgName.trim()) { toast.error('Please enter your business name.'); return; }
         setLoading(true);
-        const result = await createOrganization(orgName.trim());
+        // Save the user's phone in Auth
+        await supabase.auth.updateUser({ data: { phone_number: businessPhone } });
+
+        const finalOrgName = orgName.trim() || 'New Business';
+        const finalBusinessType = businessType === 'other' ? (customBusinessType.trim() || 'other') : businessType;
+        const result = await createOrganization(finalOrgName, businessPhone, businessAddress, finalBusinessType);
         if (result.status !== 200) {
             toast.error(result.message ?? 'Something went wrong. Please try again.');
             setLoading(false);
@@ -55,7 +50,7 @@ export default function OnboardingPage() {
         }
         if (result.data?.orgId) setCreatedOrgId(result.data.orgId);
         setLoading(false);
-        setCurrentStep(3);
+        setCurrentStep(2);
     };
 
     // --- Step 3: Add Drivers ---
@@ -63,7 +58,7 @@ export default function OnboardingPage() {
         if (!driverName.trim()) { toast.error('Please enter a driver name.'); return; }
         if (!driverPhone) { toast.error('Please enter a phone number.'); return; }
         if (driverPin.length < 4) { toast.error('PIN must be 4 digits.'); return; }
-        
+
         if (driversList.some(d => d.phone === driverPhone)) {
             toast.error('A driver with this phone number is already added.');
             return;
@@ -154,26 +149,80 @@ export default function OnboardingPage() {
                 {/* ─── Card Area ─── */}
                 <div className="w-full rounded-xl border bg-card p-6 shadow-sm">
 
-                    {/* ─── Step 1: Contact Details ─── */}
+                    {/* ─── Step 1: Business Setup ─── */}
                     {currentStep === 1 && (
                         <>
                             <div className="space-y-1.5 mb-5">
-                                <h1 className="text-xl font-semibold tracking-tight">Tell us about yourself</h1>
-                                <p className="text-sm text-muted-foreground">We&apos;ll use this for notifications and account recovery.</p>
+                                <h1 className="text-xl font-semibold tracking-tight">Tell us about your business</h1>
+                                <p className="text-sm text-muted-foreground">Create your business on OrderAuto. Your team will see this name.</p>
                             </div>
                             <Separator className="mb-5" />
                             <form onSubmit={handleStep1} className="space-y-5">
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium">Phone Number</label>
+                                    <label className="text-sm font-medium">Business Phone Number</label>
                                     <PhoneNumberInput
-                                        value={phone}
-                                        onChange={setPhone}
+                                        value={businessPhone}
+                                        onChange={setBusinessPhone}
                                         disabled={loading}
                                     />
                                 </div>
-                                <Button type="submit" className="w-full h-11" disabled={loading}>
+                                <div className="space-y-2">
+                                    <label className="text-sm font-medium">Business Name <span className="text-muted-foreground font-xs">(can be changed later)</span></label>
+                                    <Input
+                                        placeholder="e.g. Acme Logistics, Swift Delivery Co."
+                                        value={orgName}
+                                        onChange={(e) => setOrgName(e.target.value)}
+                                        disabled={loading}
+                                        className="h-11"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-sm font-medium">Business Address <span className="text-muted-foreground font-xs">(can be changed later)</span></label>
+                                    <Input
+                                        placeholder="e.g. 123 Logistics St, New York, NY"
+                                        value={businessAddress}
+                                        onChange={(e) => setBusinessAddress(e.target.value)}
+                                        disabled={loading}
+                                        className="h-11"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-sm font-medium">Business Type</label>
+                                    <div className="grid grid-cols-3 gap-3">
+                                        {[
+                                            { value: 'restaurant' as const, label: 'Restaurant', icon: Store },
+                                            { value: 'pharmacy' as const, label: 'Pharmacy', icon: Pill },
+                                            { value: 'other' as const, label: 'Other', icon: MoreHorizontal },
+                                        ].map(({ value, label, icon: Icon }) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                onClick={() => setBusinessType(value)}
+                                                disabled={loading}
+                                                className={`flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 text-sm font-medium transition-all ${
+                                                    businessType === value
+                                                        ? 'border-primary bg-primary/5 text-primary'
+                                                        : 'border-muted hover:border-muted-foreground/30 text-muted-foreground'
+                                                }`}
+                                            >
+                                                <Icon className="h-5 w-5" />
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {businessType === 'other' && (
+                                        <Input
+                                            placeholder="Enter your business type (e.g. Grocery, Bakery)"
+                                            value={customBusinessType}
+                                            onChange={(e) => setCustomBusinessType(e.target.value)}
+                                            disabled={loading}
+                                            className="h-11 mt-2"
+                                        />
+                                    )}
+                                </div>
+                                <Button type="submit" className="w-full h-11" disabled={loading || !businessPhone}>
                                     {loading
-                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</>
+                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating…</>
                                         : <>Continue <ArrowRight className="ml-2 h-4 w-4" /></>
                                     }
                                 </Button>
@@ -181,42 +230,8 @@ export default function OnboardingPage() {
                         </>
                     )}
 
-                    {/* ─── Step 2: Business Setup ─── */}
+                    {/* ─── Step 2: Add Drivers ─── */}
                     {currentStep === 2 && (
-                        <>
-                            <div className="space-y-1.5 mb-5">
-                                <h1 className="text-xl font-semibold tracking-tight">Set up your business</h1>
-                                <p className="text-sm text-muted-foreground">Create your business on OrderAuto. Your team will see this name.</p>
-                            </div>
-                            <Separator className="mb-5" />
-                            <form onSubmit={handleStep2} className="space-y-5">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium">Business Name</label>
-                                    <Input
-                                        placeholder="e.g. Acme Logistics, Swift Delivery Co."
-                                        value={orgName}
-                                        onChange={(e) => setOrgName(e.target.value)}
-                                        disabled={loading}
-                                        className="h-11"
-                                        autoFocus
-                                    />
-                                </div>
-                                <div className="flex gap-3">
-                                    <Button type="button" variant="outline" className="h-11" onClick={() => setCurrentStep(1)} disabled={loading}>
-                                        <ArrowLeft className="mr-2 h-4 w-4" /> Back
-                                    </Button>
-                                    <Button type="submit" className="flex-1 h-11" disabled={loading || !orgName.trim()}>
-                                        {loading
-                                            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating…</>
-                                            : <>Continue <ArrowRight className="ml-2 h-4 w-4" /></>
-                                        }
-                                    </Button>
-                                </div>
-                            </form>
-                        </>
-                    )}
-
-                      {currentStep === 3 && (
                         <>
                             <div className="space-y-1.5 mb-5">
                                 <h1 className="text-xl font-semibold tracking-tight">Add your drivers</h1>
@@ -291,7 +306,7 @@ export default function OnboardingPage() {
 
                                 <form onSubmit={handleFinish} className="pt-3">
                                     <div className="flex gap-3">
-                                        <Button type="button" variant="outline" className="h-11" onClick={() => setCurrentStep(2)} disabled={loading}>
+                                        <Button type="button" variant="outline" className="h-11" onClick={() => setCurrentStep(1)} disabled={loading}>
                                             <ArrowLeft className="mr-2 h-4 w-4" /> Back
                                         </Button>
                                         <Button type="submit" className="flex-1 h-11" disabled={loading}>
