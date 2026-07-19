@@ -1,4 +1,4 @@
-import { START, StateGraph } from "@langchain/langgraph";
+import { END, START, StateGraph } from "@langchain/langgraph";
 import { ToolNode } from "@langchain/langgraph/prebuilt";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { Pool } from "pg";
@@ -8,6 +8,7 @@ import {
   initializeContext,
   agentProcessor,
   validateExtraction,
+  formatResponse,
   shouldContinue,
   postValidationRoute,
 } from "./nodes";
@@ -38,24 +39,26 @@ function buildGraph() {
   //                                  ├─ has tool calls → validate → (conditional)
   //                                  │                                ├─ intercepted → agent (loop)
   //                                  │                                └─ valid → tools → agent (loop)
-  //                                  └─ no tool calls → END
+  //                                  └─ no tool calls → formatResponse → END
   //
   const workflow = new StateGraph(AgentState)
     .addNode("initContext", initializeContext)
     .addNode("agent", agentProcessor)
     .addNode("validate", validateExtraction)
     .addNode("tools", toolNode)
+    .addNode("formatResponse", formatResponse)
     .addEdge(START, "initContext")
     .addEdge("initContext", "agent")
     .addConditionalEdges("agent", shouldContinue, {
       validate: "validate",
-      __end__: "__end__",
+      formatResponse: "formatResponse",
     })
     .addConditionalEdges("validate", postValidationRoute, {
       agent: "agent",
       tools: "tools",
     })
-    .addEdge("tools", "agent");
+    .addEdge("tools", "agent")
+    .addEdge("formatResponse", END);
 
   // 4. Compile the Graph
   return workflow.compile({

@@ -30,7 +30,7 @@ export function ReviewDialog({ draft, open, onOpenChange }: ReviewDialogProps) {
             <Dialog open={open} onOpenChange={onOpenChange}>
                 <DialogContent className="max-w-2xl! w-full">
                     <DialogHeader>
-                        <DialogTitle>Review Order Draft</DialogTitle>
+                        <DialogTitle>Review Draft</DialogTitle>
                         <DialogDescription>
                             Review and correct the AI-extracted details.
                         </DialogDescription>
@@ -45,7 +45,7 @@ export function ReviewDialog({ draft, open, onOpenChange }: ReviewDialogProps) {
         <Drawer open={open} onOpenChange={onOpenChange}>
             <DrawerContent>
                 <DrawerHeader className="text-left">
-                    <DrawerTitle>Review Order Draft</DrawerTitle>
+                    <DrawerTitle>Review Draft</DrawerTitle>
                     <DrawerDescription>
                         Review and correct the AI-extracted details.
                     </DrawerDescription>
@@ -198,12 +198,12 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
                                             <p className="text-xs text-destructive">{form.formState.errors.items[index]?.name?.message}</p>
                                         )}
                                     </div>
-                                    <div className="w-16">
+                                    <div className="w-20">
                                         <Input
                                             type="number"
                                             {...form.register(`items.${index}.quantity`, { valueAsNumber: true })}
-                                            placeholder="Qty"
-                                            className="h-9 text-center"
+                                            placeholder="Quantity"
+                                            className="h-9 text-center text-xs"
                                         />
                                     </div>
                                     <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="h-9 w-9 text-muted-foreground hover:text-destructive opacity-50 group-hover:opacity-100 transition-opacity">

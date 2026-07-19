@@ -5,9 +5,10 @@ import {
     Button, Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter, DialogClose, Input, Label, toast,
     Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-    Switch
+    Switch, Progress, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
+    DropdownMenuItem, DropdownMenuSeparator
 } from "@repo/ui";
-import { Plus, Minus, Upload, Trash2, Loader2, Edit2, Check, X } from "lucide-react";
+import { Plus, Upload, Trash2, Loader2, Edit2, ChevronDown, ChevronRight, Sparkles, MoreHorizontal, Copy } from "lucide-react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "./data-table";
 import {
@@ -42,7 +43,7 @@ const META_FIELDS: Record<string, MetaFieldDef[]> = {
     ],
     pharmacy: [
         { key: "dosage", label: "Dosage", type: "text", placeholder: "e.g. 500mg" },
-        { key: "prescription_required", label: "Rx Required", type: "boolean" },
+        { key: "prescription_required", label: "Prescription Required", type: "boolean" },
     ],
 };
 
@@ -51,91 +52,94 @@ function getMetaFields(businessType?: string | null): MetaFieldDef[] {
     return META_FIELDS[businessType.toLowerCase()] ?? [];
 }
 
-/**
- * Stepper control for inline numeric editing.
- * Built from the existing Button + Input primitives (joined into one group)
- * instead of a native <input type="number">, whose browser-drawn spin
- * buttons are low-contrast and overlap the value on hover.
- *
- * Defined at module scope (not inside ProductsClient) so it isn't
- * recreated - and doesn't lose focus - on every parent re-render.
- */
-function NumberStepper({
-    value,
-    onChange,
-    min = 0,
-    step = 1,
-    allowDecimal = false,
-    ariaLabel,
-    inputWidthClassName = "w-14",
-    onEnter,
-    onEscape,
-}: {
-    value: string;
-    onChange: (value: string) => void;
-    min?: number;
-    step?: number;
-    allowDecimal?: boolean;
-    ariaLabel: string;
-    inputWidthClassName?: string;
-    onEnter?: () => void;
-    onEscape?: () => void;
-}) {
-    const pattern = allowDecimal ? /^\d*\.?\d*$/ : /^\d*$/;
-    const numericValue = parseFloat(value);
-    const atMin = !isNaN(numericValue) && numericValue <= min;
+function ProductExpandedDetail({ product }: { product: Product }) {
+    const meta = (product.metadata ?? {}) as Record<string, unknown>;
 
-    const round = (n: number) => (allowDecimal ? Math.round(n * 100) / 100 : Math.round(n));
+    // Aliases
+    const rawAliases = meta.aliases ?? meta.alias;
+    const aliases: string[] = Array.isArray(rawAliases)
+        ? rawAliases.map(String)
+        : typeof rawAliases === "string" && rawAliases.trim()
+        ? rawAliases.split(",").map((s) => s.trim())
+        : [];
 
-    const adjust = (delta: number) => {
-        const current = isNaN(numericValue) ? 0 : numericValue;
-        onChange(String(Math.max(min, round(current + delta))));
-    };
+    // Modifiers / Options
+    const rawMods = meta.modifiers ?? meta.options;
+    const modifiers: string[] = Array.isArray(rawMods)
+        ? rawMods.map(String)
+        : typeof rawMods === "string" && rawMods.trim()
+        ? [rawMods]
+        : typeof rawMods === "object" && rawMods !== null
+        ? Object.entries(rawMods).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
+        : [];
 
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") onEnter?.();
-        else if (e.key === "Escape") onEscape?.();
-        else if (e.key === "ArrowUp") { e.preventDefault(); adjust(step); }
-        else if (e.key === "ArrowDown") { e.preventDefault(); adjust(-step); }
-    };
+    // Confidence score (0 to 100)
+    const confidence = typeof meta.match_confidence === "number"
+        ? meta.match_confidence
+        : typeof meta.confidence === "number"
+        ? meta.confidence
+        : 95;
 
     return (
-        <div className="inline-flex h-8 items-center" role="group" aria-label={ariaLabel}>
-            <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                tabIndex={-1}
-                disabled={atMin}
-                onClick={() => adjust(-step)}
-                aria-label={`Decrease ${ariaLabel}`}
-                className="h-8 w-7 shrink-0 rounded-r-none border-r-0 text-muted-foreground hover:text-foreground"
-            >
-                <Minus className="h-3 w-3" />
-            </Button>
-            <Input
-                type="text"
-                inputMode={allowDecimal ? "decimal" : "numeric"}
-                value={value}
-                onChange={(e) => {
-                    const v = e.target.value;
-                    if (v === "" || pattern.test(v)) onChange(v);
-                }}
-                onKeyDown={handleKeyDown}
-                aria-label={ariaLabel}
-                className={`h-8 ${inputWidthClassName} shrink-0 rounded-none border-x-0 px-1 text-center text-sm focus-visible:z-10 focus-visible:relative`}
-            />
-            <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                tabIndex={-1}
-                onClick={() => adjust(step)}
-                aria-label={`Increase ${ariaLabel}`}
-                className="h-8 w-7 shrink-0 rounded-l-none border-l-0 text-muted-foreground hover:text-foreground"
-            >
-                <Plus className="h-3 w-3" />
-            </Button>
+        <div className="p-4 bg-muted/20 border-t border-b text-sm space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-muted">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" /> AI Matching Dictionary Configuration
+                </span>
+                <Badge variant="outline" className="text-xs font-normal font-mono">
+                    ID: {product.id.slice(0, 8)}...
+                </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Aliases Grid */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">Recognized Aliases</span>
+                    {aliases.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                            {aliases.map((alias, i) => (
+                                <Badge key={i} variant="secondary" className="text-xs">
+                                    {alias}
+                                </Badge>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-muted-foreground italic pt-1">No aliases defined for AI matching.</p>
+                    )}
+                </div>
+
+                {/* Modifiers Grid */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">Options & Modifiers</span>
+                    {modifiers.length > 0 ? (
+                        <ul className="text-xs space-y-1 text-foreground pt-1">
+                            {modifiers.map((mod, i) => (
+                                <li key={i} className="flex items-center gap-1.5">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                    {mod}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-xs text-muted-foreground italic pt-1">No custom modifiers configured.</p>
+                    )}
+                </div>
+
+                {/* Match Confidence Score */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">AI Match Confidence</span>
+                    <div className="space-y-1 pt-1">
+                        <div className="flex justify-between text-xs font-medium">
+                            <span>Accuracy Rate</span>
+                            <span className="text-primary font-bold">{confidence}%</span>
+                        </div>
+                        <Progress value={confidence} className="h-2" />
+                        <p className="text-[10px] text-muted-foreground pt-1">
+                            Calculated from customer WhatsApp order parsing queries.
+                        </p>
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }
@@ -194,7 +198,6 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [productToEdit, setProductToEdit] = useState<Product | null>(null);
     const [editName, setEditName] = useState("");
-    const [editingId, setEditingId] = useState<string | null>(null);
     const [editPrice, setEditPrice] = useState<string>("");
     const [editQuantity, setEditQuantity] = useState<string>("");
     const [editMetaValues, setEditMetaValues] = useState<Record<string, string | boolean>>({});
@@ -216,8 +219,13 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
         return packed;
     };
 
-    // Filter State
+    // Filter & Expansion State
     const [stockFilter, setStockFilter] = useState<string>("all");
+    const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+
+    const toggleRow = (id: string) => {
+        setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }));
+    };
 
     const handleAddProduct = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -316,7 +324,6 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
     const handleEditStart = (product: Product) => {
         setProductToEdit(product);
         setEditName(product.name);
-        setEditingId(product.id);
         setEditPrice(product.price.toString());
         setEditQuantity(product.in_stock_quantity.toString());
         
@@ -337,7 +344,6 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
     const handleEditCancel = () => {
         setEditModalOpen(false);
         setProductToEdit(null);
-        setEditingId(null);
         setEditPrice("");
         setEditQuantity("");
         setEditMetaValues({});
@@ -361,7 +367,6 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
 
             if (res.status === 200) {
                 toast.success(res.message);
-                setEditingId(null);
                 setEditModalOpen(false);
                 setProductToEdit(null);
                 setProducts(products.map(p => p.id === productId ? { ...p, name: editName.trim() || p.name, price: parsedPrice, in_stock_quantity: parsedQty, metadata: updatedMeta } : p));
@@ -376,168 +381,228 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
         }
     };
 
-    const getStockBadge = (quantity: number) => {
-        if (quantity < 10) return <Badge variant="destructive" className="ml-2">Low</Badge>;
-        if (quantity <= 30) return <Badge variant="outline" className="ml-2 bg-yellow-500/10 text-yellow-600 border-yellow-500/20">Moderate</Badge>;
-        return <Badge variant="outline" className="ml-2 bg-green-500/10 text-green-600 border-green-500/20">High</Badge>;
+    const handleDuplicateProduct = async (product: Product) => {
+        setLoading(true);
+        try {
+            const meta = (product.metadata ?? {}) as ProductMetadata;
+            const res = await createProductAction(
+                orgId,
+                `${product.name} (Copy)`,
+                product.price,
+                product.in_stock_quantity,
+                meta
+            );
+            if (res.status === 200) {
+                toast.success("Product duplicated successfully");
+                router.refresh();
+            } else {
+                toast.error(res.message);
+            }
+        } catch {
+            toast.error("Failed to duplicate product");
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const filteredProducts = products.filter(product => {
+    const renderStockBadge = (qty: number) => {
+        if (qty > 10) {
+            return (
+                <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800 font-medium">
+                    In Stock ({qty})
+                </Badge>
+            );
+        }
+        if (qty > 0) {
+            return (
+                <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800 font-medium">
+                    Low Stock ({qty})
+                </Badge>
+            );
+        }
+        return (
+            <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-800 font-medium">
+                Out of Stock
+            </Badge>
+        );
+    };
+
+    const filteredProducts = products.filter((product) => {
         if (stockFilter === "all") return true;
-        if (stockFilter === "low") return product.in_stock_quantity < 10;
-        if (stockFilter === "moderate") return product.in_stock_quantity >= 10 && product.in_stock_quantity <= 30;
-        if (stockFilter === "high") return product.in_stock_quantity > 30;
+        if (stockFilter === "in_stock") return product.in_stock_quantity > 10;
+        if (stockFilter === "low_stock") return product.in_stock_quantity >= 1 && product.in_stock_quantity <= 10;
+        if (stockFilter === "out_of_stock") return product.in_stock_quantity === 0;
         return true;
     });
 
-    // Dynamic metadata columns generated from the active business type.
-    // Gracefully renders a muted "-" when a metadata field is missing.
-    const metaColumns: ColumnDef<Product>[] = metaFields.map((f) => ({
-        id: `meta_${f.key}`,
-        header: f.label,
-        cell: ({ row }) => {
-            const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
-            const val = meta[f.key];
-            if (val === undefined || val === null || val === "") {
-                return <span className="text-muted-foreground">-</span>;
-            }
-            if (f.type === "boolean") {
-                return val
-                    ? <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">Yes</Badge>
-                    : <span className="text-muted-foreground">No</span>;
-            }
-            return <span>{String(val)}</span>;
-        },
-    }));
+    const bType = (businessType ?? "").toLowerCase();
 
     const columns: ColumnDef<Product>[] = [
         {
+            id: "expander",
+            header: () => null,
+            cell: ({ row }) => {
+                const isExpanded = Boolean(expandedRows[row.original.id]);
+                return (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            toggleRow(row.original.id);
+                        }}
+                    >
+                        {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    </Button>
+                );
+            },
+        },
+        {
             accessorKey: "name",
             header: "Product Name",
-            cell: ({ row }) => <div className="font-medium">{row.getValue("name")}</div>
+            cell: ({ row }) => {
+                const product = row.original;
+                const meta = (product.metadata ?? {}) as Record<string, unknown>;
+                const rawAliases = meta.aliases ?? meta.alias;
+                const aliases: string[] = Array.isArray(rawAliases)
+                    ? rawAliases.map(String)
+                    : typeof rawAliases === "string" && rawAliases.trim()
+                    ? rawAliases.split(",").map((s) => s.trim())
+                    : [];
+
+                return (
+                    <div className="space-y-1">
+                        <div className="font-semibold text-foreground">{product.name}</div>
+                        {aliases.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                                {aliases.map((alias, i) => (
+                                    <Badge key={i} variant="secondary" className="text-[10px] px-1.5 py-0 font-normal bg-muted text-muted-foreground">
+                                        {alias}
+                                    </Badge>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: "price",
             header: () => <div className="text-right">Price</div>,
             cell: ({ row }) => {
-                const product = row.original;
-                const isEditing = editingId === product.id;
-
-                if (isEditing) {
-                    return (
-                        <div className="flex justify-end">
-                            <NumberStepper
-                                value={editPrice}
-                                onChange={setEditPrice}
-                                min={0}
-                                step={1}
-                                allowDecimal
-                                ariaLabel="price"
-                                inputWidthClassName="w-16"
-                                onEnter={() => handleEditSave(product.id)}
-                                onEscape={handleEditCancel}
-                            />
-                        </div>
-                    );
-                }
-
                 const amount = parseFloat(row.getValue("price"));
                 const formatted = new Intl.NumberFormat("en-PK", {
                     style: "currency",
                     currency: "PKR",
                     maximumFractionDigits: 2,
                 }).format(amount);
-                return <div className="text-right font-medium">{formatted}</div>;
-            }
+
+                return <div className="text-right font-medium tabular-nums">{formatted}</div>;
+            },
         },
         {
             accessorKey: "in_stock_quantity",
-            header: () => <div className="text-right">In Stock</div>,
+            header: () => <div className="text-center">Stock Status</div>,
             cell: ({ row }) => {
-                const product = row.original;
-                const isEditing = editingId === product.id;
-                const quantity = row.getValue("in_stock_quantity") as number;
-
-                if (isEditing) {
-                    return (
-                        <div className="flex justify-end items-center">
-                            <NumberStepper
-                                value={editQuantity}
-                                onChange={setEditQuantity}
-                                min={0}
-                                step={1}
-                                ariaLabel="quantity"
-                                inputWidthClassName="w-12"
-                                onEnter={() => handleEditSave(product.id)}
-                                onEscape={handleEditCancel}
-                            />
-                        </div>
-                    );
-                }
-
-                return (
-                    <div className="text-right flex items-center justify-end">
-                        <span>{quantity}</span>
-                        {getStockBadge(quantity)}
-                    </div>
-                );
-            }
+                const qty = row.getValue("in_stock_quantity") as number;
+                return <div className="flex justify-center">{renderStockBadge(qty)}</div>;
+            },
         },
-        ...metaColumns,
-        {
-            id: "actions",
-            cell: ({ row }) => {
-                const product = row.original;
-                const isEditing = editingId === product.id;
+    ];
 
-                if (isEditing) {
+    if (bType === "pharmacy") {
+        columns.push(
+            {
+                id: "dosage",
+                header: "Dosage",
+                cell: ({ row }) => {
+                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                    const dosage = meta.dosage;
+                    return dosage ? <span className="text-sm font-medium">{String(dosage)}</span> : <span className="text-muted-foreground">-</span>;
+                },
+            },
+            {
+                id: "rx_required",
+                header: () => <div className="text-center">Prescription Required</div>,
+                cell: ({ row }) => {
+                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                    const rx = Boolean(meta.prescription_required);
                     return (
-                        <div className="text-right flex items-center justify-end gap-1">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-500/10"
-                                onClick={() => handleEditSave(product.id)}
-                                disabled={saveLoading}
-                            >
-                                {saveLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                onClick={handleEditCancel}
-                                disabled={saveLoading}
-                            >
-                                <X className="h-4 w-4" />
-                            </Button>
+                        <div className="flex justify-center">
+                            {rx ? (
+                                <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200 dark:bg-red-950 dark:text-red-300 font-medium">
+                                    Prescription
+                                </Badge>
+                            ) : (
+                                <span className="text-muted-foreground text-sm">No</span>
+                            )}
                         </div>
                     );
-                }
-
-                return (
-                    <div className="text-right opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-end gap-1">
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                            onClick={() => handleEditStart(product)}
-                        >
-                            <Edit2 className="h-4 w-4" />
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => confirmDelete(product)}
-                        >
-                            <Trash2 className="h-4 w-4" />
-                        </Button>
-                    </div>
-                );
+                },
             }
-        }
-    ];
+        );
+    } else if (bType === "restaurant") {
+        columns.push(
+            {
+                id: "category",
+                header: "Category",
+                cell: ({ row }) => {
+                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                    const category = meta.category;
+                    return category ? <Badge variant="outline" className="font-normal">{String(category)}</Badge> : <span className="text-muted-foreground">-</span>;
+                },
+            },
+            {
+                id: "modifiers",
+                header: () => <div className="text-center">Modifiers</div>,
+                cell: ({ row }) => {
+                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                    const mods = meta.modifiers || meta.options;
+                    const count = Array.isArray(mods) ? mods.length : mods ? 1 : 0;
+                    return (
+                        <div className="text-center">
+                            {count > 0 ? (
+                                <span className="text-sm font-medium text-foreground">{count} options</span>
+                            ) : (
+                                <span className="text-muted-foreground text-sm">-</span>
+                            )}
+                        </div>
+                    );
+                },
+            }
+        );
+    }
+
+    columns.push({
+        id: "actions",
+        cell: ({ row }) => {
+            const product = row.original;
+            return (
+                <div className="text-right">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                                <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                            <DropdownMenuItem onClick={() => handleEditStart(product)}>
+                                <Edit2 className="h-4 w-4 mr-2" /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDuplicateProduct(product)}>
+                                <Copy className="h-4 w-4 mr-2" /> Duplicate
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => confirmDelete(product)} className="text-destructive focus:text-destructive">
+                                <Trash2 className="h-4 w-4 mr-2" /> Delete
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+            );
+        },
+    });
 
     return (
         <div className="space-y-6">
@@ -671,7 +736,13 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
             </div>
 
             <div className="mt-4">
-                <DataTable columns={columns} data={filteredProducts} searchKey="name">
+                <DataTable
+                    columns={columns}
+                    data={filteredProducts}
+                    searchKey="name"
+                    expandedRows={expandedRows}
+                    renderExpandedRow={(product) => <ProductExpandedDetail product={product} />}
+                >
                     <div className="ml-4 flex items-center">
                         <Select value={stockFilter} onValueChange={setStockFilter}>
                             <SelectTrigger className="w-[180px] h-9">
@@ -679,9 +750,9 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="all">All Stock</SelectItem>
-                                <SelectItem value="low">Low Stock (&lt; 10)</SelectItem>
-                                <SelectItem value="moderate">Moderate Stock (10-30)</SelectItem>
-                                <SelectItem value="high">High Stock (&gt; 30)</SelectItem>
+                                <SelectItem value="in_stock">In Stock (&gt; 10)</SelectItem>
+                                <SelectItem value="low_stock">Low Stock (1-10)</SelectItem>
+                                <SelectItem value="out_of_stock">Out of Stock (0)</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>

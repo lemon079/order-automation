@@ -342,7 +342,7 @@ export default function AgentTestPage() {
                     {state.items.map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center text-sm">
                         <span className="font-medium text-card-foreground">{item.name}</span>
-                        <span className="font-semibold text-primary">qty: {item.quantity}</span>
+                        <span className="font-semibold text-primary">Quantity: {item.quantity}</span>
                       </div>
                     ))}
                   </div>

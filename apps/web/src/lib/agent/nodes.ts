@@ -1,87 +1,10 @@
-import { END } from "@langchain/langgraph";
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
-import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { ChatOllama } from "@langchain/ollama";
-import { AgentState, BusinessContext } from "./state";
+import { formatToWhatsApp } from "./whatsapp-formatter";
+import { AgentState } from "./state";
 import { agentTools } from "./tools";
 import { RunnableConfig } from "@langchain/core/runnables";
-
-// ─── LLM Setup ─────────────────────────────────────────────────────────────────
-
-const provider = (process.env.AGENT_MODEL_PROVIDER || "gemini").toLowerCase();
-
-const getModel = () => {
-  if (provider === "ollama") {
-    return new ChatOllama({
-      model: process.env.OLLAMA_MODEL || "gpt-oss:20b-cloud",
-      baseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
-      temperature: 0.3,
-    });
-  } else {
-    return new ChatGoogleGenerativeAI({
-      model: "gemini-2.5-flash",
-      temperature: 0.3,
-      apiKey: process.env.GOOGLE_API_KEY,
-    });
-  }
-};
-
-const llm = getModel();
-const llmWithTools = llm.bindTools(agentTools);
-
-// ─── Dynamic System Prompt Builder ─────────────────────────────────────────────
-
-function buildSystemPrompt(ctx: BusinessContext | null, stage: string): string {
-  const businessName = ctx?.name ?? "this business";
-  const businessType = ctx?.type ?? "general";
-  const tone = ctx?.tone ?? "friendly";
-
-  const toneGuide =
-    tone === "casual"
-      ? "Be warm, upbeat, and conversational. Use friendly language like a neighbourhood shop assistant."
-      : tone === "professional"
-        ? "Be polite, precise, and discreet. Use clear, professional language appropriate for healthcare."
-        : "Be helpful, polite, and approachable.";
-
-  return `You are the AI ordering assistant for **${businessName}** (a ${businessType} business).
-You are chatting with a customer on WhatsApp. Your current conversation stage is: "${stage}".
-
-## Persona
-${toneGuide}
-
-## Rules — Follow These STRICTLY
-
-1. **Zero Hallucination**: NEVER invent products, prices, or availability. When a customer asks for an item, ALWAYS call the \`search_catalog\` tool first. If the item is not found, say it is unavailable — do NOT make up alternatives unless the catalog search returns them.
-
-2. **One Question at a Time**: Never overwhelm the customer. Ask for ONE piece of missing information per message. For example, don't ask for address AND name in the same message.
-
-3. **Gather Information Naturally**: You need three things before placing an order:
-   - **Items & quantities** (use \`search_catalog\` to verify each)
-   - **Customer name**
-   - **Delivery address**
-   Extract these from conversation context when possible. If the customer says "I'm Ahmed, send 2 Panadol to House 5, Street 3, Gulberg", extract all three at once — don't ask again.
-
-4. **Confirmation is Sacred**: Before calling \`create_draft_order\`, you MUST present a clear summary:
-   - List every item with quantity and price
-   - Show the total
-   - Show the delivery address
-   - Show the customer name
-   Then ask: "Shall I confirm this order?" — ONLY proceed if they explicitly say yes/confirm.
-
-5. **Handle Edge Cases**:
-   - *Ambiguous quantity*: "I need some syrup" → ask "How many bottles would you like?"
-   - *Order changes*: If the customer says "Actually, make that 2 instead of 1" at any stage, update accordingly and re-confirm.
-   - *Off-topic*: Politely redirect: "I'm here to help with your ${businessName} order! What can I get for you?"
-   - *Out of stock*: If search_catalog shows 0 stock, tell them it's currently unavailable and offer to check for alternatives.
-   - *Cancellation*: If the customer says "cancel" or "nevermind", acknowledge politely and offer to help later.
-
-6. **After Order Creation**: Once \`create_draft_order\` succeeds, thank the customer, share the order number, and mention they can pay via Cash on Delivery.
-
-7. **Keep messages SHORT** — this is WhatsApp, not email. Use line breaks and emojis sparingly for readability.
-
-8. **Business ID**: When calling any tool, use the business_id from the conversation state. Do NOT ask the customer for it.
-`;
-}
+import { buildSystemPrompt } from "./prompts";
+import { llmWithTools, provider } from "./llm";
 
 // ─── Node 1: Initialize Context ────────────────────────────────────────────────
 
@@ -129,7 +52,7 @@ export const agentProcessor = async (
   state: typeof AgentState.State,
   config?: RunnableConfig
 ) => {
-  const systemPrompt = buildSystemPrompt(state.business_context, state.stage);
+  const systemPrompt = buildSystemPrompt(state.business_context, state.stage, state.business_id);
 
   // Build message array with system prompt + conversation history
   const messages = [
@@ -137,7 +60,14 @@ export const agentProcessor = async (
     ...state.messages,
   ];
 
+  console.log(`[agentProcessor] Invoking LLM (${provider}) with ${messages.length} messages`);
   const response = await llmWithTools.invoke(messages, config);
+
+  if (response.tool_calls && response.tool_calls.length > 0) {
+    console.log("[agentProcessor] LLM Tool Calls:", JSON.stringify(response.tool_calls, null, 2));
+  } else {
+    console.log("[agentProcessor] LLM Content (No Tool Calls):", response.content);
+  }
 
   return { messages: [response] };
 };
@@ -196,6 +126,34 @@ export const validateExtraction = (state: typeof AgentState.State) => {
   return {};
 };
 
+// ─── Node 4: Format WhatsApp Response ──────────────────────────────────────────
+// A deterministic post-processing node that translates Markdown to WhatsApp formatting.
+
+export const formatResponse = (state: typeof AgentState.State) => {
+  const lastMessage = state.messages[state.messages.length - 1];
+
+  if (
+    lastMessage &&
+    AIMessage.isInstance(lastMessage) &&
+    typeof lastMessage.content === "string"
+  ) {
+    const formattedContent = formatToWhatsApp(lastMessage.content);
+    if (formattedContent !== lastMessage.content) {
+      const formattedMessage = new AIMessage({
+        content: formattedContent,
+        id: lastMessage.id,
+        tool_calls: lastMessage.tool_calls,
+      });
+
+      return {
+        messages: [...state.messages.slice(0, -1), formattedMessage],
+      };
+    }
+  }
+
+  return {};
+};
+
 // ─── Edge: Should Continue ─────────────────────────────────────────────────────
 
 export const shouldContinue = (state: typeof AgentState.State) => {
@@ -209,7 +167,7 @@ export const shouldContinue = (state: typeof AgentState.State) => {
     return "validate";
   }
 
-  return END;
+  return "formatResponse";
 };
 
 // ─── Edge: Post-Validation Routing ─────────────────────────────────────────────

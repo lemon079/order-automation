@@ -63,29 +63,60 @@ export const fetchBusinessContextTool = tool(
 
 export const searchCatalogTool = tool(
   async ({ business_id, query }) => {
+    console.log("[search_catalog] Invoked with:", { business_id, query });
     try {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(business_id);
+      if (!isUuid) {
+        console.error("[search_catalog] Invalid business_id UUID received:", business_id);
+        return `Error: Invalid business ID "${business_id}". Please provide a valid UUID.`;
+      }
+
       const supabase = getSupabase();
       const { data, error } = await supabase
         .from("products")
-        .select("id, name, price, in_stock_quantity")
-        .eq("business_id", business_id)
-        .ilike("name", `%${query}%`)
-        .limit(5);
+        .select("id, name, price, in_stock_quantity, metadata")
+        .eq("business_id", business_id);
 
-      if (error) throw error;
+      if (error) {
+        console.error("[search_catalog] Supabase error:", error.message);
+        throw error;
+      }
 
       if (!data || data.length === 0) {
+        console.log("[search_catalog] No products found for business_id:", business_id);
         return `No items found matching "${query}". The business may not carry this product.`;
       }
 
-      const results = data.map(
+      const q = query.trim().toLowerCase();
+      const filtered = data.filter((p) => {
+        const nameMatch = p.name.toLowerCase().includes(q);
+        const meta = (p.metadata ?? {}) as Record<string, unknown>;
+        const rawAliases = meta.aliases ?? meta.alias;
+        const aliases: string[] = Array.isArray(rawAliases)
+          ? rawAliases.map(String)
+          : typeof rawAliases === "string" && rawAliases.trim()
+          ? rawAliases.split(",").map((s) => s.trim())
+          : [];
+        const aliasMatch = aliases.some((a) => a.toLowerCase().includes(q));
+        return nameMatch || aliasMatch;
+      });
+
+      console.log(`[search_catalog] Filtered ${filtered.length}/${data.length} items matching "${query}"`);
+
+      if (filtered.length === 0) {
+        return `No items found matching "${query}". The business may not carry this product.`;
+      }
+
+      const results = filtered.slice(0, 5).map(
         (p) =>
           `• ${p.name} — Rs. ${p.price} (${p.in_stock_quantity > 0 ? `${p.in_stock_quantity} in stock` : "OUT OF STOCK"})`
       );
 
       return `Found items:\n${results.join("\n")}`;
     } catch (e: unknown) {
-      return `Error searching catalog: ${e instanceof Error ? e.message : String(e)}`;
+      const errMsg = e instanceof Error ? e.message : typeof e === "object" ? JSON.stringify(e) : String(e);
+      console.error("[search_catalog] Exception:", errMsg);
+      return `Error searching catalog: ${errMsg}`;
     }
   },
   {

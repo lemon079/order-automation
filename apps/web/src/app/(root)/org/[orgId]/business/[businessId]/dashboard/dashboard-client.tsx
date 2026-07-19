@@ -509,7 +509,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                 <div className="border rounded-lg overflow-hidden">
                   <div className="bg-muted/50 p-2.5 text-xs font-semibold flex justify-between border-b">
                     <span className="flex-1">Item Name</span>
-                    <span className="w-20 text-right">Qty</span>
+                    <span className="w-20 text-right">Quantity</span>
                   </div>
                   <div className="divide-y">
                     {Array.isArray(selectedOrder.items) &&
