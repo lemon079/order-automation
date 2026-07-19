@@ -78,29 +78,35 @@ export async function createProductAction(
         return { status: 500, message: "Failed to create product" };
     }
 
-    revalidatePath(`/org/${orgId}/products`);
+    revalidatePath(`/org/${orgId}/business/${business.id}/products`);
     return { status: 200, message: "Product created successfully" };
 }
 
 export async function deleteProductAction(orgId: string, productId: string) {
     const supabase = await createClient();
     
-    // Auth Check
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { status: 401, message: "Unauthorized" };
+    // Parallelize Auth Check and Get Business
+    const [{ data: { user } }, { data: business }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+    ]);
 
-    // Delete Product
+    if (!user) return { status: 401, message: "Unauthorized" };
+    if (!business) return { status: 404, message: "Business not found" };
+
+    // Delete Product (Scoped to Tenant Business ID)
     const { error } = await supabase
         .from("products")
         .delete()
-        .eq("id", productId);
+        .eq("id", productId)
+        .eq("business_id", business.id);
 
     if (error) {
         console.error("Error deleting product:", error.message);
         return { status: 500, message: "Failed to delete product" };
     }
 
-    revalidatePath(`/org/${orgId}/products`);
+    revalidatePath(`/org/${orgId}/business/${business.id}/products`);
     return { status: 200, message: "Product deleted successfully" };
 }
 
@@ -137,7 +143,7 @@ export async function importProductsAction(
         return { status: 500, message: "Failed to import products" };
     }
 
-    revalidatePath(`/org/${orgId}/products`);
+    revalidatePath(`/org/${orgId}/business/${business.id}/products`);
     return { status: 200, message: `${products.length} products imported successfully` };
 }
 
@@ -148,20 +154,26 @@ export async function updateProductAction(
 ) {
     const supabase = await createClient();
     
-    // Auth Check
-    const { data: { user } } = await supabase.auth.getUser();
+    // Parallelize Auth Check and Get Business
+    const [{ data: { user } }, { data: business }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+    ]);
+
     if (!user) return { status: 401, message: "Unauthorized" };
+    if (!business) return { status: 404, message: "Business not found" };
 
     const { error } = await supabase
         .from("products")
         .update(updates)
-        .eq("id", productId);
+        .eq("id", productId)
+        .eq("business_id", business.id);
 
     if (error) {
         console.error("Error updating product:", error.message);
         return { status: 500, message: "Failed to update product" };
     }
 
-    revalidatePath(`/org/${orgId}/products`);
+    revalidatePath(`/org/${orgId}/business/${business.id}/products`);
     return { status: 200, message: "Product updated successfully" };
 }

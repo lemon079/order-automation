@@ -18,6 +18,7 @@ import {
     importProductsAction,
     updateProductAction
 } from "@/app/actions/products";
+import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 
 /**
@@ -140,6 +141,7 @@ function NumberStepper({
 }
 
 export default function ProductsClient({ initialProducts, orgId, businessType }: { initialProducts: Product[], orgId: string, businessType?: string | null }) {
+    const router = useRouter();
     const [products, setProducts] = useState<Product[]>(initialProducts);
 
     // Metadata fields active for this business type (empty for unknown/other types).
@@ -188,11 +190,31 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [importLoading, setImportLoading] = useState(false);
 
-    // Inline Editing State
+    // Modal Editing State
+    const [editModalOpen, setEditModalOpen] = useState(false);
+    const [productToEdit, setProductToEdit] = useState<Product | null>(null);
+    const [editName, setEditName] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editPrice, setEditPrice] = useState<string>("");
     const [editQuantity, setEditQuantity] = useState<string>("");
+    const [editMetaValues, setEditMetaValues] = useState<Record<string, string | boolean>>({});
     const [saveLoading, setSaveLoading] = useState(false);
+
+    const setEditMetaValue = (key: string, value: string | boolean) =>
+        setEditMetaValues((prev) => ({ ...prev, [key]: value }));
+
+    const packEditMetadata = (): ProductMetadata => {
+        const packed: ProductMetadata = {};
+        for (const f of metaFields) {
+            const v = editMetaValues[f.key];
+            if (f.type === "boolean") {
+                packed[f.key] = Boolean(v);
+            } else if (v !== undefined && String(v).trim() !== "") {
+                packed[f.key] = String(v);
+            }
+        }
+        return packed;
+    };
 
     // Filter State
     const [stockFilter, setStockFilter] = useState<string>("all");
@@ -210,9 +232,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                 toast.success(res.message);
                 setAddModalOpen(false);
                 resetAddForm();
-                // In a real app we'd refresh from server, but for now we'll do an optimistic-ish reload or use router.refresh()
-                // Since this component is driven by server props, router.refresh() works well, but we need useRouter for that.
-                window.location.reload();
+                router.refresh();
             } else {
                 toast.error(res.message);
             }
@@ -237,7 +257,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                 toast.success(res.message);
                 setDeleteModalOpen(false);
                 setProductToDelete(null);
-                window.location.reload();
+                router.refresh();
             } else {
                 toast.error(res.message);
             }
@@ -275,7 +295,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                     const res = await importProductsAction(orgId, parsedProducts);
                     if (res.status === 200) {
                         toast.success(res.message);
-                        window.location.reload();
+                        router.refresh();
                     } else {
                         toast.error(res.message);
                     }
@@ -294,15 +314,33 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
     };
 
     const handleEditStart = (product: Product) => {
+        setProductToEdit(product);
+        setEditName(product.name);
         setEditingId(product.id);
         setEditPrice(product.price.toString());
         setEditQuantity(product.in_stock_quantity.toString());
+        
+        // Pre-populate metadata fields for editing
+        const meta = (product.metadata ?? {}) as Record<string, unknown>;
+        const initialMeta: Record<string, string | boolean> = {};
+        for (const f of metaFields) {
+            if (f.type === "boolean") {
+                initialMeta[f.key] = Boolean(meta[f.key]);
+            } else {
+                initialMeta[f.key] = String(meta[f.key] ?? "");
+            }
+        }
+        setEditMetaValues(initialMeta);
+        setEditModalOpen(true);
     };
 
     const handleEditCancel = () => {
+        setEditModalOpen(false);
+        setProductToEdit(null);
         setEditingId(null);
         setEditPrice("");
         setEditQuantity("");
+        setEditMetaValues({});
     };
 
     const handleEditSave = async (productId: string) => {
@@ -314,16 +352,20 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
 
         setSaveLoading(true);
         try {
+            const updatedMeta = packEditMetadata();
             const res = await updateProductAction(orgId, productId, {
                 price: parsedPrice,
-                in_stock_quantity: parsedQty
+                in_stock_quantity: parsedQty,
+                metadata: updatedMeta
             });
 
             if (res.status === 200) {
                 toast.success(res.message);
                 setEditingId(null);
-                // Optimistic UI update
-                setProducts(products.map(p => p.id === productId ? { ...p, price: parsedPrice, in_stock_quantity: parsedQty } : p));
+                setEditModalOpen(false);
+                setProductToEdit(null);
+                setProducts(products.map(p => p.id === productId ? { ...p, name: editName.trim() || p.name, price: parsedPrice, in_stock_quantity: parsedQty, metadata: updatedMeta } : p));
+                router.refresh();
             } else {
                 toast.error(res.message);
             }
@@ -400,11 +442,12 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                 }
 
                 const amount = parseFloat(row.getValue("price"));
-                const formatted = new Intl.NumberFormat("en-US", {
+                const formatted = new Intl.NumberFormat("en-PK", {
                     style: "currency",
-                    currency: "USD",
+                    currency: "PKR",
+                    maximumFractionDigits: 2,
                 }).format(amount);
-                return <div className="text-right">{formatted}</div>;
+                return <div className="text-right font-medium">{formatted}</div>;
             }
         },
         {
@@ -628,12 +671,6 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
             </div>
 
             <div className="mt-4">
-                {/* 
-                    Inject the group class into TableRow by modifying data-table.tsx via CSS,
-                    or just wrap the DataTable. Wait, group-hover works if the row has 'group'.
-                    data-table.tsx renders TableRow. So we need to add 'group' to TableRow there.
-                    I will update data-table.tsx to include className="group". 
-                */}
                 <DataTable columns={columns} data={filteredProducts} searchKey="name">
                     <div className="ml-4 flex items-center">
                         <Select value={stockFilter} onValueChange={setStockFilter}>
@@ -650,6 +687,108 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                     </div>
                 </DataTable>
             </div>
+
+            {/* Edit Product Dialog */}
+            <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Edit Product</DialogTitle>
+                        <DialogDescription>
+                            Update product details and attributes.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={(e) => { e.preventDefault(); if (productToEdit) handleEditSave(productToEdit.id); }} className="space-y-4 py-4">
+                        <div className="space-y-2">
+                            <Label>Product Name</Label>
+                            <Input
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label>Price</Label>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={editPrice}
+                                    onChange={(e) => setEditPrice(e.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Quantity</Label>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    value={editQuantity}
+                                    onChange={(e) => setEditQuantity(e.target.value)}
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        {/* Dynamic Metadata Attributes */}
+                        {metaFields.length > 0 && (
+                            <div className="space-y-4 rounded-lg border bg-muted/30 p-3">
+                                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                    {(businessType ?? "").charAt(0).toUpperCase() + (businessType ?? "").slice(1)} details
+                                </p>
+                                {metaFields.map((f) => (
+                                    <div key={f.key} className="space-y-2">
+                                        <Label>{f.label}</Label>
+                                        {f.type === "text" && (
+                                            <Input
+                                                placeholder={f.placeholder}
+                                                value={String(editMetaValues[f.key] ?? "")}
+                                                onChange={(e) => setEditMetaValue(f.key, e.target.value)}
+                                            />
+                                        )}
+                                        {f.type === "select" && (
+                                            <Select
+                                                value={String(editMetaValues[f.key] ?? "")}
+                                                onValueChange={(v) => setEditMetaValue(f.key, v)}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder={`Select ${f.label}`} />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {f.options?.map((o) => (
+                                                        <SelectItem key={o} value={o}>{o}</SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                        {f.type === "boolean" && (
+                                            <div className="flex items-center gap-2">
+                                                <Switch
+                                                    checked={Boolean(editMetaValues[f.key])}
+                                                    onCheckedChange={(v) => setEditMetaValue(f.key, v)}
+                                                />
+                                                <span className="text-sm text-muted-foreground">
+                                                    {Boolean(editMetaValues[f.key]) ? "Yes" : "No"}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <DialogFooter className="mt-6">
+                            <Button type="button" variant="outline" onClick={handleEditCancel} disabled={saveLoading}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={saveLoading}>
+                                {saveLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                                Save Changes
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             {/* Delete Confirmation Dialog */}
             <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>

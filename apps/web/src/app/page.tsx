@@ -29,7 +29,7 @@ export default async function LandingPage() {
       .limit(1)
       .maybeSingle();
 
-    const businesses = (orgMember?.organizations as any)?.businesses;
+    const businesses = (orgMember?.organizations as unknown as { businesses?: { id: string }[] })?.businesses;
     const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : 'pending';
 
     destination = orgMember?.organization_id

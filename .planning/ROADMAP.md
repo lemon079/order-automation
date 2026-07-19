@@ -40,3 +40,13 @@ Plans:
 **Details:**
 - Send payment wallet links via WhatsApp.
 - Notify customers when order is out for delivery.
+
+### Phase 6: End-to-End Product CSV Import with Metadata Mapping and Validation
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 5
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 6 to break down)
