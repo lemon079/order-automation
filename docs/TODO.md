@@ -48,12 +48,13 @@ _Last updated: 2026-07-17_
 | 5   | Driver "Delivered" → in_transit → delivered  | 🟡 Partial   | **API done** (PATCH + assignment stamp + customer WhatsApp); UI button not built. `DONE {order#}` WhatsApp fallback works |
 | 💰  | Payment: COD / JazzCash number on driver app | 🟡 Partial   | Columns + settings + API **done**; `payment_method` never set (defaults `cod`); driver screen to display it not built     |
 
-### 🚩 Critical blockers to make the happy path seamless
+### 🚩 Remaining blockers (updated 2026-07-18)
 
-1. **Driver app UI is unbuilt** — steps 3, 4, 5 and JazzCash display depend on it (Phase 4 `04-02`/`04-03`).
-2. **Auto-assignment not built** — orders sit `pending` until an owner assigns (Phase 4 `04-01`).
-3. **Webhook hardcodes `business_id`** in `/api/v1/webhook/whatsapp` (line ~24) instead of resolving by Twilio "To" number — breaks intake for any other business.
-4. **Two webhooks exist** — confirm which URL Twilio points to (canonical: `/api/v1/webhook/whatsapp`).
+1. **Driver app UI is unbuilt** — steps 3, 4, 5 and JazzCash display depend on it (Phase 4 `04-02`/`04-03`). _(Still the biggest gap.)_
+2. ~~Auto-assignment not built~~ ✅ **Done** — `assign_least_loaded_driver` RPC exists and `create_draft_order` calls it on finalize.
+3. ~~Webhook hardcodes `business_id`~~ ✅ **Done** — `/api/v1/webhook/whatsapp` now resolves the business by the Twilio `To` number (falls back to `DEFAULT_BUSINESS_ID`).
+4. **Twilio not configured** — webhook code is complete but `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_WHATSAPP_NUMBER` are not in `.env.local`, and the test business's `twilio_number` is a placeholder. Live WhatsApp needs these set + a public tunnel.
+5. ✅ **Dynamic products by business type** (restaurant/pharmacy metadata columns + form + CSV import) built & tested; restaurant order flow verified end-to-end via the agent simulator (fixed a `create_draft_order` price-schema bug found during testing).
 
 ---
 
