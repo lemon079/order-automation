@@ -162,8 +162,35 @@ export const createDraftOrderTool = tool(
         customerId = newCustomer.id;
       }
 
-      // 2. Calculate total
-      const totalAmount = items.reduce(
+      // 2. Resolve unit prices from the catalog. LLMs don't reliably carry the
+      // price through tool args (and the DB price is authoritative anyway), so
+      // any missing price is looked up by product name for this business.
+      const resolvedItems: { name: string; quantity: number; price: number }[] = [];
+      for (const it of items) {
+        let price = typeof it.price === "number" ? it.price : undefined;
+        if (price === undefined) {
+          let { data: prod } = await supabase
+            .from("products")
+            .select("price")
+            .eq("business_id", business_id)
+            .ilike("name", it.name)
+            .limit(1)
+            .maybeSingle();
+          if (!prod) {
+            ({ data: prod } = await supabase
+              .from("products")
+              .select("price")
+              .eq("business_id", business_id)
+              .ilike("name", `%${it.name}%`)
+              .limit(1)
+              .maybeSingle());
+          }
+          price = prod ? Number(prod.price) : 0;
+        }
+        resolvedItems.push({ name: it.name, quantity: it.quantity, price });
+      }
+
+      const totalAmount = resolvedItems.reduce(
         (sum, item) => sum + item.price * item.quantity,
         0
       );
@@ -179,7 +206,7 @@ export const createDraftOrderTool = tool(
           dropoff_address: delivery_address,
           status: "pending",
           total_amount: totalAmount,
-          items: items, // JSONB
+          items: resolvedItems, // JSONB (prices resolved from catalog)
         })
         .select("id, order_number")
         .single();
@@ -216,10 +243,12 @@ export const createDraftOrderTool = tool(
           z.object({
             name: z.string(),
             quantity: z.number(),
-            price: z.number(),
+            price: z.number().optional(),
           })
         )
-        .describe("The confirmed items with name, quantity, and unit price"),
+        .describe(
+          "The confirmed items with name and quantity. Unit price is optional — the system resolves it from the catalog, so you do not need to include it."
+        ),
     }),
   }
 );
