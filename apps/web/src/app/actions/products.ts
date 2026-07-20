@@ -112,10 +112,10 @@ export async function deleteProductAction(orgId: string, productId: string) {
 
 export async function importProductsAction(
     orgId: string,
-    products: { name: string; price: number; in_stock_quantity: number }[]
+    products: { name: string; price: number; in_stock_quantity: number; metadata?: ProductMetadata }[]
 ) {
     const supabase = await createClient();
-    
+
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business }] = await Promise.all([
         supabase.auth.getUser(),
@@ -125,12 +125,13 @@ export async function importProductsAction(
     if (!user) return { status: 401, message: "Unauthorized" };
     if (!business) return { status: 404, message: "Business not found" };
 
-    // Map products to insert array
+    // Map products to insert array (metadata packed per business type)
     const insertData = products.map(p => ({
         business_id: business.id,
         name: p.name,
         price: p.price,
-        in_stock_quantity: p.in_stock_quantity
+        in_stock_quantity: p.in_stock_quantity,
+        metadata: p.metadata ?? {}
     }));
 
     // Bulk Insert

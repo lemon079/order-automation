@@ -286,13 +286,31 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
             skipEmptyLines: true,
             complete: async (results) => {
                 try {
-                    // Expecting CSV headers: name, price, quantity
+                    // Headers: name, price, quantity (+ optional metadata columns
+                    // per business type, e.g. category/spice_level or dosage/prescription_required).
                     const parsedData = results.data as Record<string, string | undefined>[];
-                    const parsedProducts = parsedData.map((row) => ({
-                        name: String(row.name || row.Name || ""),
-                        price: Number(row.price || row.Price || 0),
-                        in_stock_quantity: Number(row.quantity || row.Quantity || row.in_stock_quantity || 0)
-                    })).filter((p) => p.name !== ""); // Filter out rows without a name
+                    const parsedProducts = parsedData.map((row) => {
+                        // Case-insensitive column lookup.
+                        const get = (key: string) => {
+                            const k = Object.keys(row).find((c) => c.toLowerCase() === key.toLowerCase());
+                            return k ? row[k] : undefined;
+                        };
+                        // Pack any business-type metadata columns present in the CSV.
+                        const metadata: ProductMetadata = {};
+                        for (const f of metaFields) {
+                            const raw = get(f.key);
+                            if (raw === undefined || String(raw).trim() === "") continue;
+                            metadata[f.key] = f.type === "boolean"
+                                ? /^(true|yes|1|y)$/i.test(String(raw).trim())
+                                : String(raw).trim();
+                        }
+                        return {
+                            name: String(get("name") || ""),
+                            price: Number(get("price") || 0),
+                            in_stock_quantity: Number(get("quantity") ?? get("in_stock_quantity") ?? get("stock") ?? 0),
+                            metadata,
+                        };
+                    }).filter((p) => p.name !== ""); // Filter out rows without a name
 
                     if (parsedProducts.length === 0) {
                         toast.error("No valid products found in CSV. Ensure columns 'name', 'price', and 'quantity' exist.");
