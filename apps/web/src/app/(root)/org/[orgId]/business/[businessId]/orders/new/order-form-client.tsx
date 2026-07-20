@@ -9,6 +9,7 @@ import { type Product } from '@/app/actions/products';
 import { Button, Input, Label, Card, CardHeader, CardTitle, CardContent, toast, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { ROUTES } from '@/lib/constants';
+import { formatPKR } from '@/lib/format';
 import { useState, useEffect } from 'react';
 
 export default function OrderFormClient({ initialProducts, orgId }: { initialProducts: Product[], orgId: string }) {
@@ -124,7 +125,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                                         <SelectContent>
                                                             {initialProducts.map(p => (
                                                                 <SelectItem key={p.id} value={p.id}>
-                                                                    {p.name} (${p.price})
+                                                                    {p.name} ({formatPKR(p.price)})
                                                                 </SelectItem>
                                                             ))}
                                                             <SelectItem value="custom" className="font-semibold text-primary">
@@ -180,7 +181,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
 
                                                 <div className="sm:col-span-2 space-y-2 flex flex-col justify-end pb-2">
                                                     <div className="text-sm font-medium sm:text-right text-muted-foreground">
-                                                        Total: ${((items?.[index]?.quantity || 0) * (items?.[index]?.price || 0)).toFixed(2)}
+                                                        Total: {formatPKR((items?.[index]?.quantity || 0) * (items?.[index]?.price || 0))}
                                                     </div>
                                                 </div>
                                             </div>
@@ -342,7 +343,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                 <div className="space-y-1 w-full sm:w-auto">
                                     <Label className="text-xs text-muted-foreground">Delivery Fee</Label>
                                     <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">Rs</span>
                                         <Input
                                             type="number"
                                             min="0"
@@ -383,7 +384,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                             <div className="flex items-center justify-between md:justify-end gap-6 w-full md:w-auto border-t md:border-t-0 pt-4 md:pt-0">
                                 <div className="text-right">
                                     <p className="text-sm text-muted-foreground">Order Total</p>
-                                    <p className="text-2xl font-bold">${totalAmount?.toFixed(2) || '0.00'}</p>
+                                    <p className="text-2xl font-bold">{formatPKR(totalAmount || 0)}</p>
                                 </div>
                                 <Button type="submit" disabled={isPending} size="lg">
                                     {isPending && <Loader2 className="size-4 mr-2 animate-spin" />}

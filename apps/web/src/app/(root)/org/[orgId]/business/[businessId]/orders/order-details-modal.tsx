@@ -15,7 +15,8 @@ import {
 } from '@repo/ui';
 import { Order } from '@repo/shared';
 import { ORDER_STATUS_CONFIG } from '@/lib/constants';
-import { Package, MapPin, CalendarClock, Phone, DollarSign, MessageCircle, AlertCircle } from 'lucide-react';
+import { Package, MapPin, CalendarClock, Phone, Wallet, MessageCircle, AlertCircle } from 'lucide-react';
+import { formatPKR } from '@/lib/format';
 import { cn } from '@repo/ui/lib/utils';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { SmartDiv } from '@/components/animations/SmartDiv';
@@ -157,20 +158,20 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                 {/* Financials */}
                 <div className="space-y-3">
                     <h3 className="font-semibold text-lg flex items-center gap-2">
-                        <DollarSign className="h-5 w-5 text-primary" />
+                        <Wallet className="h-5 w-5 text-primary" />
                         Financials
                     </h3>
                     <div className="bg-muted/10 rounded-xl border p-4 space-y-3 text-sm tabular-nums text-right h-full">
                         {order.delivery_fee != null && (
                             <div className="flex justify-between items-center gap-4">
                                 <span className="text-muted-foreground whitespace-nowrap">Delivery Fee</span>
-                                <span className="whitespace-nowrap">${Number(order.delivery_fee).toFixed(2)}</span>
+                                <span className="whitespace-nowrap">{formatPKR(order.delivery_fee)}</span>
                             </div>
                         )}
                         {order.total_amount != null && (
                             <div className="flex justify-between items-center font-bold text-lg pt-3 border-t gap-4">
                                 <span className="text-foreground whitespace-nowrap">Total</span>
-                                <span className="text-primary whitespace-nowrap">${Number(order.total_amount).toFixed(2)}</span>
+                                <span className="text-primary whitespace-nowrap">{formatPKR(order.total_amount)}</span>
                             </div>
                         )}
                     </div>
@@ -195,7 +196,7 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                                 </div>
                                 {item.price !== undefined && item.price !== null && (
                                     <span className="text-sm text-muted-foreground tabular-nums shrink-0">
-                                        ${Number(item.price).toFixed(2)}
+                                        {formatPKR(item.price)}
                                     </span>
                                 )}
                             </div>
