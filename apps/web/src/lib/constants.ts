@@ -35,10 +35,11 @@ export const ROUTES = {
   onboarding: "/onboarding",
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
-  admin: "/admin",
-  sales: "/sales",
-  warehouse: "/warehouse",
-  dispatch: "/dispatch",
+  // These portals aren't built yet — route to sign-in so landing links don't 404.
+  admin: "/signin",
+  sales: "/signin",
+  warehouse: "/signin",
+  dispatch: "/signin",
 } as const;
 
 // ─── Onboarding Steps ─────────────────────────────────────────────────────────

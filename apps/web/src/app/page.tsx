@@ -51,7 +51,7 @@ export default async function LandingPage() {
           <nav className="hidden md:flex gap-6 text-sm font-medium">
             <Link href={`#${c.features.sectionId}`} className="hover:text-primary transition-colors">{c.nav.features}</Link>
             <Link href={`#${c.portals.sectionId}`} className="hover:text-primary transition-colors">{c.nav.portals}</Link>
-            <Link href="/admin" className="hover:text-primary transition-colors">{c.nav.admin}</Link>
+            <Link href="/signin" className="hover:text-primary transition-colors">{c.nav.admin}</Link>
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
@@ -82,7 +82,7 @@ export default async function LandingPage() {
                   <Link href={destination}>{c.hero.primaryCta}</Link>
                 </Button>
                 <Button size="lg" variant="outline" className="h-12 px-8 text-lg hover:bg-primary/5" asChild>
-                  <Link href="/sales">{c.hero.secondaryCta}</Link>
+                  <Link href="/signin">{c.hero.secondaryCta}</Link>
                 </Button>
               </div>
             </div>
