@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import {
+  createClient as createServerClient,
+  createServiceRoleClient,
+} from "@repo/shared/supabase/server";
 import { TablesInsert } from "@repo/shared";
 import {
   getBusinessIdForOrg,
@@ -64,6 +67,35 @@ export async function POST(request: NextRequest) {
     const orderFields = { ...sanitizedBody };
     delete orderFields.orgId;
 
+    // Reserve stock BEFORE inserting the order. reserve_stock checks and
+    // decrements in one conditional UPDATE per product, so concurrent orders
+    // can't both pass the check and oversell. Reserving first means a
+    // shortfall aborts cleanly with no order row to unwind.
+    const stockItems = Array.isArray(orderFields.items)
+      ? (orderFields.items as { product_id?: string; quantity?: number }[])
+          .filter((i) => i.product_id && i.quantity)
+          .map((i) => ({ product_id: i.product_id, quantity: i.quantity }))
+      : [];
+
+    const admin = createServiceRoleClient();
+
+    if (stockItems.length > 0) {
+      if (!businessId) {
+        return NextResponse.json(
+          { error: "business_id is required to reserve stock" },
+          { status: 400 },
+        );
+      }
+      const { error: stockError } = await admin.rpc("reserve_stock", {
+        p_business_id: businessId,
+        p_items: stockItems,
+      });
+      if (stockError) {
+        // Out-of-stock is a client-correctable condition, not a server fault.
+        return NextResponse.json({ error: stockError.message }, { status: 409 });
+      }
+    }
+
     // Insert order
     const { data, error } = await supabase
       .from("orders")
@@ -79,32 +111,24 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error("Database error:", error);
+      // Compensate: PostgREST gives us no cross-statement transaction, so hand
+      // the reserved stock back rather than leaking it.
+      if (stockItems.length > 0 && businessId) {
+        const { error: restoreError } = await admin.rpc("restore_stock", {
+          p_business_id: businessId,
+          p_items: stockItems,
+        });
+        if (restoreError) {
+          console.error(
+            "Failed to restore stock after order insert failed:",
+            restoreError,
+          );
+        }
+      }
       return NextResponse.json(
         { error: "Failed to create order" },
         { status: 500 },
       );
-    }
-
-    // Deduct stock for items that have a product_id
-    if (orderFields.items && Array.isArray(orderFields.items)) {
-      for (const item of orderFields.items) {
-        if (item.product_id && item.quantity) {
-          // Fetch current product stock
-          const { data: product } = await supabase
-            .from("products")
-            .select("in_stock_quantity")
-            .eq("id", item.product_id)
-            .single();
-
-          if (product && typeof product.in_stock_quantity === 'number') {
-            const newStock = Math.max(0, product.in_stock_quantity - item.quantity);
-            await supabase
-              .from("products")
-              .update({ in_stock_quantity: newStock })
-              .eq("id", item.product_id);
-          }
-        }
-      }
     }
 
     return NextResponse.json(data, { status: 201 });

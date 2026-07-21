@@ -162,32 +162,53 @@ export const createDraftOrderTool = tool(
         customerId = newCustomer.id;
       }
 
-      // 2. Resolve unit prices from the catalog. LLMs don't reliably carry the
-      // price through tool args (and the DB price is authoritative anyway), so
-      // any missing price is looked up by product name for this business.
-      const resolvedItems: { name: string; quantity: number; price: number }[] = [];
+      // 2. Resolve every line against the catalog. The DB row is authoritative
+      // for both price and identity — the LLM's `price` arg is ignored — and an
+      // item we cannot resolve aborts the order rather than silently pricing it
+      // at 0 and confirming a "Total: Rs. 0" to the customer.
+      const resolvedItems: {
+        product_id: string;
+        name: string;
+        quantity: number;
+        price: number;
+      }[] = [];
+      const unresolved: string[] = [];
+
       for (const it of items) {
-        let price = typeof it.price === "number" ? it.price : undefined;
-        if (price === undefined) {
-          let { data: prod } = await supabase
+        let { data: prod } = await supabase
+          .from("products")
+          .select("id, name, price")
+          .eq("business_id", business_id)
+          .ilike("name", it.name)
+          .limit(1)
+          .maybeSingle();
+        if (!prod) {
+          ({ data: prod } = await supabase
             .from("products")
-            .select("price")
+            .select("id, name, price")
             .eq("business_id", business_id)
-            .ilike("name", it.name)
+            .ilike("name", `%${it.name}%`)
             .limit(1)
-            .maybeSingle();
-          if (!prod) {
-            ({ data: prod } = await supabase
-              .from("products")
-              .select("price")
-              .eq("business_id", business_id)
-              .ilike("name", `%${it.name}%`)
-              .limit(1)
-              .maybeSingle());
-          }
-          price = prod ? Number(prod.price) : 0;
+            .maybeSingle());
         }
-        resolvedItems.push({ name: it.name, quantity: it.quantity, price });
+
+        if (!prod) {
+          unresolved.push(it.name);
+          continue;
+        }
+
+        resolvedItems.push({
+          product_id: prod.id,
+          name: prod.name,
+          quantity: it.quantity,
+          price: Number(prod.price),
+        });
+      }
+
+      if (unresolved.length > 0) {
+        return `Error: could not find these items in the catalog: ${unresolved.join(
+          ", "
+        )}. Use search_catalog to confirm the exact product names with the customer, then try again. No order was created.`;
       }
 
       const totalAmount = resolvedItems.reduce(
@@ -195,7 +216,24 @@ export const createDraftOrderTool = tool(
         0
       );
 
-      // 3. Create order with status 'draft'
+      // 3. Reserve stock atomically before creating the order, so the agent
+      // cannot sell more units than exist (the search_catalog stock figure is
+      // advisory and already stale by the time we get here).
+      const stockItems = resolvedItems.map((i) => ({
+        product_id: i.product_id,
+        quantity: i.quantity,
+      }));
+
+      const { error: stockError } = await supabase.rpc("reserve_stock", {
+        p_business_id: business_id,
+        p_items: stockItems,
+      });
+
+      if (stockError) {
+        return `Could not place the order: ${stockError.message}. Tell the customer what is available and offer to adjust the quantity. No order was created.`;
+      }
+
+      // 4. Create order
       const { data: order, error: orderError } = await supabase
         .from("orders")
         .insert({
@@ -206,14 +244,27 @@ export const createDraftOrderTool = tool(
           dropoff_address: delivery_address,
           status: "pending",
           total_amount: totalAmount,
-          items: resolvedItems, // JSONB (prices resolved from catalog)
+          items: resolvedItems, // JSONB (identity + prices resolved from catalog)
         })
         .select("id, order_number")
         .single();
 
-      if (orderError) throw orderError;
+      if (orderError) {
+        // Hand the reserved stock back — no cross-statement transaction here.
+        const { error: restoreError } = await supabase.rpc("restore_stock", {
+          p_business_id: business_id,
+          p_items: stockItems,
+        });
+        if (restoreError) {
+          console.error(
+            "[create_draft_order] stock restore failed after order insert error:",
+            restoreError
+          );
+        }
+        throw orderError;
+      }
 
-      // 4. Auto-assign the least loaded driver
+      // 5. Auto-assign the least loaded driver
       const { error: assignErr } = await supabase.rpc(
         "assign_least_loaded_driver",
         { p_order_id: order.id }
@@ -247,7 +298,7 @@ export const createDraftOrderTool = tool(
           })
         )
         .describe(
-          "The confirmed items with name and quantity. Unit price is optional — the system resolves it from the catalog, so you do not need to include it."
+          "The confirmed items with name and quantity. Do not include price — it is ignored; the system always uses the catalog price. Item names must match the catalog (use search_catalog first), or the order is rejected."
         ),
     }),
   }

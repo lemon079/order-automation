@@ -599,6 +599,14 @@ export type Database = {
         Args: { member_id: string; org_id: string }
         Returns: boolean
       }
+      reserve_stock: {
+        Args: { p_business_id: string; p_items: Json }
+        Returns: undefined
+      }
+      restore_stock: {
+        Args: { p_business_id: string; p_items: Json }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
