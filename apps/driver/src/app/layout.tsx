@@ -32,9 +32,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body style={{ margin: 0, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
-        <main style={{ maxWidth: 480, margin: '0 auto', minHeight: '100dvh' }}>
+    // Light-only by design: this app is used outdoors in direct sunlight, where
+    // a dark UI washes out. The OS colour-scheme preference is ignored.
+    <html lang="en" style={{ colorScheme: 'light', background: '#fff' }}>
+      <body
+        style={{
+          margin: 0,
+          background: '#fff',
+          color: '#0a0a0a',
+          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        }}
+      >
+        <main style={{ maxWidth: 480, margin: '0 auto', minHeight: '100dvh', background: '#fff' }}>
           {children}
         </main>
       </body>

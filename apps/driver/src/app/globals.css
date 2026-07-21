@@ -45,6 +45,10 @@
 }
 
 :root {
+  /* Field tool: light-only. A dark UI is unreadable in direct sunlight, so the
+     OS colour-scheme preference is deliberately ignored here. */
+  color-scheme: light;
+
   --radius: 0.625rem;
   --background: oklch(0.985 0.005 240);
   --foreground: oklch(0.145 0.01 240);
@@ -57,7 +61,8 @@
   --secondary: oklch(0.95 0.05 200);
   --secondary-foreground: oklch(0.35 0.1 200);
   --muted: oklch(0.96 0.01 240);
-  --muted-foreground: oklch(0.55 0.02 240);
+  /* Darkened from 0.55 — the old grey fell below 4.5:1 on small text outdoors. */
+  --muted-foreground: oklch(0.42 0.02 240);
   --accent: oklch(0.96 0.01 240);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -151,6 +156,15 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-white text-foreground;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer utilities {
+  /* Bottom inset for content that sits above a fixed action bar. */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }

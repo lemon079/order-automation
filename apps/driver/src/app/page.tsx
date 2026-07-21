@@ -6,15 +6,30 @@ import {
   Button,
   Input,
   Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   CardContent,
-  CardFooter,
   Badge,
-  Separator,
   PhoneNumberInput
 } from '@repo/ui';
+import {
+  RefreshCw,
+  LogOut,
+  Package,
+  MapPin,
+  Navigation,
+  Phone,
+  User,
+  ChevronRight,
+  ArrowLeft,
+  CircleAlert,
+  CircleCheckBig,
+  TriangleAlert,
+  Truck,
+  Wallet,
+  Banknote,
+  Smartphone,
+  CloudUpload,
+  LoaderCircle,
+} from 'lucide-react';
 import { getToken, saveToken, saveDriverData, getDriverData, clearToken, clearDriverData, DriverData } from '@/lib/token';
 import { initQueueDrain, readQueue } from '@/lib/queue';
 import { apiRequest } from '@/lib/api';
@@ -28,6 +43,29 @@ function formatPKR(amount: number | string | null | undefined): string {
     maximumFractionDigits: 0,
   }).format(Number.isNaN(n) ? 0 : n);
 }
+
+/** Small uppercase field label — readable in sunlight, never below 12px. */
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="text-xs font-bold uppercase tracking-widest text-neutral-600">
+      {children}
+    </div>
+  );
+}
+
+function ErrorBanner({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-lg border-2 border-red-600 bg-red-50 p-3 text-sm font-semibold text-red-800"
+    >
+      <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+const STATUS_LABEL = (status: string) => (status === 'in_transit' ? 'In Transit' : status);
 
 export default function DriverPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -126,10 +164,10 @@ export default function DriverPage() {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-screen">
-        <div className="text-center">
-          <div className="text-3xl mb-2 animate-bounce">🚗</div>
-          <p className="text-muted-foreground text-sm">Loading...</p>
+      <div className="flex min-h-dvh items-center justify-center bg-white">
+        <div className="flex flex-col items-center gap-3">
+          <LoaderCircle className="size-10 animate-spin text-neutral-900" aria-hidden />
+          <p className="text-base font-semibold text-neutral-700">Loading…</p>
         </div>
       </div>
     );
@@ -201,45 +239,56 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, driver: DriverData)
   };
 
   return (
-    <div className="flex flex-col justify-center min-h-screen p-6 max-w-md mx-auto">
-      <Card className="border-border">
-        <CardHeader className="text-center">
-          <div className="text-4xl mb-2">🚗</div>
-          <CardTitle className="text-xl font-bold">Driver Login</CardTitle>
-          <CardDescription>Enter your phone number and PIN to start deliveries</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {error && (
-              <div className="bg-destructive/10 text-destructive border border-destructive/20 text-sm p-3 rounded-md">
-                {error}
-              </div>
-            )}
+    <div className="flex min-h-dvh flex-col justify-center bg-white px-5 py-8">
+      <div className="mb-8 flex flex-col items-center gap-3">
+        <div className="flex size-16 items-center justify-center rounded-2xl bg-neutral-900">
+          <Truck className="size-9 text-white" aria-hidden />
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-neutral-900">Driver Sign In</h1>
+        <p className="text-center text-sm font-medium text-neutral-600">
+          Enter your phone number and PIN to start deliveries
+        </p>
+      </div>
 
-            <PhoneNumberInput
-              value={phone}
-              onChange={setPhone}
-              disabled={submitting}
-              className="bg-muted/50 text-foreground"
-            />
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {error && <ErrorBanner message={error} />}
 
-            <Input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="4-digit PIN"
-              value={pin}
-              onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              required
-              className="bg-muted/50 text-center tracking-widest text-lg font-mono"
-            />
+        <div className="flex flex-col gap-2">
+          <FieldLabel>Phone number</FieldLabel>
+          <PhoneNumberInput
+            value={phone}
+            onChange={setPhone}
+            disabled={submitting}
+            className="h-14 border-2 border-neutral-300 bg-white text-lg font-semibold text-neutral-900"
+          />
+        </div>
 
-            <Button type="submit" disabled={submitting || pin.length < 4} className="w-full mt-2">
-              {submitting ? 'Signing in...' : 'Sign In'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+        <div className="flex flex-col gap-2">
+          <FieldLabel>4-digit PIN</FieldLabel>
+          <Input
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            placeholder="••••"
+            value={pin}
+            onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            required
+            className="h-14 border-2 border-neutral-300 bg-white text-center font-mono text-2xl tracking-[0.6em] text-neutral-900"
+          />
+        </div>
+
+        <Button
+          type="submit"
+          disabled={submitting || pin.length < 4}
+          className="mt-2 h-14 w-full bg-neutral-900 text-base font-bold text-white hover:bg-neutral-800"
+        >
+          {submitting ? (
+            <>
+              <LoaderCircle className="size-5 animate-spin" aria-hidden /> Signing in…
+            </>
+          ) : 'Sign In'}
+        </Button>
+      </form>
     </div>
   );
 }
@@ -257,81 +306,116 @@ function DeliveriesList({
   refreshing?: boolean;
 }) {
   return (
-    <div className="min-h-screen bg-background pb-12">
-      <div className="flex justify-between items-center p-4 border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
-        <div>
-          <h2 className="font-bold text-lg">Hi, {driver.name} 👋</h2>
-          <p className="text-muted-foreground text-xs">{orders.length} active {orders.length === 1 ? 'delivery' : 'deliveries'}</p>
+    <div className="min-h-dvh bg-neutral-100">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b-2 border-neutral-200 bg-white px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-extrabold tracking-tight text-neutral-900">
+            Hi, {driver.name}
+          </h2>
+          <p className="text-sm font-semibold text-neutral-600">
+            {orders.length} active {orders.length === 1 ? 'delivery' : 'deliveries'}
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
           <Button
             variant="outline"
-            size="sm"
             onClick={onRefresh}
             disabled={refreshing}
             aria-label="Refresh deliveries"
-            className="h-9 px-3"
+            className="size-12 border-2 border-neutral-300 bg-white p-0 text-neutral-900"
           >
-            <span className={refreshing ? 'inline-block animate-spin' : 'inline-block'}>↻</span>
+            <RefreshCw className={refreshing ? 'size-6 animate-spin' : 'size-6'} aria-hidden />
           </Button>
-          <Button variant="destructive" size="sm" onClick={onLogout} className="h-9 px-3">
-            Logout
+          <Button
+            variant="outline"
+            onClick={onLogout}
+            aria-label="Log out"
+            className="size-12 border-2 border-neutral-300 bg-white p-0 text-red-700"
+          >
+            <LogOut className="size-6" aria-hidden />
           </Button>
         </div>
       </div>
 
       {pendingIds.size > 0 && (
-        <div className="bg-destructive/10 text-destructive text-center py-2 text-xs font-semibold animate-pulse border-b border-destructive/20">
-          ⏳ {pendingIds.size} action{pendingIds.size > 1 ? 's' : ''} pending sync
+        <div className="flex items-center justify-center gap-2 border-b-2 border-amber-300 bg-amber-100 px-4 py-2.5 text-sm font-bold text-amber-900">
+          <CloudUpload className="size-5 shrink-0" aria-hidden />
+          {pendingIds.size} action{pendingIds.size > 1 ? 's' : ''} pending sync
         </div>
       )}
 
-      <div className="p-4 flex flex-col gap-4">
+      <div className="flex flex-col gap-3 p-3 pb-10">
         {orders.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="text-5xl mb-4">📦</div>
-            <h3 className="font-semibold text-lg mb-1">No active deliveries</h3>
-            <p className="text-muted-foreground text-sm">Waiting for new assignments</p>
+          <div className="py-20 text-center">
+            <div className="mb-4 text-5xl">📦</div>
+            <h3 className="text-lg font-extrabold text-neutral-900">No active deliveries</h3>
+            <p className="mt-1 text-sm font-medium text-neutral-600">Waiting for new assignments</p>
           </div>
         ) : (
-          orders.map(order => (
-            <Card
-              key={order.id}
-              className="cursor-pointer hover:bg-accent/40 active:scale-[0.98] transition border-border"
-              onClick={() => onSelect(order.id)}
-            >
-              <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-sm font-bold">
-                  Order #{order.order_number || order.id.slice(0, 8)}
-                </CardTitle>
-                <div className="flex gap-2">
-                  {pendingIds.has(order.id) && (
-                    <Badge variant="destructive" className="animate-pulse py-0.5 px-2 text-[10px]">
-                      Sync pending
-                    </Badge>
+          orders.map(order => {
+            const itemsSummary = Array.isArray(order.items)
+              ? order.items.map((item: { name?: string, quantity?: number }) => `${item.quantity}x ${item.name}`).join(', ')
+              : '';
+            return (
+              <Card
+                key={order.id}
+                role="button"
+                tabIndex={0}
+                className="cursor-pointer rounded-xl border-2 border-neutral-200 bg-white shadow-sm transition active:scale-[0.99] active:bg-neutral-50"
+                onClick={() => onSelect(order.id)}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(order.id); } }}
+              >
+                <CardContent className="flex flex-col gap-3 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-widest text-neutral-600">
+                      #{order.order_number || order.id.slice(0, 8)}
+                    </span>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {pendingIds.has(order.id) && (
+                        <Badge className="border-0 bg-amber-200 px-2 py-1 text-xs font-bold text-amber-900">
+                          Sync pending
+                        </Badge>
+                      )}
+                      <Badge className="border-0 bg-neutral-900 px-2 py-1 text-xs font-bold capitalize text-white">
+                        {STATUS_LABEL(order.status)}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5">
+                    <MapPin className="mt-0.5 size-6 shrink-0 text-neutral-900" aria-hidden />
+                    <p className="line-clamp-3 text-lg font-semibold leading-snug text-neutral-900">
+                      {order.dropoff_address}
+                    </p>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-3 border-t-2 border-neutral-100 pt-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold uppercase tracking-widest text-neutral-600">
+                        {order.payment_status === 'paid' ? 'Paid' : 'Collect'}
+                      </div>
+                      <div className="text-2xl font-extrabold tabular-nums text-neutral-900">
+                        {order.payment_status === 'paid' ? '—' : formatPKR(order.total_amount)}
+                      </div>
+                    </div>
+                    <ChevronRight className="mb-1 size-7 shrink-0 text-neutral-500" aria-hidden />
+                  </div>
+
+                  <div className="flex items-center gap-2 text-sm font-semibold text-neutral-700">
+                    <User className="size-4 shrink-0" aria-hidden />
+                    <span className="truncate">{order.customer_name}</span>
+                  </div>
+
+                  {itemsSummary && (
+                    <div className="flex items-center gap-2 text-xs font-medium text-neutral-600">
+                      <Package className="size-4 shrink-0" aria-hidden />
+                      <span className="truncate">{itemsSummary}</span>
+                    </div>
                   )}
-                  <Badge variant="secondary" className="capitalize py-0.5 px-2 text-[10px]">
-                    {order.status === 'in_transit' ? 'In Transit' : order.status}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="p-4 pt-0 pb-3 text-sm flex flex-col gap-2">
-                <div className="flex items-start gap-2">
-                  <span className="text-muted-foreground">📍</span>
-                  <span className="line-clamp-2">{order.dropoff_address}</span>
-                </div>
-                <div className="flex items-center gap-2 text-muted-foreground text-xs mt-1">
-                  <span>🧑 {order.customer_name}</span>
-                </div>
-              </CardContent>
-              <Separator />
-              <CardFooter className="p-3 justify-end gap-3 text-xs text-muted-foreground">
-                <span className="truncate max-w-[200px]">
-                  {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }) => `${item.quantity}x ${item.name}`).join(', ')}
-                </span>
-              </CardFooter>
-            </Card>
-          ))
+                </CardContent>
+              </Card>
+            );
+          })
         )}
       </div>
     </div>
@@ -425,88 +509,70 @@ function OrderDetail({
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-screen">
-        <p className="text-muted-foreground text-sm">Loading order...</p>
+      <div className="flex min-h-dvh items-center justify-center bg-white">
+        <div className="flex flex-col items-center gap-3">
+          <LoaderCircle className="size-10 animate-spin text-neutral-900" aria-hidden />
+          <p className="text-base font-semibold text-neutral-700">Loading order…</p>
+        </div>
       </div>
     );
   }
 
   if (!order) {
     return (
-      <div className="p-4 flex flex-col gap-4">
-        {error && (
-          <div className="bg-destructive/10 text-destructive border border-destructive/20 text-sm p-3 rounded-md">
-            {error}
-          </div>
-        )}
-        <Button onClick={onBack}>← Back</Button>
+      <div className="flex min-h-dvh flex-col gap-4 bg-white p-4">
+        {error && <ErrorBanner message={error} />}
+        <Button
+          onClick={onBack}
+          className="h-14 w-full bg-neutral-900 text-base font-bold text-white hover:bg-neutral-800"
+        >
+          <ArrowLeft className="size-5" aria-hidden /> Back
+        </Button>
       </div>
     );
   }
 
+  const isActionable = order.status === 'assigned' || order.status === 'in_transit';
+
   return (
-    <div className="min-h-screen bg-background pb-12">
-      <div className="flex justify-between items-center p-4 border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
-        <Button variant="outline" size="sm" onClick={onBack} className="h-9 px-3">
-          ← Back
+    <div className="min-h-dvh bg-neutral-100">
+      {/* Header */}
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b-2 border-neutral-200 bg-white px-3 py-2.5">
+        <Button
+          variant="outline"
+          onClick={onBack}
+          className="h-12 gap-1.5 border-2 border-neutral-300 bg-white px-3 text-base font-bold text-neutral-900"
+        >
+          <ArrowLeft className="size-5" aria-hidden /> Back
         </Button>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-1.5">
           {isPending && (
-            <Badge variant="destructive" className="animate-pulse">
+            <Badge className="border-0 bg-amber-200 px-2 py-1 text-xs font-bold text-amber-900">
               Sync pending
             </Badge>
           )}
-          <Badge className="capitalize">
-            {order.status === 'in_transit' ? 'In Transit' : order.status}
+          <Badge className="border-0 bg-neutral-900 px-2 py-1 text-xs font-bold capitalize text-white">
+            {STATUS_LABEL(order.status)}
           </Badge>
         </div>
       </div>
 
-      <div className="p-4 flex flex-col gap-4 max-w-md mx-auto">
-        {error && (
-          <div className="bg-destructive/10 text-destructive border border-destructive/20 text-sm p-3 rounded-md">
-            {error}
-          </div>
-        )}
+      <div
+        className="flex flex-col gap-3 p-3"
+        style={{ paddingBottom: isActionable ? 'calc(env(safe-area-inset-bottom) + 15rem)' : '2.5rem' }}
+      >
+        {error && <ErrorBanner message={error} />}
 
-        <div>
-          <h2 className="font-extrabold text-2xl">Order #{order.order_number || order.id.slice(0, 8)}</h2>
-          <p className="text-muted-foreground text-xs mt-1">
-            Created {new Date(order.created_at).toLocaleString()}
-          </p>
-        </div>
-
-        {/* Customer Card */}
-        <Card className="border-border">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <span>👤</span> Customer Details
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-sm font-medium">{order.customer_name}</div>
+        {/* ── ADDRESS ── */}
+        <Card className="rounded-xl border-2 border-neutral-200 bg-white shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4">
+            <FieldLabel>Deliver to</FieldLabel>
+            <div className="flex items-start gap-2.5">
+              <MapPin className="mt-1 size-7 shrink-0 text-neutral-900" aria-hidden />
+              <p className="text-xl font-bold leading-snug text-neutral-900">{order.dropoff_address}</p>
+            </div>
             <Button
-              className="mt-3 w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
-              asChild
-            >
-              <a href={`tel:${order.customer_phone}`}>
-                📞 Call {order.customer_phone}
-              </a>
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Delivery Address Card */}
-        <Card className="border-border">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <span>📍</span> Delivery Location
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 flex flex-col gap-3">
-            <div className="text-sm">{order.dropoff_address}</div>
-            <Button
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              className="h-14 w-full bg-emerald-700 text-base font-bold text-white hover:bg-emerald-800"
               asChild
             >
               <a
@@ -514,189 +580,241 @@ function OrderDetail({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                🗺️ Open in Google Maps
+                <Navigation className="size-6" aria-hidden /> Open in Google Maps
               </a>
             </Button>
           </CardContent>
         </Card>
 
-        {/* Items Card */}
-        <Card className="border-border">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <span>📦</span> Items List
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 flex flex-col gap-1">
-            {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }, i: number) => (
-              <div key={i} className="flex justify-between text-sm py-1.5 border-b border-border/40 last:border-0">
-                <span>{item.name}</span>
-                <span className="text-muted-foreground font-semibold">×{item.quantity}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        {/* Payment — the driver needs to know what to collect before arriving.
+        {/* ── PAYMENT ──
+            The driver needs to know what to collect before arriving.
             This card used to key off the business's jazzcash_number alone, so a
             cash order displayed JazzCash transfer instructions. */}
         <Card className={order.payment_status === 'paid'
-          ? 'border-emerald-500/40 bg-emerald-500/5'
-          : 'border-amber-500/40 bg-amber-500/5'}>
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <span>💳</span> Payment
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 flex flex-col gap-2">
-            <div className="flex items-baseline justify-between">
-              <span className="text-muted-foreground text-sm">Order total</span>
-              <span className="text-2xl font-extrabold tabular-nums">
-                {formatPKR(order.total_amount)}
-              </span>
+          ? 'rounded-xl border-2 border-emerald-600 bg-emerald-50 shadow-sm'
+          : 'rounded-xl border-2 border-amber-500 bg-amber-50 shadow-sm'}>
+          <CardContent className="flex flex-col gap-2 p-4">
+            <div className="flex items-center gap-2">
+              <Wallet className="size-5 shrink-0 text-neutral-900" aria-hidden />
+              <FieldLabel>
+                {order.payment_status === 'paid' ? 'Payment — order total' : 'Collect on delivery'}
+              </FieldLabel>
+            </div>
+
+            <div className="text-3xl font-extrabold tabular-nums leading-none text-neutral-900">
+              {formatPKR(order.total_amount)}
             </div>
 
             {order.payment_status === 'paid' ? (
-              <div className="text-sm font-semibold text-emerald-600">
-                ✅ Already paid — collect nothing.
+              <div className="flex items-start gap-2 text-base font-bold text-emerald-800">
+                <CircleCheckBig className="mt-0.5 size-5 shrink-0" aria-hidden />
+                <span>Already paid — collect nothing.</span>
               </div>
             ) : order.payment_method === 'jazzcash' ? (
-              <div className="text-sm">
-                <div className="font-semibold text-amber-600">Customer pays by JazzCash.</div>
+              <div className="text-base text-neutral-900">
+                <div className="flex items-start gap-2 font-bold text-amber-800">
+                  <Smartphone className="mt-0.5 size-5 shrink-0" aria-hidden />
+                  <span>Customer pays by JazzCash.</span>
+                </div>
                 {order.jazzcash_number ? (
-                  <div className="mt-1">
-                    Ask them to send <strong>{formatPKR(order.total_amount)}</strong> to{' '}
-                    <strong className="tabular-nums">{order.jazzcash_number}</strong>
+                  <div className="mt-1.5 font-medium">
+                    Ask them to send <strong className="font-extrabold">{formatPKR(order.total_amount)}</strong> to{' '}
+                    <strong className="font-extrabold tabular-nums">{order.jazzcash_number}</strong>
                   </div>
                 ) : (
-                  <div className="mt-1 text-destructive">
-                    No JazzCash number is set for this business — call them before collecting.
+                  <div className="mt-1.5 flex items-start gap-2 rounded-lg border-2 border-red-600 bg-red-50 p-2.5 font-bold text-red-800">
+                    <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+                    <span>No JazzCash number is set for this business — call them before collecting.</span>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="text-sm font-semibold text-amber-600">
-                💵 Collect {formatPKR(order.total_amount)} in cash on delivery.
+              <div className="flex items-start gap-2 text-base font-bold text-amber-800">
+                <Banknote className="mt-0.5 size-5 shrink-0" aria-hidden />
+                <span>Collect {formatPKR(order.total_amount)} in cash on delivery.</span>
               </div>
             )}
           </CardContent>
         </Card>
 
-        {/* Action Buttons */}
-        <div className="flex flex-col gap-3 mt-4">
-          {order.status === 'assigned' && (
+        {/* ── CUSTOMER ── */}
+        <Card className="rounded-xl border-2 border-neutral-200 bg-white shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4">
+            <FieldLabel>Customer</FieldLabel>
+            <div className="flex items-center gap-2.5">
+              <User className="size-6 shrink-0 text-neutral-900" aria-hidden />
+              <span className="text-lg font-bold text-neutral-900">{order.customer_name}</span>
+            </div>
             <Button
-              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
-              onClick={() => handleMark('in_transit')}
-              disabled={acting}
+              className="h-14 w-full bg-neutral-900 text-lg font-bold tabular-nums text-white hover:bg-neutral-800"
+              asChild
             >
-              {acting ? 'Updating...' : '🚗 Mark Picked Up'}
+              <a href={`tel:${order.customer_phone}`}>
+                <Phone className="size-6" aria-hidden /> {order.customer_phone}
+              </a>
             </Button>
-          )}
+          </CardContent>
+        </Card>
 
-          {(order.status === 'assigned' || order.status === 'in_transit') && (
-            confirmingDelivery ? (
-              <div className="flex flex-col gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3">
-                {order.payment_status === 'paid' ? (
-                  <p className="text-sm font-semibold">Already paid — nothing to collect.</p>
-                ) : (
-                  <p className="text-sm font-semibold">
-                    Did you collect {formatPKR(order.total_amount)}
-                    {order.payment_method === 'jazzcash' ? ' via JazzCash?' : ' in cash?'}
-                  </p>
-                )}
-                <div className="flex gap-2">
+        {/* ── ITEMS ── */}
+        <Card className="rounded-xl border-2 border-neutral-200 bg-white shadow-sm">
+          <CardContent className="flex flex-col gap-1 p-4">
+            <div className="mb-1 flex items-center gap-2">
+              <Package className="size-5 shrink-0 text-neutral-900" aria-hidden />
+              <FieldLabel>Items</FieldLabel>
+            </div>
+            {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }, i: number) => (
+              <div
+                key={i}
+                className="flex justify-between gap-3 border-b-2 border-neutral-100 py-2 text-base font-semibold text-neutral-900 last:border-0"
+              >
+                <span>{item.name}</span>
+                <span className="shrink-0 tabular-nums text-neutral-700">×{item.quantity}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* ── META (secondary) ── */}
+        <div className="px-1 pt-1 text-sm font-medium text-neutral-600">
+          Order #{order.order_number || order.id.slice(0, 8)} · created{' '}
+          {new Date(order.created_at).toLocaleString()}
+        </div>
+
+        {order.status === 'delivered' && (
+          <div className="flex flex-col items-center gap-1 rounded-xl border-2 border-emerald-600 bg-emerald-50 px-4 py-6 text-center">
+            <CircleCheckBig className="size-10 text-emerald-700" aria-hidden />
+            <p className="text-lg font-extrabold text-neutral-900">Order Delivered</p>
+            <p className="text-sm font-semibold text-neutral-700">Customer notified</p>
+          </div>
+        )}
+      </div>
+
+      {/* ── STICKY ACTION BAR (thumb reach) ── */}
+      {isActionable && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[480px] border-t-2 border-neutral-200 bg-white px-3 pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
+        >
+          {confirmingDelivery ? (
+            <div className="flex flex-col gap-2.5">
+              {order.payment_status === 'paid' ? (
+                <p className="text-base font-bold text-neutral-900">Already paid — nothing to collect.</p>
+              ) : (
+                <p className="text-base font-bold text-neutral-900">
+                  Did you collect {formatPKR(order.total_amount)}
+                  {order.payment_method === 'jazzcash' ? ' via JazzCash?' : ' in cash?'}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button
+                  className="h-14 flex-1 bg-emerald-700 text-base font-bold text-white hover:bg-emerald-800"
+                  disabled={acting}
+                  onClick={() => handleMark('delivered', true)}
+                >
+                  {acting ? 'Saving…' : 'Yes, collected'}
+                </Button>
+                <Button
+                  className="h-14 flex-1 border-2 border-neutral-400 bg-white text-base font-bold text-neutral-900"
+                  variant="outline"
+                  disabled={acting}
+                  onClick={() => handleMark('delivered', false)}
+                >
+                  Not yet
+                </Button>
+              </div>
+              <Button
+                variant="ghost"
+                className="h-11 text-base font-bold text-neutral-700"
+                onClick={() => setConfirmingDelivery(false)}
+                disabled={acting}
+              >
+                Cancel
+              </Button>
+              <p className="text-xs font-medium text-neutral-600">
+                Either way the order is marked delivered — this only records whether the money arrived.
+              </p>
+            </div>
+          ) : reporting ? (
+            <div className="flex max-h-[70dvh] flex-col gap-2.5 overflow-y-auto">
+              <label className="text-xs font-bold uppercase tracking-widest text-neutral-600">
+                What went wrong?
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {['Customer unreachable', 'Wrong address', 'Customer refused', 'Cannot deliver today'].map(r => (
                   <Button
-                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-                    disabled={acting}
-                    onClick={() => handleMark('delivered', true)}
+                    key={r}
+                    type="button"
+                    variant={reason === r ? 'default' : 'outline'}
+                    onClick={() => setReason(r)}
+                    className={reason === r
+                      ? 'h-11 bg-neutral-900 text-sm font-bold text-white hover:bg-neutral-800'
+                      : 'h-11 border-2 border-neutral-300 bg-white text-sm font-bold text-neutral-900'}
                   >
-                    {acting ? 'Saving...' : 'Yes, collected'}
+                    {r}
                   </Button>
-                  <Button
-                    className="flex-1"
-                    variant="outline"
-                    disabled={acting}
-                    onClick={() => handleMark('delivered', false)}
-                  >
-                    Not yet
-                  </Button>
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmingDelivery(false)} disabled={acting}>
+                ))}
+              </div>
+              <Input
+                placeholder="Add a detail (optional)"
+                value={reasonNote}
+                onChange={e => setReasonNote(e.target.value)}
+                className="h-12 border-2 border-neutral-300 bg-white text-base text-neutral-900"
+              />
+              <div className="flex gap-2">
+                <Button
+                  className="h-14 flex-1 bg-red-700 text-base font-bold text-white hover:bg-red-800"
+                  variant="destructive"
+                  disabled={!reason || acting}
+                  onClick={handleReport}
+                >
+                  {acting ? 'Sending…' : 'Send back to business'}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-14 border-2 border-neutral-400 bg-white px-5 text-base font-bold text-neutral-900"
+                  onClick={() => { setReporting(false); setReason(''); setReasonNote(''); }}
+                >
                   Cancel
                 </Button>
-                <p className="text-[11px] text-muted-foreground">
-                  Either way the order is marked delivered — this only records whether the money arrived.
-                </p>
               </div>
-            ) : (
+              <p className="text-xs font-medium text-neutral-600">
+                The order returns to the business as Pending so they can reassign it.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {order.status === 'assigned' && (
+                <Button
+                  className="h-14 w-full bg-amber-600 text-base font-bold text-white hover:bg-amber-700"
+                  onClick={() => handleMark('in_transit')}
+                  disabled={acting}
+                >
+                  <Truck className="size-6" aria-hidden />
+                  {acting ? 'Updating…' : 'Mark Picked Up'}
+                </Button>
+              )}
+
               <Button
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                className="h-14 w-full bg-emerald-700 text-base font-bold text-white hover:bg-emerald-800"
                 onClick={() => setConfirmingDelivery(true)}
                 disabled={acting}
               >
-                ✅ Mark Delivered
+                <CircleCheckBig className="size-6" aria-hidden /> Mark Delivered
               </Button>
-            )
-          )}
 
-          {(order.status === 'assigned' || order.status === 'in_transit') && (
-            reporting ? (
-              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                <label className="text-xs font-semibold text-muted-foreground">
-                  What went wrong?
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {['Customer unreachable', 'Wrong address', 'Customer refused', 'Cannot deliver today'].map(r => (
-                    <Button
-                      key={r}
-                      type="button"
-                      variant={reason === r ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => setReason(r)}
-                    >
-                      {r}
-                    </Button>
-                  ))}
-                </div>
-                <Input
-                  placeholder="Add a detail (optional)"
-                  value={reasonNote}
-                  onChange={e => setReasonNote(e.target.value)}
-                />
-                <div className="flex gap-2 mt-1">
-                  <Button
-                    className="flex-1"
-                    variant="destructive"
-                    disabled={!reason || acting}
-                    onClick={handleReport}
-                  >
-                    {acting ? 'Sending...' : 'Send back to business'}
-                  </Button>
-                  <Button variant="outline" onClick={() => { setReporting(false); setReason(''); setReasonNote(''); }}>
-                    Cancel
-                  </Button>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  The order returns to the business as Pending so they can reassign it.
-                </p>
-              </div>
-            ) : (
-              <Button variant="outline" onClick={() => setReporting(true)} disabled={acting}>
-                ⚠️ Report a problem
+              <Button
+                variant="outline"
+                className="h-12 w-full border-2 border-neutral-400 bg-white text-base font-bold text-neutral-900"
+                onClick={() => setReporting(true)}
+                disabled={acting}
+              >
+                <TriangleAlert className="size-5" aria-hidden /> Report a problem
               </Button>
-            )
-          )}
-
-          {order.status === 'delivered' && (
-            <div className="text-center py-6 bg-accent/40 rounded-lg border border-border">
-              <div className="text-4xl mb-2">✅</div>
-              <p className="font-bold text-sm">Order Delivered</p>
-              <p className="text-muted-foreground text-xs mt-1">Customer notified</p>
             </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
