@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createBrowserClient,
@@ -117,27 +117,45 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     enabled: !!selectedOrderId,
   });
 
+  // Held in a ref so selecting an order does not tear down and rebuild the
+  // Realtime channel — resubscribing drops events that arrive mid-handshake.
+  const selectedOrderRef = useRef(selectedOrderId);
+  selectedOrderRef.current = selectedOrderId;
+  const refetchAssignmentsRef = useRef(refetchAssignments);
+  refetchAssignmentsRef.current = refetchAssignments;
+
   // Set up Supabase Realtime subscription
   useEffect(() => {
     setConnectionStatus("CONNECTING");
 
     const channel = supabase
-      .channel("realtime-dashboard")
+      .channel(`realtime-dashboard-${businessId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "orders" },
+        {
+          event: "*",
+          schema: "public",
+          table: "orders",
+          filter: `business_id=eq.${businessId}`,
+        },
         (payload) => {
           console.log("Realtime order payload:", payload);
           queryClient.invalidateQueries({ queryKey: queryKeys.orders.lists() });
-          if (selectedOrderId) {
-            queryClient.invalidateQueries({ queryKey: queryKeys.orders.detail(selectedOrderId) });
-            refetchAssignments();
+          const currentId = selectedOrderRef.current;
+          if (currentId) {
+            queryClient.invalidateQueries({ queryKey: queryKeys.orders.detail(currentId) });
+            refetchAssignmentsRef.current();
           }
         }
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "drivers" },
+        {
+          event: "*",
+          schema: "public",
+          table: "drivers",
+          filter: `business_id=eq.${businessId}`,
+        },
         (payload) => {
           console.log("Realtime driver payload:", payload);
           queryClient.invalidateQueries({ queryKey: ["drivers", orgId] });
@@ -151,7 +169,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [orgId, queryClient, selectedOrderId, supabase, refetchAssignments]);
+  }, [orgId, businessId, queryClient, supabase]);
 
   // The board has four columns but the DB allows seven statuses, so every
   // status must map to a column or the order silently disappears from the

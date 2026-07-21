@@ -264,14 +264,11 @@ export const createDraftOrderTool = tool(
         throw orderError;
       }
 
-      // 5. Auto-assign the least loaded driver
-      const { error: assignErr } = await supabase.rpc(
-        "assign_least_loaded_driver",
-        { p_order_id: order.id }
-      );
-      if (assignErr) {
-        console.error("[create_draft_order] auto-assign failed:", assignErr);
-      }
+      // The order deliberately stays `pending` with no driver. Assignment is a
+      // business decision made on the dashboard, which is what moves the order
+      // into the Assigned column. (This previously called
+      // assign_least_loaded_driver here, so every agent order jumped straight
+      // to `assigned` and skipped the Pending column entirely.)
 
       return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. The order has been sent to the business dashboard.`;
     } catch (e: unknown) {

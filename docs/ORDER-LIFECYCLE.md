@@ -47,14 +47,19 @@ this consolidation fixes.
 
 | Step | Writer | Status after |
 |---|---|---|
-| Customer orders on WhatsApp | `lib/agent/tools.ts` `create_draft_order` | `pending` |
-| Auto-assignment | RPC `assign_least_loaded_driver` | `assigned` |
-| Business assigns/reassigns by hand | `dashboard-client.tsx` → `PATCH /api/orders/[id]` | `assigned` |
+| Customer orders on WhatsApp | `lib/agent/tools.ts` `create_draft_order` | `pending`, no driver |
+| Business picks a driver on the board | `dashboard-client.tsx` → `PATCH /api/orders/[id]` | `assigned` |
 | Driver taps "Mark Picked Up" | `PATCH /api/driver/orders/[id]` | `in_transit` (+ `assignments.picked_up_at`) |
 | Driver taps "Mark Delivered" | same | `delivered` (+ `assignments.delivered_at`, WhatsApp confirmation) |
 
 `drivers.active_order_count` is maintained by the `sync_driver_active_order_count()`
 trigger, which decrements when status enters `delivered` or `cancelled`.
+
+**Assignment is manual by design.** `create_draft_order` used to call the
+`assign_least_loaded_driver` RPC inline, so every agent order jumped straight to
+`assigned` and never appeared in the Pending column. The RPC still exists and can
+be reintroduced behind a per-business "auto-assign" setting, but the default flow
+is that a human picks the driver.
 
 ## Kanban board coverage
 
