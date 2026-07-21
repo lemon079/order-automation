@@ -12,6 +12,8 @@ export async function getBusinessForOrg(orgId: string) {
     .from("businesses")
     .select("*")
     .eq("organization_id", orgId)
+    .order("created_at", { ascending: true })
+    .limit(1)
     .maybeSingle();
 
   if (error) {

@@ -23,6 +23,8 @@ export async function getDriversForOrg(orgId: string): Promise<Driver[]> {
         .from("businesses")
         .select("id")
         .eq("organization_id", orgId)
+        .order("created_at", { ascending: true })
+        .limit(1)
         .maybeSingle();
 
     if (!business) return [];
@@ -52,7 +54,7 @@ export async function createDriverAction(
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business, error: bizError }] = await Promise.all([
         authClient.auth.getUser(),
-        authClient.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+        authClient.from("businesses").select("id").eq("organization_id", orgId).order("created_at", { ascending: true }).limit(1).maybeSingle()
     ]);
 
     if (!user) return { status: 401, message: "Unauthorized" };
@@ -115,7 +117,7 @@ export async function createDriversBulkAction(
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business, error: bizError }] = await Promise.all([
         authClient.auth.getUser(),
-        authClient.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+        authClient.from("businesses").select("id").eq("organization_id", orgId).order("created_at", { ascending: true }).limit(1).maybeSingle()
     ]);
 
     if (!user) return { status: 401, message: "Unauthorized" };

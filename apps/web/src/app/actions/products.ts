@@ -16,6 +16,8 @@ export async function getBusinessTypeForOrg(orgId: string): Promise<string | nul
         .from("businesses")
         .select("business_type")
         .eq("organization_id", orgId)
+        .order("created_at", { ascending: true })
+        .limit(1)
         .maybeSingle();
     return business?.business_type ?? null;
 }
@@ -26,6 +28,8 @@ export async function getProductsForOrg(orgId: string): Promise<Product[]> {
         .from("businesses")
         .select("id")
         .eq("organization_id", orgId)
+        .order("created_at", { ascending: true })
+        .limit(1)
         .maybeSingle();
 
     if (!business) return [];
@@ -56,7 +60,7 @@ export async function createProductAction(
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business }] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+        supabase.from("businesses").select("id").eq("organization_id", orgId).order("created_at", { ascending: true }).limit(1).maybeSingle()
     ]);
 
     if (!user) return { status: 401, message: "Unauthorized" };
@@ -88,7 +92,7 @@ export async function deleteProductAction(orgId: string, productId: string) {
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business }] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+        supabase.from("businesses").select("id").eq("organization_id", orgId).order("created_at", { ascending: true }).limit(1).maybeSingle()
     ]);
 
     if (!user) return { status: 401, message: "Unauthorized" };
@@ -119,7 +123,7 @@ export async function importProductsAction(
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business }] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+        supabase.from("businesses").select("id").eq("organization_id", orgId).order("created_at", { ascending: true }).limit(1).maybeSingle()
     ]);
 
     if (!user) return { status: 401, message: "Unauthorized" };
@@ -158,7 +162,7 @@ export async function updateProductAction(
     // Parallelize Auth Check and Get Business
     const [{ data: { user } }, { data: business }] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.from("businesses").select("id").eq("organization_id", orgId).maybeSingle()
+        supabase.from("businesses").select("id").eq("organization_id", orgId).order("created_at", { ascending: true }).limit(1).maybeSingle()
     ]);
 
     if (!user) return { status: 401, message: "Unauthorized" };
