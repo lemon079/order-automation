@@ -12,28 +12,24 @@ export default async function LandingPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
+  // Signed-in visitors go to the business picker rather than a guessed
+  // dashboard — this used to fall back to a literal "pending" business id.
   let destination: string = ROUTES.signin;
   if (user) {
-    const { data: orgMember } = await supabase
+    const { data: orgMembers } = await supabase
       .from('organization_members')
-      .select(`
-          organization_id,
-          organizations (
-              businesses (
-                  id
-              )
-          )
-      `)
-      .eq('user_id', user.id)
-      .limit(1)
-      .maybeSingle();
+      .select('organization_id')
+      .eq('user_id', user.id);
 
-    const businesses = (orgMember?.organizations as unknown as { businesses?: { id: string }[] })?.businesses;
-    const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : 'pending';
-
-    destination = orgMember?.organization_id
-      ? ROUTES.dashboard(orgMember.organization_id, businessId)
-      : ROUTES.onboarding;
+    destination = ROUTES.onboarding;
+    if (orgMembers && orgMembers.length > 0) {
+      const { data: businesses } = await supabase
+        .from('businesses')
+        .select('id')
+        .in('organization_id', orgMembers.map(m => m.organization_id))
+        .limit(1);
+      if (businesses && businesses.length > 0) destination = ROUTES.businesses;
+    }
   }
 
   const year = new Date().getFullYear();

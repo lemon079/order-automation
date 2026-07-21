@@ -24,16 +24,22 @@ import { useAuth } from '@/contexts/auth-context';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { getNavItems, getSystemNavItems } from '@/lib/constants';
 import { useOrganization } from '@/contexts/organization-context';
+import { BusinessLogo } from '@/components/business-logo';
+import type { Organization } from '@/app/actions/organizations';
 import content from '@/lib/content.json';
 
 const c = content.sidebar;
 const app = content.app;
 
 function OrgSwitcher() {
-    const { orgs, activeOrg, switchOrg } = useOrganization();
+    const { orgs, activeOrg, activeBusinessId, switchOrg } = useOrganization();
 
-    const getInitials = (name: string) =>
-        name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    // The dropdown is org-level but the logo lives on the business, so show the
+    // business the URL names, falling back to the one switchOrg would open.
+    const businessOf = (org: Organization | null, businessId?: string | null) =>
+        org?.businesses?.find(b => b.id === businessId) ?? org?.businesses?.[0] ?? null;
+
+    const activeBusiness = businessOf(activeOrg, activeBusinessId);
 
     return (
         <DropdownMenu modal={false}>
@@ -42,16 +48,21 @@ function OrgSwitcher() {
                     size="lg"
                     className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 >
-                    <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        {activeOrg ? (
-                            <span className="text-xs font-semibold">{getInitials(activeOrg.name)}</span>
-                        ) : (
+                    {activeOrg ? (
+                        <BusinessLogo
+                            name={activeBusiness?.name ?? activeOrg.name}
+                            logoUrl={activeBusiness?.logo_url}
+                            className="size-8"
+                            textClassName="text-xs"
+                        />
+                    ) : (
+                        <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                             <Building2 className="size-4" />
-                        )}
-                    </div>
+                        </div>
+                    )}
                     <div className="grid flex-1 text-left text-sm leading-tight">
                         <span className="truncate font-semibold">
-                            {activeOrg?.name ?? "Select Business"}
+                            {activeBusiness?.name ?? activeOrg?.name ?? "Select Business"}
                         </span>
                         <span className="truncate text-xs">Business</span>
                     </div>
@@ -73,6 +84,7 @@ function OrgSwitcher() {
                 {orgs.map((member) => {
                     const org = member.organizations;
                     const isActive = org.id === activeOrg?.id;
+                    const business = businessOf(org, isActive ? activeBusinessId : null);
 
                     return (
                         <DropdownMenuItem
@@ -80,12 +92,15 @@ function OrgSwitcher() {
                             onClick={() => switchOrg(member.organization_id)}
                             className="gap-2 p-2"
                         >
-                            <div className="flex size-6 items-center justify-center rounded-sm bg-primary/10 text-primary text-xs font-semibold">
-                                {getInitials(org.name)}
-                            </div>
+                            <BusinessLogo
+                                name={business?.name ?? org.name}
+                                logoUrl={business?.logo_url}
+                                className="size-6"
+                                textClassName="text-[10px]"
+                            />
                             <div className="flex flex-col min-w-0 flex-1">
                                 <span className="text-sm truncate">
-                                    {org.name}
+                                    {business?.name ?? org.name}
                                 </span>
                                 <span className="text-xs text-muted-foreground capitalize">
                                     {member.role}
@@ -96,6 +111,14 @@ function OrgSwitcher() {
                     );
                 })}
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild className="gap-2 p-2">
+                    <Link href="/businesses">
+                        <div className="flex size-6 items-center justify-center rounded-md border bg-background">
+                            <Building2 className="size-4 text-muted-foreground" />
+                        </div>
+                        <div className="font-medium text-muted-foreground">See all businesses</div>
+                    </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem asChild className="gap-2 p-2">
                     <Link href="/onboarding">
                         <div className="flex size-6 items-center justify-center rounded-md border bg-background">

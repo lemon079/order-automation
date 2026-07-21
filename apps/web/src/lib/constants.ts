@@ -18,9 +18,17 @@ import {
 export const APP_NAME = "OrderAuto";
 export const APP_TAGLINE = "Streamline Your Order Workflow";
 
+// Supabase Storage bucket holding business logos, keyed "<business_id>/logo.webp".
+export const LOGO_BUCKET = "business-logos";
+
+// Cookie remembering which business the user last opened, so /businesses can
+// mark it and the auth redirects can land on it instead of the oldest one.
+export const LAST_ACTIVE_BUSINESS_COOKIE = "lastActiveBusiness";
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export const ROUTES = {
   home: "/",
+  businesses: "/businesses",
   dashboard: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/dashboard`,
   orders: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders`,
   newOrder: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders/new`,

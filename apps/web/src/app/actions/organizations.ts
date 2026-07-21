@@ -9,13 +9,19 @@ import { ROUTES } from "@/lib/constants";
 import { friendlyError } from "@/lib/errors";
 import { ApiResponse } from "@repo/shared";
 
+export interface OrganizationBusiness {
+  id: string;
+  name: string;
+  logo_url: string | null;
+}
+
 export interface Organization {
   id: string;
   name: string;
   slug: string;
   logo_url: string | null;
   created_at: string;
-  businesses?: { id: string }[] | null;
+  businesses?: OrganizationBusiness[] | null;
 }
 
 export interface OrganizationMember {
@@ -37,7 +43,9 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
         logo_url,
         created_at,
         businesses (
-          id
+          id,
+          name,
+          logo_url
         )
       )
     `);

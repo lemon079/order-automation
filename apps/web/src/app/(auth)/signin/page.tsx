@@ -43,21 +43,18 @@ export default function SignInPage() {
             // Fetch user's organization members
             const { data: orgs } = await supabase
                 .from('organization_members')
-                .select('organization_id')
-                .limit(1);
+                .select('organization_id');
 
-            // Dashboard routes are business-scoped, so resolve the business too —
-            // a bare /org/{id}/dashboard does not exist and would 404.
+            // The picker decides which business to open — choosing one here
+            // stranded everyone on whichever business was created first.
             let destination: string = ROUTES.onboarding;
             if (orgs && orgs.length > 0) {
-                const orgId = orgs[0].organization_id;
                 const { data: biz } = await supabase
                     .from('businesses')
                     .select('id')
-                    .eq('organization_id', orgId)
-                    .limit(1)
-                    .maybeSingle();
-                if (biz?.id) destination = ROUTES.dashboard(orgId, biz.id);
+                    .in('organization_id', orgs.map(o => o.organization_id))
+                    .limit(1);
+                if (biz && biz.length > 0) destination = ROUTES.businesses;
             }
 
             router.push(destination);

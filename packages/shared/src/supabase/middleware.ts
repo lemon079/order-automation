@@ -83,14 +83,6 @@ export async function updateSession(request: NextRequest) {
       .eq("user_id", user.id);
 
     const hasOrg = memberships && memberships.length > 0;
-    const firstOrgId = hasOrg ? memberships[0].organization_id : null;
-
-    // Resolve which active organization to use
-    const lastActiveOrgCookie = request.cookies.get("lastActiveOrg")?.value;
-    const isStoredOrgValid =
-      lastActiveOrgCookie &&
-      memberships?.some((m) => m.organization_id === lastActiveOrgCookie);
-    const activeOrgId = isStoredOrgValid ? lastActiveOrgCookie : firstOrgId;
 
     // Case A: User has NO organization
     if (!hasOrg) {
@@ -105,21 +97,19 @@ export async function updateSession(request: NextRequest) {
       return supabaseResponse;
     }
 
-    // Resolve the real dashboard path — routes are scoped to a business, so a
-    // bare /org/{id}/dashboard does not exist and would 404.
-    const resolveDashboardPath = async (
-      orgId: string | null,
-    ): Promise<string> => {
-      if (!orgId) return "/onboarding";
+    // Where an authenticated user goes when the URL does not name a business.
+    // Resolving it here as "the oldest business of the first org" is what made
+    // a second business unreachable — /businesses owns that choice now.
+    const resolveHomePath = async (): Promise<string> => {
       const { data: biz } = await supabase
         .from("businesses")
         .select("id")
-        .eq("organization_id", orgId)
-        .limit(1)
-        .maybeSingle();
-      return biz?.id
-        ? `/org/${orgId}/business/${biz.id}/dashboard`
-        : "/onboarding";
+        .in(
+          "organization_id",
+          memberships.map((m) => m.organization_id),
+        )
+        .limit(1);
+      return biz && biz.length > 0 ? "/businesses" : "/onboarding";
     };
 
     // Case B: User HAS organization(s).
@@ -130,7 +120,7 @@ export async function updateSession(request: NextRequest) {
         return supabaseResponse;
       }
       const url = request.nextUrl.clone();
-      url.pathname = await resolveDashboardPath(activeOrgId);
+      url.pathname = await resolveHomePath();
       return NextResponse.redirect(url);
     }
 
@@ -146,7 +136,7 @@ export async function updateSession(request: NextRequest) {
           return new NextResponse("Forbidden", { status: 403 });
         }
         const url = request.nextUrl.clone();
-        url.pathname = await resolveDashboardPath(activeOrgId);
+        url.pathname = await resolveHomePath();
         return NextResponse.redirect(url);
       }
     }

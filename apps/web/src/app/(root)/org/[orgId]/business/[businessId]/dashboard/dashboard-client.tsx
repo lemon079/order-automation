@@ -50,7 +50,8 @@ import { getStatusColorClasses } from "@/lib/order-status";
 import Link from "next/link";
 import { ORDER_STATUS_CONFIG, ROUTES } from "@/lib/constants";
 import { formatPKR } from "@/lib/format";
-import { getBusinessForOrg, getOrderAssignments } from "@/app/actions/dashboard";
+import { getBusiness, getOrderAssignments } from "@/app/actions/dashboard";
+import { BusinessLogo } from "@/components/business-logo";
 
 /**
  * Status label + colour for the detail panel. Uses the same config as the
@@ -129,9 +130,10 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   // business X-first's data instead of Y's.
   const { data: businessData } = useQuery({
     queryKey: ["business", orgId, businessId],
-    queryFn: () => getBusinessForOrg(orgId),
+    queryFn: () => getBusiness(orgId, businessId),
   });
   const businessName = businessData?.name ?? null;
+  const businessLogoUrl = businessData?.logo_url ?? null;
 
   // Fetch orders
   const { data: ordersData, isLoading: ordersLoading, refetch: refetchOrders } = useOrders({ orgId });
@@ -327,13 +329,21 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
     <div className="space-y-6">
       {/* Header Panel */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card p-6 rounded-xl border shadow-sm">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-            {businessName || "Business Dashboard"}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Real-time delivery coordination hub · {userEmail}
-          </p>
+        <div className="flex items-center gap-4">
+          <BusinessLogo
+            name={businessName || "Business"}
+            logoUrl={businessLogoUrl}
+            className="size-12"
+            textClassName="text-base"
+          />
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
+              {businessName || "Business Dashboard"}
+            </h1>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Real-time delivery coordination hub · {userEmail}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-4">

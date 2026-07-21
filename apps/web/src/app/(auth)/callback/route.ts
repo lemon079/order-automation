@@ -10,33 +10,32 @@ export async function GET(request: Request) {
     const supabase = await createServerClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      // Resolve the post-login destination: an explicit ?next, else the user's
-      // org dashboard, else onboarding. (Replaces the removed /dashboard route.)
+      // Resolve the post-login destination: an explicit ?next, else the
+      // business picker, else onboarding. Picking a business here would land
+      // multi-business users on whichever one happened to be created first.
       let next = explicitNext;
       if (!next) {
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        const { data: orgMember } = user
+        const { data: orgMembers } = user
           ? await supabase
               .from("organization_members")
               .select("organization_id")
               .eq("user_id", user.id)
-              .limit(1)
-              .maybeSingle()
           : { data: null };
 
-        // Dashboard routes are business-scoped — a bare /org/{id}/dashboard 404s.
         next = "/onboarding";
-        if (orgMember?.organization_id) {
-          const orgId = orgMember.organization_id;
+        if (orgMembers && orgMembers.length > 0) {
           const { data: biz } = await supabase
             .from("businesses")
             .select("id")
-            .eq("organization_id", orgId)
-            .limit(1)
-            .maybeSingle();
-          if (biz?.id) next = `/org/${orgId}/business/${biz.id}/dashboard`;
+            .in(
+              "organization_id",
+              orgMembers.map((m) => m.organization_id),
+            )
+            .limit(1);
+          if (biz && biz.length > 0) next = "/businesses";
         }
       }
 

@@ -58,39 +58,42 @@ export type Database = {
       }
       businesses: {
         Row: {
+          address: string | null
           business_type: string
           created_at: string
           id: string
           jazzcash_number: string | null
+          logo_url: string | null
           name: string
           organization_id: string
-          twilio_number: string
           phone: string | null
-          address: string | null
+          twilio_number: string
           updated_at: string
         }
         Insert: {
+          address?: string | null
           business_type?: string
           created_at?: string
           id?: string
           jazzcash_number?: string | null
+          logo_url?: string | null
           name: string
           organization_id: string
-          twilio_number: string
           phone?: string | null
-          address?: string | null
+          twilio_number: string
           updated_at?: string
         }
         Update: {
+          address?: string | null
           business_type?: string
           created_at?: string
           id?: string
           jazzcash_number?: string | null
+          logo_url?: string | null
           name?: string
           organization_id?: string
-          twilio_number?: string
           phone?: string | null
-          address?: string | null
+          twilio_number?: string
           updated_at?: string
         }
         Relationships: [

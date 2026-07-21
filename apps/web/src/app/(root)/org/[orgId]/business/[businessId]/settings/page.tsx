@@ -18,6 +18,7 @@ export default function SettingsPage() {
     const { theme, setTheme } = useTheme();
     const params = useParams();
     const orgId = params?.orgId as string | undefined;
+    const businessId = params?.businessId as string | undefined;
 
     if (authLoading) {
         return (
@@ -42,7 +43,7 @@ export default function SettingsPage() {
 
             <ProfileSettings content={c.profile} />
             
-            {orgId && <BusinessSettings orgId={orgId} />}
+            {orgId && businessId && <BusinessSettings orgId={orgId} businessId={businessId} />}
 
             <SecuritySettings content={c.security} />
 

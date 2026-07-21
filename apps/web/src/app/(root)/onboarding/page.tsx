@@ -7,7 +7,7 @@ import { Button, Input, Separator, toast, PhoneNumberInput } from '@repo/ui';
 import { createBrowserClient } from '@repo/shared';
 import { createOrganization } from '@/app/actions/organizations';
 import { createDriversBulkAction } from '@/app/actions/drivers';
-import { ROUTES, ONBOARDING_STEPS } from '@/lib/constants';
+import { ROUTES, ONBOARDING_STEPS, LAST_ACTIVE_BUSINESS_COOKIE } from '@/lib/constants';
 import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function OnboardingPage() {
@@ -99,9 +99,14 @@ export default function OnboardingPage() {
 
             toast.success('Welcome aboard 🎉');
             if (createdBusinessId) {
+                // Mark the new business as current so the picker highlights it
+                // rather than whichever one was open before.
+                document.cookie = `${LAST_ACTIVE_BUSINESS_COOKIE}=${createdBusinessId}; path=/; max-age=31536000; SameSite=Lax`;
                 router.push(ROUTES.dashboard(createdOrgId, createdBusinessId));
             } else {
-                router.push(ROUTES.dashboard(createdOrgId, 'pending'));
+                // No id came back — the picker can resolve it; a literal
+                // "pending" business id in the URL just 404s.
+                router.push(ROUTES.businesses);
             }
             router.refresh();
         } catch (err: unknown) {

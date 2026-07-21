@@ -3,17 +3,18 @@
 import { createClient } from "@repo/shared/supabase/server";
 
 /**
- * Fetch business data for a given organization ID
+ * Fetch the business the route names. Scoped by organization as well as id so
+ * a guessed business id from another tenant resolves to nothing (RLS is the
+ * real gate; this keeps the query honest about what it is asking for).
  */
-export async function getBusinessForOrg(orgId: string) {
+export async function getBusiness(orgId: string, businessId: string) {
   const supabase = await createClient();
-  
+
   const { data, error } = await supabase
     .from("businesses")
     .select("*")
+    .eq("id", businessId)
     .eq("organization_id", orgId)
-    .order("created_at", { ascending: true })
-    .limit(1)
     .maybeSingle();
 
   if (error) {
