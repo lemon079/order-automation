@@ -282,7 +282,12 @@ export const createDraftOrderTool = tool(
     schema: z.object({
       business_id: z.string().describe("The UUID of the business"),
       customer_name: z.string().describe("The customer's name"),
-      customer_phone: z.string().describe("The customer's phone number"),
+      customer_phone: z
+        .string()
+        .min(1)
+        .describe(
+          "The contact phone number the customer gave you for this delivery. Ask for it together with their name — never invent it or pass a placeholder."
+        ),
       delivery_address: z
         .string()
         .describe("The delivery address provided by the customer"),

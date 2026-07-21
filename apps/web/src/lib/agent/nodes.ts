@@ -104,6 +104,12 @@ export const validateExtraction = (state: typeof AgentState.State) => {
   if (!args.customer_name && !state.customer_name) {
     missingFields.push("customer name");
   }
+  // A real contact number is required — "test-sender" is the placeholder the
+  // agent-test tab seeds state with, and must not reach a created order.
+  const phone = (args.customer_phone as string | undefined) ?? state.customer_phone;
+  if (!phone || phone.trim() === "" || phone === "test-sender") {
+    missingFields.push("contact phone number");
+  }
   if (
     !args.items ||
     (Array.isArray(args.items) && (args.items as unknown[]).length === 0)

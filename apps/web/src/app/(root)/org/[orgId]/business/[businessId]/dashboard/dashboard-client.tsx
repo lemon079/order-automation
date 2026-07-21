@@ -38,6 +38,7 @@ import {
   Calendar,
   Navigation,
   LoaderCircle,
+  CreditCard,
 } from "lucide-react";
 import {
   getGoogleMapsUrl,
@@ -46,7 +47,45 @@ import {
 } from "./dashboard-helpers";
 import { formatDistanceToNow } from "date-fns";
 import { getStatusColorClasses } from "@/lib/order-status";
+import { ORDER_STATUS_CONFIG } from "@/lib/constants";
+import { formatPKR } from "@/lib/format";
 import { getBusinessForOrg, getOrderAssignments } from "@/app/actions/dashboard";
+
+/**
+ * Status label + colour for the detail panel. Uses the same config as the
+ * /orders list so a status does not render with one colour and wording on the
+ * board and another on the list.
+ */
+/**
+ * The single forward step offered by the detail panel for each status. Every
+ * non-terminal status needs an entry — `confirmed` and `picked_up` are now
+ * reachable on the board, and without a mapping the primary button rendered
+ * enabled but did nothing when clicked.
+ */
+const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
+  pending: "assigned",
+  confirmed: "assigned",
+  assigned: "in_transit",
+  picked_up: "delivered",
+  in_transit: "delivered",
+};
+
+const NEXT_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
+  pending: "Confirm Driver Assignment",
+  confirmed: "Confirm Driver Assignment",
+  assigned: "Mark In Transit",
+  picked_up: "Mark Delivered",
+  in_transit: "Mark Delivered",
+};
+
+function statusConfig(status: string) {
+  return (
+    ORDER_STATUS_CONFIG[status] ?? {
+      label: status.replace(/_/g, " "),
+      className: "bg-gray-100 text-gray-700 border-gray-200",
+    }
+  );
+}
 
 interface DashboardClientProps {
   orgId: string;
@@ -200,6 +239,10 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
   };
 
   const selectedOrder = activeOrders.find((order: Order) => order.id === selectedOrderId);
+
+  const isTerminal =
+    selectedOrder?.status === "delivered" || selectedOrder?.status === "cancelled";
+  const nextStatus = selectedOrder ? NEXT_STATUS[selectedOrder.status] : undefined;
 
   // Reassignment handler
   const handleAssignDriver = async (orderId: string, driverId: string) => {
@@ -449,16 +492,20 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       <Sheet open={!!selectedOrderId} onOpenChange={(open) => !open && setSelectedOrderId(null)}>
         <SheetContent className="sm:max-w-lg overflow-y-auto">
           {selectedOrder && (
-            <div className="space-y-6">
-              <SheetHeader>
-                <div className="flex items-center gap-2">
+            // SheetContent has no horizontal padding of its own, so the body
+            // must supply it — otherwise every section sits flush against the
+            // panel edges while the header (which has p-4) is inset.
+            <div className="space-y-6 px-5 pb-6">
+              <SheetHeader className="px-0 pt-4 pb-0">
+                {/* pr-10 keeps the badges clear of the absolutely-positioned close button */}
+                <div className="flex flex-wrap items-center gap-2 pr-10">
                   <Badge variant="outline" className="text-xs font-semibold px-2 py-0.5">
                     Order #{selectedOrder.order_number}
                   </Badge>
                   <Badge
-                    className={`capitalize text-xs font-semibold ${getStatusColorClasses(selectedOrder.status)}`}
+                    className={`text-xs font-semibold ${statusConfig(selectedOrder.status).className}`}
                   >
-                    {selectedOrder.status.replace("_", " ")}
+                    {statusConfig(selectedOrder.status).label}
                   </Badge>
                 </div>
                 <SheetTitle className="text-2xl font-bold tracking-tight text-foreground mt-2">
@@ -478,15 +525,20 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   Customer Information
                 </h3>
                 <div className="p-3 bg-muted/40 rounded-lg border space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Name:</span>
-                    <span className="font-medium text-foreground">{selectedOrder.customer_name}</span>
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className="text-muted-foreground shrink-0">Name</span>
+                    <span className="font-medium text-foreground text-right truncate">
+                      {selectedOrder.customer_name}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Phone:</span>
-                    <a href={`tel:${selectedOrder.customer_phone}`} className="font-medium text-indigo-600 hover:underline flex items-center gap-1">
-                      <Phone className="h-3 w-3" />
-                      {selectedOrder.customer_phone}
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className="text-muted-foreground shrink-0">Phone</span>
+                    <a
+                      href={`tel:${selectedOrder.customer_phone}`}
+                      className="font-medium text-indigo-600 hover:underline inline-flex items-center gap-1.5 min-w-0"
+                    >
+                      <Phone className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{selectedOrder.customer_phone}</span>
                     </a>
                   </div>
                 </div>
@@ -542,24 +594,72 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   Order Items
                 </h3>
                 <div className="border rounded-lg overflow-hidden">
-                  <div className="bg-muted/50 p-2.5 text-xs font-semibold flex justify-between border-b">
-                    <span className="flex-1">Item Name</span>
-                    <span className="w-20 text-right">Quantity</span>
+                  {/* Header and rows share identical column widths so they line
+                      up; previously the header used flex-1 and the rows did not. */}
+                  <div className="bg-muted/50 px-3 py-2 text-xs font-semibold flex items-center gap-3 border-b text-muted-foreground">
+                    <span className="flex-1 min-w-0">Item</span>
+                    <span className="w-12 text-right shrink-0">Qty</span>
+                    <span className="w-24 text-right shrink-0">Amount</span>
                   </div>
                   <div className="divide-y">
                     {Array.isArray(selectedOrder.items) &&
                       selectedOrder.items.map((item: OrderItem, idx: number) => (
-                        <div key={idx} className="p-2.5 text-sm flex justify-between bg-card">
-                          <span className="font-medium text-foreground">{item.name}</span>
-                          <span className="w-20 text-right text-muted-foreground">x{item.quantity}</span>
+                        <div key={idx} className="px-3 py-2 text-sm flex items-center gap-3 bg-card">
+                          <span className="flex-1 min-w-0 font-medium text-foreground truncate">
+                            {item.name}
+                          </span>
+                          <span className="w-12 text-right shrink-0 text-muted-foreground tabular-nums">
+                            ×{item.quantity}
+                          </span>
+                          <span className="w-24 text-right shrink-0 font-medium text-foreground tabular-nums">
+                            {formatPKR(Number(item.price ?? 0) * Number(item.quantity ?? 0))}
+                          </span>
                         </div>
                       ))}
+                  </div>
+                  <div className="px-3 py-2.5 flex items-center gap-3 border-t bg-muted/30 text-sm">
+                    <span className="flex-1 min-w-0 font-semibold text-foreground">Total</span>
+                    <span className="w-24 text-right shrink-0 font-bold text-foreground tabular-nums">
+                      {formatPKR(selectedOrder.total_amount)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment — recorded on the order and read out by the driver,
+                  but previously not surfaced anywhere on this panel. */}
+              <div className="space-y-3">
+                <h3 className="font-bold text-foreground text-sm flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-indigo-500" />
+                  Payment
+                </h3>
+                <div className="p-3 bg-muted/40 rounded-lg border space-y-2">
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className="text-muted-foreground shrink-0">Method</span>
+                    <span className="font-medium text-foreground">
+                      {selectedOrder.payment_method === "jazzcash"
+                        ? "JazzCash"
+                        : "Cash on Delivery"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className="text-muted-foreground shrink-0">Status</span>
+                    <Badge
+                      variant="outline"
+                      className={
+                        selectedOrder.payment_status === "paid"
+                          ? "bg-green-500/15 text-green-700 border-green-200"
+                          : "bg-yellow-500/15 text-yellow-700 border-yellow-200"
+                      }
+                    >
+                      {selectedOrder.payment_status === "paid" ? "Paid" : "Unpaid"}
+                    </Badge>
                   </div>
                 </div>
               </div>
 
               {/* Driver & Transition UI */}
-              <div className="space-y-3 bg-muted/30 p-4 rounded-xl border">
+              <div className="space-y-4 bg-muted/30 p-4 rounded-xl border">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-foreground">Driver Assignment</span>
                   <DropdownMenu>
@@ -585,36 +685,35 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                   </DropdownMenu>
                 </div>
 
-                <div className="flex gap-2 mt-4 pt-2 border-t">
-                  {selectedOrder.status !== "delivered" && (
-                    <Button
-                      className="flex-1"
-                      onClick={() => {
-                        const nextStatuses: Partial<Record<OrderStatus, OrderStatus>> = {
-                          pending: "assigned",
-                          assigned: "in_transit",
-                          in_transit: "delivered",
-                        };
-                        const next = nextStatuses[selectedOrder.status];
-                        if (next) {
-                          handleTransitionStatus(selectedOrder.id, selectedOrder.status, next);
+                {!isTerminal && (
+                  <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t">
+                    {nextStatus && (
+                      <Button
+                        className="flex-1"
+                        onClick={() =>
+                          handleTransitionStatus(
+                            selectedOrder.id,
+                            selectedOrder.status,
+                            nextStatus
+                          )
                         }
-                      }}
-                      disabled={selectedOrder.status === "pending" && !selectedOrder.assigned_driver_id}
+                        disabled={
+                          selectedOrder.status === "pending" &&
+                          !selectedOrder.assigned_driver_id
+                        }
+                      >
+                        {NEXT_STATUS_LABEL[selectedOrder.status] ?? "Advance Order"}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      className="sm:flex-none border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                      onClick={() => handleCancelOrder(selectedOrder.id)}
                     >
-                      {selectedOrder.status === "pending"
-                        ? "Confirm Driver Assignment"
-                        : selectedOrder.status === "assigned"
-                          ? "Mark In Transit"
-                          : "Mark Delivered"}
-                    </Button>
-                  )}
-                  {selectedOrder.status !== "delivered" && (
-                    <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => handleCancelOrder(selectedOrder.id)}>
                       Cancel Order
                     </Button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* Status history timeline */}
