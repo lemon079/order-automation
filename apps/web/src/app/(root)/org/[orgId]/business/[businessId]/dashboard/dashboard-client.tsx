@@ -153,15 +153,32 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     };
   }, [orgId, queryClient, selectedOrderId, supabase, refetchAssignments]);
 
-  // Filter orders related to active business and board columns
+  // The board has four columns but the DB allows seven statuses, so every
+  // status must map to a column or the order silently disappears from the
+  // primary operational screen. `confirmed` and `picked_up` are legal values
+  // with no column of their own; they are folded into the column that reflects
+  // the same real-world stage.
+  //
+  // `cancelled` is deliberately not on the board — it is not actionable work —
+  // and remains visible on the /orders list, which renders a Cancelled badge.
+  const COLUMN_FOR_STATUS: Record<string, string> = {
+    pending: "pending",
+    confirmed: "pending",
+    assigned: "assigned",
+    picked_up: "in_transit",
+    in_transit: "in_transit",
+    delivered: "delivered",
+  };
+
   const activeOrders = (ordersData?.orders || []).filter(
     (order: Order) =>
-      order.business_id === businessId &&
-      ["pending", "assigned", "in_transit", "delivered"].includes(order.status)
+      order.business_id === businessId && order.status in COLUMN_FOR_STATUS
   );
 
-  const getOrdersByStatus = (status: string) => {
-    return activeOrders.filter((order: Order) => order.status === status);
+  const getOrdersByStatus = (column: string) => {
+    return activeOrders.filter(
+      (order: Order) => COLUMN_FOR_STATUS[order.status] === column
+    );
   };
 
   const selectedOrder = activeOrders.find((order: Order) => order.id === selectedOrderId);
@@ -561,7 +578,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                           in_transit: "delivered",
                         };
                         const next = nextStatuses[selectedOrder.status];
-                        if (next && next !== "assigned") {
+                        if (next) {
                           handleTransitionStatus(selectedOrder.id, selectedOrder.status, next);
                         }
                       }}

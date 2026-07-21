@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import { ORDER_TRANSITIONS, type OrderStatus } from "@repo/shared";
 
-/**
- * The order lifecycle, matching the orders_status_check constraint in the DB.
- * Terminal states have no outgoing transitions.
- */
+/** Matches the orders_status_check constraint in the DB. */
 const ORDER_STATUSES = [
   "pending",
   "confirmed",
@@ -15,18 +13,6 @@ const ORDER_STATUSES = [
   "delivered",
   "cancelled",
 ] as const;
-
-type OrderStatus = (typeof ORDER_STATUSES)[number];
-
-const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  pending: ["confirmed", "assigned", "cancelled"],
-  confirmed: ["assigned", "cancelled"],
-  assigned: ["picked_up", "in_transit", "cancelled"],
-  picked_up: ["in_transit", "delivered", "cancelled"],
-  in_transit: ["delivered", "cancelled"],
-  delivered: [],
-  cancelled: [],
-};
 
 /**
  * Only these fields may be changed through this endpoint. Everything else —
@@ -161,7 +147,7 @@ export async function PATCH(
     // directly (which previously allowed jumping straight to "delivered").
     if (updates.status && updates.status !== order.status) {
       const current = order.status as OrderStatus;
-      const allowed = ALLOWED_TRANSITIONS[current] ?? [];
+      const allowed = ORDER_TRANSITIONS[current] ?? [];
       if (!allowed.includes(updates.status)) {
         return NextResponse.json(
           {

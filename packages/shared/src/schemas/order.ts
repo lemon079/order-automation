@@ -79,6 +79,37 @@ export const orderStatusSchema = z.enum([
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 
 /**
+ * The single source of truth for the order lifecycle, shared by the business
+ * dashboard, the order API, and the driver app so the three cannot drift.
+ *
+ * Notes on the real-world flow this encodes:
+ *  - The agent creates orders as `pending`; auto-assignment moves them straight
+ *    to `assigned`.
+ *  - `assigned -> delivered` is permitted because the driver app offers "Mark
+ *    Delivered" without requiring a pickup tap first.
+ *  - `confirmed` and `picked_up` are legal in the DB CHECK constraint and kept
+ *    here for completeness, but nothing in the product writes them today: the
+ *    driver's "Mark Picked Up" button writes `in_transit`.
+ */
+export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  pending: ["assigned", "cancelled"],
+  confirmed: ["assigned", "cancelled"],
+  assigned: ["in_transit", "delivered", "cancelled"],
+  picked_up: ["in_transit", "delivered", "cancelled"],
+  in_transit: ["delivered", "cancelled"],
+  delivered: [],
+  cancelled: [],
+};
+
+/** Whether an order may move from `current` to `target`. */
+export function canTransitionTo(
+  current: OrderStatus,
+  target: OrderStatus,
+): boolean {
+  return (ORDER_TRANSITIONS[current] ?? []).includes(target);
+}
+
+/**
  * Full Order type (as returned from database)
  */
 export interface Order extends CreateOrderInput {

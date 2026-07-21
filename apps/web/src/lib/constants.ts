@@ -171,12 +171,3 @@ export const CUSTOMER_STATUS_CONFIG: Record<string, string> = {
   active: "bg-green-500/10 text-green-600 border-green-500/20",
   inactive: "bg-gray-500/10 text-gray-600 border-gray-500/20",
 } as const;
-
-// ─── Dashboard Mock Status Colors (legacy, kept for compatibility) ────────────
-export const DASHBOARD_STATUS_COLORS: Record<string, string> = {
-  pending: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
-  processing: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  delivered: "bg-green-500/10 text-green-600 border-green-500/20",
-  active: "bg-green-500/10 text-green-600 border-green-500/20",
-  offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
-} as const;

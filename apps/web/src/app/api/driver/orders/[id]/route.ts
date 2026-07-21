@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
+import { canTransitionTo, type OrderStatus } from "@repo/shared";
 import { verifyDriverToken } from "@/lib/auth/driver-jwt";
 
 // GET /api/driver/orders/[id] - Get details for an assigned order
@@ -104,6 +105,16 @@ export async function PATCH(
     // Short-circuit if order is already in the requested status
     if (order.status === status) {
       return NextResponse.json(order);
+    }
+
+    // Enforce the same lifecycle the dashboard uses, so a driver cannot move a
+    // cancelled or already-delivered order (e.g. from a stale offline queue
+    // draining after the business cancelled it).
+    if (!canTransitionTo(order.status as OrderStatus, status as OrderStatus)) {
+      return NextResponse.json(
+        { error: `Cannot change status from "${order.status}" to "${status}".` },
+        { status: 409 },
+      );
     }
 
     // 2. Update order status
