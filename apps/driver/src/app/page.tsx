@@ -19,6 +19,16 @@ import { getToken, saveToken, saveDriverData, getDriverData, clearToken, clearDr
 import { initQueueDrain, readQueue } from '@/lib/queue';
 import { apiRequest } from '@/lib/api';
 
+/** Whole-rupee formatting, matching the business dashboard. */
+function formatPKR(amount: number | string | null | undefined): string {
+  const n = typeof amount === 'number' ? amount : Number(amount ?? 0);
+  return new Intl.NumberFormat('en-PK', {
+    style: 'currency',
+    currency: 'PKR',
+    maximumFractionDigits: 0,
+  }).format(Number.isNaN(n) ? 0 : n);
+}
+
 export default function DriverPage() {
   const [token, setToken] = useState<string | null>(null);
   const [driver, setDriver] = useState<DriverData | null>(null);
@@ -355,6 +365,38 @@ function OrderDetail({
     })();
   }, [orderId, token]);
 
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
+
+  // Reporting a problem is not queued offline: it hands the order back to the
+  // business, and doing that from stale state hours later would be worse than
+  // failing now.
+  const handleReport = async () => {
+    if (!order || !reason) return;
+    setActing(true);
+    setError('');
+    try {
+      await apiRequest(
+        `/api/driver/orders/${order.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            action: 'report_problem',
+            reason: reasonNote.trim() ? `${reason} — ${reasonNote.trim()}` : reason,
+          }),
+        },
+        token,
+      );
+      setReporting(false);
+      onBack();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not report the problem. Check your connection.');
+    } finally {
+      setActing(false);
+    }
+  };
+
   const handleMark = async (status: 'in_transit' | 'delivered') => {
     if (!order) return;
     setActing(true);
@@ -487,19 +529,50 @@ function OrderDetail({
           </CardContent>
         </Card>
 
-        {/* JazzCash Info */}
-        {order.jazzcash_number && (
-          <Card className="border-amber-500/30 bg-amber-500/5">
-            <CardHeader className="p-4 pb-2">
-              <CardTitle className="text-sm font-semibold text-amber-500 flex items-center gap-2">
-                <span>💳</span> JazzCash Payment
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-0 text-sm">
-              Send payments to business JazzCash: <strong className="text-amber-500">{order.jazzcash_number}</strong>
-            </CardContent>
-          </Card>
-        )}
+        {/* Payment — the driver needs to know what to collect before arriving.
+            This card used to key off the business's jazzcash_number alone, so a
+            cash order displayed JazzCash transfer instructions. */}
+        <Card className={order.payment_status === 'paid'
+          ? 'border-emerald-500/40 bg-emerald-500/5'
+          : 'border-amber-500/40 bg-amber-500/5'}>
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <span>💳</span> Payment
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0 flex flex-col gap-2">
+            <div className="flex items-baseline justify-between">
+              <span className="text-muted-foreground text-sm">Order total</span>
+              <span className="text-2xl font-extrabold tabular-nums">
+                {formatPKR(order.total_amount)}
+              </span>
+            </div>
+
+            {order.payment_status === 'paid' ? (
+              <div className="text-sm font-semibold text-emerald-600">
+                ✅ Already paid — collect nothing.
+              </div>
+            ) : order.payment_method === 'jazzcash' ? (
+              <div className="text-sm">
+                <div className="font-semibold text-amber-600">Customer pays by JazzCash.</div>
+                {order.jazzcash_number ? (
+                  <div className="mt-1">
+                    Ask them to send <strong>{formatPKR(order.total_amount)}</strong> to{' '}
+                    <strong className="tabular-nums">{order.jazzcash_number}</strong>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-destructive">
+                    No JazzCash number is set for this business — call them before collecting.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-sm font-semibold text-amber-600">
+                💵 Collect {formatPKR(order.total_amount)} in cash on delivery.
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Action Buttons */}
         <div className="flex flex-col gap-3 mt-4">
@@ -521,6 +594,54 @@ function OrderDetail({
             >
               {acting ? 'Updating...' : '✅ Mark Delivered'}
             </Button>
+          )}
+
+          {(order.status === 'assigned' || order.status === 'in_transit') && (
+            reporting ? (
+              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  What went wrong?
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {['Customer unreachable', 'Wrong address', 'Customer refused', 'Cannot deliver today'].map(r => (
+                    <Button
+                      key={r}
+                      type="button"
+                      variant={reason === r ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setReason(r)}
+                    >
+                      {r}
+                    </Button>
+                  ))}
+                </div>
+                <Input
+                  placeholder="Add a detail (optional)"
+                  value={reasonNote}
+                  onChange={e => setReasonNote(e.target.value)}
+                />
+                <div className="flex gap-2 mt-1">
+                  <Button
+                    className="flex-1"
+                    variant="destructive"
+                    disabled={!reason || acting}
+                    onClick={handleReport}
+                  >
+                    {acting ? 'Sending...' : 'Send back to business'}
+                  </Button>
+                  <Button variant="outline" onClick={() => { setReporting(false); setReason(''); setReasonNote(''); }}>
+                    Cancel
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  The order returns to the business as Pending so they can reassign it.
+                </p>
+              </div>
+            ) : (
+              <Button variant="outline" onClick={() => setReporting(true)} disabled={acting}>
+                ⚠️ Report a problem
+              </Button>
+            )
           )}
 
           {order.status === 'delivered' && (

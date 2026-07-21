@@ -75,9 +75,11 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const { status } = body;
+    const { status, action, reason } = body;
 
-    if (!status || !["in_transit", "delivered"].includes(status)) {
+    const isReport = action === "report_problem";
+
+    if (!isReport && (!status || !["in_transit", "delivered"].includes(status))) {
       return NextResponse.json(
         { error: "Invalid status. Must be 'in_transit' or 'delivered'" },
         { status: 400 },
@@ -85,6 +87,63 @@ export async function PATCH(
     }
 
     const supabase = createServiceRoleClient();
+
+    // A driver reporting a failed delivery hands the order back to the
+    // business: unassigned and in Pending, with the reason recorded, so it can
+    // be reassigned. This is deliberately not a lifecycle transition (going
+    // backwards is otherwise forbidden) but an explicit un-assignment.
+    if (isReport) {
+      const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+      if (!trimmedReason) {
+        return NextResponse.json({ error: "A reason is required" }, { status: 400 });
+      }
+
+      const { data: current, error: loadErr } = await supabase
+        .from("orders")
+        .select("id, status, internal_notes, order_number")
+        .eq("id", id)
+        .eq("assigned_driver_id", driverToken.driverId)
+        .maybeSingle();
+
+      if (loadErr || !current) {
+        return NextResponse.json(
+          { error: "Order not found or not assigned to you" },
+          { status: 404 },
+        );
+      }
+
+      if (current.status === "delivered" || current.status === "cancelled") {
+        return NextResponse.json(
+          { error: `Order #${current.order_number} is already ${current.status}.` },
+          { status: 409 },
+        );
+      }
+
+      const stamp = new Date().toISOString();
+      const note = `[${stamp}] Delivery problem reported by ${driverToken.name}: ${trimmedReason}`;
+      const notes = current.internal_notes ? `${current.internal_notes}\n${note}` : note;
+
+      const { data: updated, error: reportErr } = await supabase
+        .from("orders")
+        .update({
+          status: "pending",
+          assigned_driver_id: null,
+          internal_notes: notes,
+        })
+        .eq("id", id)
+        .eq("assigned_driver_id", driverToken.driverId)
+        .select()
+        .single();
+
+      if (reportErr) {
+        console.error("[Driver Order Update API] Report problem failed:", reportErr);
+        return NextResponse.json({ error: "Failed to report the problem" }, { status: 500 });
+      }
+
+      // The assignments row is left in place on purpose: it is the audit trail
+      // of the attempt that failed.
+      return NextResponse.json(updated);
+    }
 
     // 1. Fetch order to verify assignment
     const { data: order, error: fetchError } = await supabase
