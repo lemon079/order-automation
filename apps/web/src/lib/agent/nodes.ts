@@ -35,6 +35,7 @@ export const initializeContext = async (
               name: parsed.name,
               type: parsed.type,
               tone: parsed.tone,
+              jazzcash_available: Boolean(parsed.jazzcash_available),
             },
             context_business_id: state.business_id,
             stage: state.stage === "greeting" ? "greeting" : state.stage,

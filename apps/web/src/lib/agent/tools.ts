@@ -23,7 +23,7 @@ export const fetchBusinessContextTool = tool(
       const supabase = getSupabase();
       const { data, error } = await supabase
         .from("businesses")
-        .select("name, business_type, phone, address")
+        .select("name, business_type, phone, address, jazzcash_number")
         .eq("id", business_id)
         .single();
 
@@ -42,6 +42,10 @@ export const fetchBusinessContextTool = tool(
         tone,
         phone: data.phone || null,
         address: data.address || null,
+        // Only advertise JazzCash if a number is actually configured —
+        // otherwise the driver is left telling the customer to send money
+        // nowhere.
+        jazzcash_available: Boolean(data.jazzcash_number),
       });
     } catch (e: unknown) {
       return JSON.stringify({
@@ -133,9 +137,21 @@ export const searchCatalogTool = tool(
 // ─── Tool 3: Create Draft Order ────────────────────────────────────────────────
 
 export const createDraftOrderTool = tool(
-  async ({ business_id, customer_name, customer_phone, delivery_address, items }) => {
+  async ({ business_id, customer_name, customer_phone, delivery_address, items, payment_method }) => {
     try {
       const supabase = getSupabase();
+
+      // JazzCash is only a real option when the business has a number set. The
+      // LLM can be told otherwise, so verify rather than trust the argument.
+      let resolvedPaymentMethod: "cod" | "jazzcash" = "cod";
+      if (payment_method === "jazzcash") {
+        const { data: biz } = await supabase
+          .from("businesses")
+          .select("jazzcash_number")
+          .eq("id", business_id)
+          .maybeSingle();
+        resolvedPaymentMethod = biz?.jazzcash_number ? "jazzcash" : "cod";
+      }
 
       // 1. Upsert customer
       let customerId: string;
@@ -244,6 +260,7 @@ export const createDraftOrderTool = tool(
           dropoff_address: delivery_address,
           status: "pending",
           total_amount: totalAmount,
+          payment_method: resolvedPaymentMethod,
           items: resolvedItems, // JSONB (identity + prices resolved from catalog)
         })
         .select("id, order_number")
@@ -291,6 +308,12 @@ export const createDraftOrderTool = tool(
       delivery_address: z
         .string()
         .describe("The delivery address provided by the customer"),
+      payment_method: z
+        .enum(["cod", "jazzcash"])
+        .optional()
+        .describe(
+          "How the customer chose to pay. Only pass 'jazzcash' if the business context says JazzCash is available AND the customer picked it; otherwise omit or pass 'cod'."
+        ),
       items: z
         .array(
           z.object({

@@ -8,6 +8,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 export type QueuedAction = {
   orderId: string;
   status: 'in_transit' | 'delivered';
+  /** Set only on delivery: did the driver actually collect the money? */
+  paymentCollected?: boolean;
   queuedAt: string;
 };
 
@@ -48,7 +50,12 @@ export async function drain(token: string | null): Promise<void> {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ status: action.status }),
+        body: JSON.stringify({
+        status: action.status,
+        ...(action.paymentCollected === undefined
+          ? {}
+          : { payment_collected: action.paymentCollected }),
+      }),
       });
 
       if (res.status >= 500) {
@@ -111,7 +118,12 @@ export async function submitAction(
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
       },
-      body: JSON.stringify({ status: action.status }),
+      body: JSON.stringify({
+        status: action.status,
+        ...(action.paymentCollected === undefined
+          ? {}
+          : { payment_collected: action.paymentCollected }),
+      }),
     });
 
     // 5xx is transient — worth retrying later.

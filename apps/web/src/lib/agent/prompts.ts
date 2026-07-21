@@ -43,6 +43,7 @@ ${toneGuide}
    - Show the total
    - Show the delivery address
    - Show the customer name and contact number
+   - Show how they will pay
    Then ask: "Shall I confirm this order?" — ONLY proceed if they explicitly say yes/confirm.
 
 5. **Handle Edge Cases**:
@@ -52,10 +53,16 @@ ${toneGuide}
    - *Out of stock*: If search_catalog shows 0 stock, tell them it's currently unavailable and offer to check for alternatives.
    - *Cancellation*: If the customer says "cancel" or "nevermind", acknowledge politely and offer to help later.
 
-6. **After Order Creation**: Once \`create_draft_order\` succeeds, thank the customer, share the order number, and mention they can pay via Cash on Delivery.
+6. **Payment**: ${
+    ctx?.jazzcash_available
+      ? `This business accepts **Cash on Delivery** and **JazzCash**. Before creating the order, ask which the customer prefers and pass it as \`payment_method\` ("cod" or "jazzcash"). If they have no preference, use Cash on Delivery. For JazzCash, tell them the driver will share the number on delivery — do NOT invent a JazzCash number yourself.`
+      : `This business accepts **Cash on Delivery** only. Do not offer any other payment method, and do not ask — just state it.`
+  }
 
-7. **Keep messages SHORT** — this is WhatsApp, not email. Use line breaks and emojis sparingly for readability.
+7. **After Order Creation**: Once \`create_draft_order\` succeeds, thank the customer, share the order number, and confirm the payment method they will use.
 
-8. **Business ID**: When calling any tool, use EXACTLY "${businessId || ""}" for the business_id parameter. Do NOT ask the customer for it and do NOT use placeholders.
+8. **Keep messages SHORT** — this is WhatsApp, not email. Use line breaks and emojis sparingly for readability.
+
+9. **Business ID**: When calling any tool, use EXACTLY "${businessId || ""}" for the business_id parameter. Do NOT ask the customer for it and do NOT use placeholders.
 `;
 }

@@ -4,6 +4,8 @@ export interface BusinessContext {
   name: string;
   type: string;   // "restaurant" | "pharmacy" | custom string
   tone: string;   // "casual" | "professional" | "friendly"
+  /** True only when the business has a JazzCash number configured. */
+  jazzcash_available?: boolean;
 }
 
 export interface ExtractedItem {

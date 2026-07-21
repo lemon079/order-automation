@@ -365,6 +365,7 @@ function OrderDetail({
     })();
   }, [orderId, token]);
 
+  const [confirmingDelivery, setConfirmingDelivery] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonNote, setReasonNote] = useState('');
@@ -397,20 +398,27 @@ function OrderDetail({
     }
   };
 
-  const handleMark = async (status: 'in_transit' | 'delivered') => {
+  const handleMark = async (status: 'in_transit' | 'delivered', paymentCollected?: boolean) => {
     if (!order) return;
     setActing(true);
     setError('');
 
     const { submitAction } = await import('@/lib/queue');
-    const result = await submitAction({ orderId: order.id, status }, token);
+    const result = await submitAction({ orderId: order.id, status, paymentCollected }, token);
 
     if (result.outcome === 'rejected') {
       // The server refused the change, so do NOT show it as applied.
       setError(result.message);
     } else {
       // 'sent', or queued offline and will sync — show it as applied.
-      setOrder(prev => prev ? { ...prev, status } : prev);
+      setOrder(prev => prev ? {
+        ...prev,
+        status,
+        ...(paymentCollected === undefined
+          ? {}
+          : { payment_status: paymentCollected ? 'paid' : 'unpaid' }),
+      } : prev);
+      setConfirmingDelivery(false);
     }
     setActing(false);
   };
@@ -587,13 +595,49 @@ function OrderDetail({
           )}
 
           {(order.status === 'assigned' || order.status === 'in_transit') && (
-            <Button
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-              onClick={() => handleMark('delivered')}
-              disabled={acting}
-            >
-              {acting ? 'Updating...' : '✅ Mark Delivered'}
-            </Button>
+            confirmingDelivery ? (
+              <div className="flex flex-col gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3">
+                {order.payment_status === 'paid' ? (
+                  <p className="text-sm font-semibold">Already paid — nothing to collect.</p>
+                ) : (
+                  <p className="text-sm font-semibold">
+                    Did you collect {formatPKR(order.total_amount)}
+                    {order.payment_method === 'jazzcash' ? ' via JazzCash?' : ' in cash?'}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                    disabled={acting}
+                    onClick={() => handleMark('delivered', true)}
+                  >
+                    {acting ? 'Saving...' : 'Yes, collected'}
+                  </Button>
+                  <Button
+                    className="flex-1"
+                    variant="outline"
+                    disabled={acting}
+                    onClick={() => handleMark('delivered', false)}
+                  >
+                    Not yet
+                  </Button>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmingDelivery(false)} disabled={acting}>
+                  Cancel
+                </Button>
+                <p className="text-[11px] text-muted-foreground">
+                  Either way the order is marked delivered — this only records whether the money arrived.
+                </p>
+              </div>
+            ) : (
+              <Button
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                onClick={() => setConfirmingDelivery(true)}
+                disabled={acting}
+              >
+                ✅ Mark Delivered
+              </Button>
+            )
           )}
 
           {(order.status === 'assigned' || order.status === 'in_transit') && (

@@ -75,7 +75,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const { status, action, reason } = body;
+    const { status, action, reason, payment_collected } = body;
 
     const isReport = action === "report_problem";
 
@@ -176,10 +176,17 @@ export async function PATCH(
       );
     }
 
-    // 2. Update order status
+    // 2. Update order status. On delivery the driver also tells us whether the
+    // money actually arrived — they are the only person who knows, and without
+    // it payment_status stays 'unpaid' forever and nothing is reconcilable.
+    const updates: { status: string; payment_status?: string } = { status };
+    if (status === "delivered" && typeof payment_collected === "boolean") {
+      updates.payment_status = payment_collected ? "paid" : "unpaid";
+    }
+
     const { data: updatedOrder, error: updateError } = await supabase
       .from("orders")
-      .update({ status })
+      .update(updates)
       .eq("id", id)
       .select()
       .single();
