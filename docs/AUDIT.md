@@ -3,6 +3,10 @@
 Full audit of the web app (`apps/web`), shared packages, and Supabase schema.
 **30 findings — 4 CRITICAL, 9 HIGH, 17 MEDIUM/LOW.**
 
+> **Remediation status (2026-07-21):** all 4 CRITICAL and H1–H4 are fixed —
+> see commits `e2cba6c` (C1, C2), `f08108c` (C3, C4, H4), `c2df063` (H1–H3).
+> Fixed items are marked ✅ below. H5–H9 and the MEDIUM/LOW list are open.
+
 Verified good: `.env.local` is gitignored and untracked; `next.config.ts` has no
 `ignoreBuildErrors` / `ignoreDuringBuilds` escapes.
 
@@ -10,7 +14,7 @@ Verified good: `.env.local` is gitignored and untracked; `next.config.ts` has no
 
 ## 🔴 CRITICAL — fix before real traffic
 
-### C1. Cross-tenant driver deletion (IDOR)
+### ✅ C1. [FIXED] Cross-tenant driver deletion (IDOR)
 `apps/web/src/app/actions/drivers.ts:158-168`
 `deleteDriverAction(anyOrgId, victimDriverId)` only checks `getUser()`, then does a
 **service-role** `.from("drivers").delete().eq("id", driverId)` — no business/org
@@ -18,14 +22,14 @@ scoping, and service role bypasses RLS. Any logged-in user can delete any driver
 in any tenant.
 **Fix:** `requireOrgMembership(orgId)`, resolve the business, add `.eq("business_id", business.id)`.
 
-### C2. Driver JWT secret falls back to a hardcoded string
+### ✅ C2. [FIXED] Driver JWT secret falls back to a hardcoded string
 `apps/web/src/lib/auth/driver-jwt.ts:3-7` — `|| "default-secret-driver-key-123456789"`
 If `JWT_SECRET`/`SUPABASE_SERVICE_KEY` are unset in the web runtime, anyone can
 forge a driver token for any `driverId`/`businessId` and use the service-role-backed
 `/api/driver/*` endpoints. Also mixes DB key material with signing material.
 **Fix:** require a dedicated `DRIVER_JWT_SECRET`; throw at startup if missing.
 
-### C3. Agent order creation never checks or decrements stock (unlimited oversell)
+### ✅ C3. [FIXED] Agent order creation never checks or decrements stock (unlimited oversell)
 `apps/web/src/lib/agent/tools.ts:199-213` (stock only *displayed* at `:112`)
 A WhatsApp order for 500 units of a product with `in_stock_quantity = 2` is created
 at full total; stock stays 2. Search-time stock text is advisory and stale by the
@@ -33,7 +37,7 @@ time `create_draft_order` runs.
 **Fix:** re-validate + conditionally decrement inside one `SECURITY DEFINER` RPC
 (`UPDATE ... WHERE in_stock_quantity >= qty`); fail the order if any item is short.
 
-### C4. Stock decrement is a non-atomic read-modify-write, silently clamped
+### ✅ C4. [FIXED] Stock decrement is a non-atomic read-modify-write, silently clamped
 `apps/web/src/app/api/orders/route.ts:92-105`
 Two concurrent POSTs (stock 10, qty 8 each) both read 10 and both write 2 → **16 units
 sold from 10**. `Math.max(0, …)` hides oversell instead of erroring, and the deduction
@@ -44,7 +48,7 @@ runs *after* the order insert with no rollback.
 
 ## 🟠 HIGH
 
-### H1. `PATCH /api/orders/[id]` — no org check, no field allowlist, no status guard
+### ✅ H1. [FIXED] `PATCH /api/orders/[id]` — no org check, no field allowlist, no status guard
 `apps/web/src/app/api/orders/[id]/route.ts:56-80` (GET at `:23-27` also unscoped)
 `{"status":"delivered","total_amount":0,"assigned_driver_id":"<other>"}` applies as-is:
 skips the state machine, rewrites totals, and inserts an `assignments` row (`:90`) even
@@ -52,20 +56,20 @@ when nothing changed. The `orders` RLS UPDATE policy has no `WITH CHECK`, so
 `business_id` can be rewritten to another tenant.
 **Fix:** allowlist mutable fields (Zod), verify org membership, validate transitions.
 
-### H2. `updateBusinessSettings` accepts an arbitrary `businessId`, no membership check
+### ✅ H2. [FIXED] `updateBusinessSettings` accepts an arbitrary `businessId`, no membership check
 `apps/web/src/app/actions/settings.ts:20-25`
 Lets a caller retarget another tenant's `jazzcash_number` — which the driver order
 endpoint serves to customers → **payment redirection**.
 **Fix:** `requireOrgMembership(orgId)` and scope by `organization_id`.
 
-### H3. Cross-business conversation bleed in the agent
+### ✅ H3. [FIXED] Cross-business conversation bleed in the agent
 `apps/web/src/app/api/v1/webhook/whatsapp/route.ts:55` (`thread_id: from`) +
 `apps/web/src/lib/agent/nodes.ts:15-17` (context never refreshed)
 A customer who messages Business A then Business B resumes A's full history; the agent
 greets as A while `business_id` points at B.
 **Fix:** `thread_id: \`${businessId}:${from}\``; re-fetch context when `business_id` changes.
 
-### H4. Agent silently prices unresolved items at 0
+### ✅ H4. [FIXED] Agent silently prices unresolved items at 0
 `apps/web/src/lib/agent/tools.ts:181-190`
 A typo'd item name misses both the exact and `%ilike%` lookup → `price = 0` and the
 order is confirmed to the customer as "Total: Rs. 0".
