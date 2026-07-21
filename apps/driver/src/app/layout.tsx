@@ -34,16 +34,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // Light-only by design: this app is used outdoors in direct sunlight, where
     // a dark UI washes out. The OS colour-scheme preference is ignored.
-    <html lang="en" style={{ colorScheme: 'light', background: '#fff' }}>
+    // Colours mirror the web app's tokens: --background 210 40% 98% (#f8fafc)
+    // on --foreground 222.2 84% 4.9% (#020817).
+    <html lang="en" style={{ colorScheme: 'light', background: '#f8fafc' }}>
       <body
         style={{
           margin: 0,
-          background: '#fff',
-          color: '#0a0a0a',
+          background: '#f8fafc',
+          color: '#020817',
           fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         }}
       >
-        <main style={{ maxWidth: 480, margin: '0 auto', minHeight: '100dvh', background: '#fff' }}>
+        <main style={{ maxWidth: 480, margin: '0 auto', minHeight: '100dvh', background: '#f8fafc' }}>
           {children}
         </main>
       </body>
