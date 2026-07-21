@@ -166,7 +166,6 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
                     { label: c.stats.total, value: totalDrivers, icon: Truck },
-                    { label: c.stats.active, value: activeDrivers, icon: Truck },
                     { label: c.stats.onDelivery, value: busyDrivers, icon: Clock },
                     { label: 'Active Deliveries', value: totalActiveOrders, icon: MapPin },
                 ].map(({ label, value, icon: Icon }) => (

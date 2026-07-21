@@ -675,12 +675,6 @@ function OrderDetail({
           </CardContent>
         </Card>
 
-        {/* ── META (secondary) ── */}
-        <div className="px-1 pt-1 text-sm font-medium text-muted-foreground">
-          Order #{order.order_number || order.id.slice(0, 8)} · created{' '}
-          {new Date(order.created_at).toLocaleString()}
-        </div>
-
         {order.status === 'delivered' && (
           <div className="flex flex-col items-center gap-1 rounded-xl border-2 border-success-border bg-success-surface px-4 py-6 text-center">
             <CircleCheckBig className="size-10 text-success" aria-hidden />
