@@ -26,7 +26,7 @@ export const ROUTES = {
   newOrder: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders/new`,
   drafts: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drafts`,
   drivers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drivers`,
-  customers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/customers`,
+  // customers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/customers`,
   products: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/products`,
   settings: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/settings`,
   agentTest: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/agent-test`,
@@ -54,7 +54,7 @@ export const getNavItems = (orgId: string, businessId: string) => [
   { name: "Drafts", href: ROUTES.drafts(orgId, businessId), icon: ListChecks },
   { name: "Orders", href: ROUTES.orders(orgId, businessId), icon: Package },
   { name: "Drivers", href: ROUTES.drivers(orgId, businessId), icon: Truck },
-  { name: "Customers", href: ROUTES.customers(orgId, businessId), icon: Users },
+  // { name: "Customers", href: ROUTES.customers(orgId, businessId), icon: Users },
   { name: "Products", href: ROUTES.products(orgId, businessId), icon: Archive },
   { name: "Agent Test", href: ROUTES.agentTest(orgId, businessId), icon: Bot },
 ];

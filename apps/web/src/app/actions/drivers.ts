@@ -3,6 +3,7 @@
 import { createClient, createServiceRoleClient } from "@repo/shared/supabase/server";
 import { revalidatePath } from "next/cache";
 import { friendlyError } from "@/lib/errors";
+import { requireOrgMembership } from "@/lib/auth/org-access";
 import bcrypt from "bcryptjs";
 
 export interface Driver {
@@ -156,19 +157,39 @@ export async function createDriversBulkAction(
 }
 
 export async function deleteDriverAction(orgId: string, driverId: string) {
-    const authClient = await createClient();
-    const { data: { user } } = await authClient.auth.getUser();
-    if (!user) return { status: 401, message: "Unauthorized" };
+    // The delete runs with the service role (bypasses RLS), so membership and
+    // tenant scoping must both be enforced here explicitly.
+    const access = await requireOrgMembership(orgId);
+    if (!access.authorized) {
+        return access.reason === "unauthenticated"
+            ? { status: 401, message: "Unauthorized" }
+            : { status: 403, message: "Forbidden" };
+    }
+
+    const { data: business } = await access.supabase
+        .from("businesses")
+        .select("id")
+        .eq("organization_id", orgId)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+    if (!business) return { status: 404, message: "Business not found" };
 
     const supabase = createServiceRoleClient();
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
         .from("drivers")
         .delete()
-        .eq("id", driverId);
+        .eq("id", driverId)
+        .eq("business_id", business.id)
+        .select("id");
 
     if (error) {
         return { status: 500, message: friendlyError(error.message) };
+    }
+    if (!deleted || deleted.length === 0) {
+        return { status: 404, message: "Driver not found" };
     }
 
     revalidatePath(`/org/${orgId}/drivers`);

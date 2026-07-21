@@ -1,11 +1,30 @@
 import { SignJWT, jwtVerify } from "jose";
 
-const JWT_SECRET_STRING =
-  process.env.JWT_SECRET ||
-  process.env.SUPABASE_SERVICE_KEY ||
-  "default-secret-driver-key-123456789";
+/**
+ * Driver tokens are the only credential guarding the service-role-backed
+ * /api/driver/* endpoints, so the signing key must be dedicated (never reused
+ * DB key material) and must never fall back to a shipped default — a known
+ * secret would let anyone forge a token for any driver in any business.
+ *
+ * Resolved lazily: reading it at module load would break `next build`, which
+ * imports route modules without the runtime environment.
+ */
+let cachedSecret: Uint8Array | null = null;
 
-const JWT_SECRET = new TextEncoder().encode(JWT_SECRET_STRING);
+function getJwtSecret(): Uint8Array {
+  if (cachedSecret) return cachedSecret;
+
+  const secret = process.env.DRIVER_JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      "DRIVER_JWT_SECRET is missing or too short (min 32 chars). " +
+        "Generate one with: openssl rand -base64 48",
+    );
+  }
+
+  cachedSecret = new TextEncoder().encode(secret);
+  return cachedSecret;
+}
 
 export interface DriverJWTPayload {
   driverId: string;
@@ -21,7 +40,7 @@ export async function signDriverToken(payload: DriverJWTPayload): Promise<string
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d") // Driver logins are valid for 30 days
-    .sign(JWT_SECRET);
+    .sign(getJwtSecret());
 }
 
 /**
@@ -36,7 +55,7 @@ export async function verifyDriverToken(authHeader: string | null): Promise<Driv
   const token = authHeader.substring(7);
 
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     return {
       driverId: payload.driverId as string,
       businessId: payload.businessId as string,
