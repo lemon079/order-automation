@@ -7,7 +7,7 @@ export async function getBusinessSettings(orgId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('businesses')
-    .select('id, jazzcash_number')
+    .select('id, jazzcash_number, twilio_number')
     .eq('organization_id', orgId)
     .order('created_at', { ascending: true })
     .limit(1)
@@ -26,7 +26,11 @@ export async function getBusinessSettings(orgId: string) {
  * payment details. The business is resolved server-side from an org the caller
  * is verified to belong to.
  */
-export async function updateBusinessSettings(orgId: string, jazzcashNumber: string) {
+export async function updateBusinessSettings(
+  orgId: string,
+  jazzcashNumber: string,
+  whatsappNumber?: string,
+) {
   const access = await requireOrgMembership(orgId);
   if (!access.authorized) {
     throw new Error(
@@ -47,13 +51,33 @@ export async function updateBusinessSettings(orgId: string, jazzcashNumber: stri
     throw new Error('Business not found');
   }
 
+  const updates: { jazzcash_number: string | null; twilio_number?: string } = {
+    jazzcash_number: jazzcashNumber.trim() || null,
+  };
+
+  // The inbound webhook matches Twilio's `To` against this column, so store it
+  // in Twilio's own format ("whatsapp:+14155238886"). twilio_number is NOT NULL
+  // and UNIQUE, so an empty value is left untouched rather than nulled.
+  if (whatsappNumber !== undefined) {
+    const trimmed = whatsappNumber.trim();
+    if (trimmed) {
+      updates.twilio_number = trimmed.toLowerCase().startsWith('whatsapp:')
+        ? trimmed
+        : `whatsapp:${trimmed}`;
+    }
+  }
+
   const { error } = await supabase
     .from('businesses')
-    .update({ jazzcash_number: jazzcashNumber.trim() || null })
+    .update(updates)
     .eq('id', business.id)
     .eq('organization_id', orgId);
 
   if (error) {
+    // Most likely the UNIQUE constraint on twilio_number.
+    if (error.code === '23505') {
+      throw new Error('That WhatsApp number is already connected to another business.');
+    }
     throw new Error('Failed to update business settings');
   }
 }
