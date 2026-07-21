@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Order } from '@repo/shared';
-import { createBrowserClient } from '@repo/shared';
 import {
   Button,
   Input,
@@ -51,8 +50,11 @@ export default function DriverPage() {
   }, [token]);
 
   // Fetch orders when authenticated
+  const [refreshing, setRefreshing] = useState(false);
+
   const fetchOrders = useCallback(async () => {
     if (!token) return;
+    setRefreshing(true);
     try {
       console.log('[Driver] Fetching orders...');
       const data = await apiRequest<{ orders: Order[] }>('/api/driver/orders', {}, token);
@@ -60,6 +62,8 @@ export default function DriverPage() {
       setOrders(data.orders || []);
     } catch (e) {
       console.error('[Driver] Failed to fetch orders:', e);
+    } finally {
+      setRefreshing(false);
     }
   }, [token]);
 
@@ -68,27 +72,37 @@ export default function DriverPage() {
     if (token) fetchOrders();
   }, [token, fetchOrders]);
 
-  // Supabase Realtime — listen for new/updated orders assigned to this driver
+  // Poll for new/updated orders.
+  //
+  // This used to be a Supabase Realtime subscription, which could never work:
+  // the driver app authenticates with its own PIN-issued JWT, not Supabase
+  // Auth, so it holds only the anon key. Every RLS policy on `orders` is
+  // TO authenticated, so an anon client reads zero rows — and postgres_changes
+  // enforces RLS. The channel connected and then silently never fired.
+  //
+  // Orders reach the driver through /api/driver/orders, which is service-role
+  // backed and authenticates the driver JWT, so polling it works.
   useEffect(() => {
-    if (!driver) return;
+    if (!token) return;
 
-    const supabase = createBrowserClient();
-    const channel = supabase
-      .channel('driver-orders-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders', filter: `assigned_driver_id=eq.${driver.id}` },
-        () => {
-          // Refetch the full order list on any change to orders assigned to us
-          fetchOrders();
-        },
-      )
-      .subscribe();
+    const POLL_MS = 20000;
+    const interval = setInterval(() => {
+      // Skip while backgrounded — a phone in a pocket should not keep polling.
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchOrders();
+    }, POLL_MS);
+
+    // Catch up immediately when the driver returns to the app.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchOrders();
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [driver, fetchOrders]);
+  }, [token, fetchOrders]);
 
   // Refresh pending queue state
   useEffect(() => {
@@ -133,6 +147,7 @@ export default function DriverPage() {
       pendingIds={pendingIds}
       onSelect={setSelectedOrder}
       onRefresh={fetchOrders}
+      refreshing={refreshing}
       onLogout={async () => {
         await clearToken();
         await clearDriverData();
@@ -221,7 +236,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, driver: DriverData)
 
 // ─── DELIVERIES LIST ────────────────────────────────────
 function DeliveriesList({
-  orders, driver, pendingIds, onSelect, onRefresh, onLogout,
+  orders, driver, pendingIds, onSelect, onRefresh, onLogout, refreshing = false,
 }: {
   orders: Order[];
   driver: DriverData;
@@ -229,6 +244,7 @@ function DeliveriesList({
   onSelect: (id: string) => void;
   onRefresh: () => void;
   onLogout: () => void;
+  refreshing?: boolean;
 }) {
   return (
     <div className="min-h-screen bg-background pb-12">
@@ -238,8 +254,15 @@ function DeliveriesList({
           <p className="text-muted-foreground text-xs">{orders.length} active {orders.length === 1 ? 'delivery' : 'deliveries'}</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={onRefresh} className="h-9 px-3">
-            ↻
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh deliveries"
+            className="h-9 px-3"
+          >
+            <span className={refreshing ? 'inline-block animate-spin' : 'inline-block'}>↻</span>
           </Button>
           <Button variant="destructive" size="sm" onClick={onLogout} className="h-9 px-3">
             Logout

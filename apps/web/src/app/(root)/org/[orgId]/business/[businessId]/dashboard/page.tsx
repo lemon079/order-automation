@@ -4,12 +4,12 @@ import DashboardClient from './dashboard-client';
 export default async function DashboardPage({ params }: { params: Promise<{ orgId: string; businessId: string }> }) {
     const supabase = await createClient();
     
-    const [{ orgId }, { data: { user } }] = await Promise.all([
+    const [{ orgId, businessId }, { data: { user } }] = await Promise.all([
         params,
         supabase.auth.getUser()
     ]);
 
     return (
-        <DashboardClient orgId={orgId} userEmail={user?.email || ''} />
+        <DashboardClient orgId={orgId} businessId={businessId} userEmail={user?.email || ''} />
     );
 }

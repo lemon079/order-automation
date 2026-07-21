@@ -90,6 +90,7 @@ function statusConfig(status: string) {
 
 interface DashboardClientProps {
   orgId: string;
+  businessId: string;
   userEmail: string;
 }
 
@@ -108,7 +109,7 @@ interface AssignmentRecord {
   drivers?: { name: string } | null;
 }
 
-export default function DashboardClient({ orgId, userEmail }: DashboardClientProps) {
+export default function DashboardClient({ orgId, businessId, userEmail }: DashboardClientProps) {
   const supabase = createBrowserClient();
   const queryClient = useQueryClient();
 
@@ -123,24 +124,30 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
     return () => clearInterval(interval);
   }, []);
 
+  // businessId now comes from the route. It used to be re-derived as "the org's
+  // first business", so on /org/X/business/Y/dashboard the board silently showed
+  // business X-first's data instead of Y's.
   const { data: businessData } = useQuery({
-    queryKey: ["business", orgId],
+    queryKey: ["business", orgId, businessId],
     queryFn: () => getBusinessForOrg(orgId),
   });
-
-  const businessId = businessData?.id ?? null;
+  const businessName = businessData?.name ?? null;
 
   // Fetch orders
   const { data: ordersData, isLoading: ordersLoading, refetch: refetchOrders } = useOrders({ orgId });
 
   // Fetch drivers
   const { data: driversData, isLoading: driversLoading, refetch: refetchDrivers } = useQuery({
-    queryKey: ["drivers", orgId],
+    queryKey: ["drivers", orgId, businessId],
     queryFn: async () => {
-      const res = await apiClient.get<{ drivers: Driver[] }>(`/api/drivers?orgId=${orgId}`);
+      // Scope to the business in the URL — without it the API falls back to the
+      // org's first business, which is the wrong tenant once there are two.
+      const res = await apiClient.get<{ drivers: Driver[] }>(
+        `/api/drivers?orgId=${orgId}&businessId=${businessId}`
+      );
       return res.data;
     },
-    enabled: !!orgId,
+    enabled: !!orgId && !!businessId,
   });
 
   const drivers = driversData?.drivers || [];
@@ -322,7 +329,7 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card p-6 rounded-xl border shadow-sm">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-            {businessData?.name || "Business Dashboard"}
+            {businessName || "Business Dashboard"}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Real-time delivery coordination hub · {userEmail}
