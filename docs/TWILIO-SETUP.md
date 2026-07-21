@@ -59,19 +59,14 @@ Both existing businesses currently hold placeholder values
 Threads are keyed `businessId:phone`, so the same customer messaging two
 businesses gets two independent conversations.
 
-**Drivers** close deliveries by replying from their registered WhatsApp
-number:
+**Drivers** do not use WhatsApp to complete deliveries. They open the driver
+app (`apps/driver`), which lists the orders assigned to them, and tap
+**Mark Delivered** — that calls `PATCH /api/driver/orders/[id]`, which stamps
+`assignments.delivered_at` and sends the customer their confirmation.
 
-```
-DONE 44
-```
-
-The driver is matched on `drivers.whatsapp_number` or `phone_number` within
-that business. The order must be assigned to them, and the transition is
-checked against the shared lifecycle map. On success the driver gets a
-confirmation, `assignments.delivered_at` is stamped, and the customer is
-notified. Any other message from a driver number gets usage help rather than
-being fed to the ordering agent.
+If a driver does message the business number, they get a short reply pointing
+them at the app. That check exists so a driver's message is never handed to
+the customer ordering agent, which would try to sell them something.
 
 ## Security notes
 

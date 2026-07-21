@@ -338,10 +338,15 @@ function OrderDetail({
     setError('');
 
     const { submitAction } = await import('@/lib/queue');
-    await submitAction({ orderId: order.id, status }, token);
+    const result = await submitAction({ orderId: order.id, status }, token);
 
-    // Optimistic update
-    setOrder(prev => prev ? { ...prev, status } : prev);
+    if (result.outcome === 'rejected') {
+      // The server refused the change, so do NOT show it as applied.
+      setError(result.message);
+    } else {
+      // 'sent', or queued offline and will sync — show it as applied.
+      setOrder(prev => prev ? { ...prev, status } : prev);
+    }
     setActing(false);
   };
 

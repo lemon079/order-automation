@@ -3,7 +3,6 @@ import twilio from 'twilio';
 import { getAppGraph } from '@/lib/agent/graph';
 import { HumanMessage } from '@langchain/core/messages';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { canTransitionTo, type OrderStatus } from '@repo/shared';
 
 // Created lazily so `next build` can import this route without Twilio creds.
 let _twilioClient: ReturnType<typeof twilio> | null = null;
@@ -74,12 +73,16 @@ async function resolveBusiness(to: string) {
 }
 
 /**
- * Drivers close out deliveries by replying "DONE 44" on WhatsApp.
- * Returns true when the message was a driver command and has been handled.
+ * Drivers and customers share one inbound number, so a message from a driver
+ * must not be handed to the customer ordering agent — it would try to sell them
+ * something.
+ *
+ * Drivers complete deliveries with the "Mark Delivered" button in the driver
+ * app, not over WhatsApp; this just points them there.
+ * Returns true when the sender was a driver and the message has been handled.
  */
-async function handleDriverCommand(
+async function handleDriverMessage(
   from: string,
-  body: string,
   business: { id: string; name: string; twilio_number: string }
 ): Promise<boolean> {
   const supabase = getSupabase();
@@ -87,7 +90,7 @@ async function handleDriverCommand(
 
   const { data: driver } = await supabase
     .from('drivers')
-    .select('id, name, is_active')
+    .select('id, name')
     .eq('business_id', business.id)
     .or(`whatsapp_number.eq.${phone},phone_number.eq.${phone}`)
     .limit(1)
@@ -95,92 +98,11 @@ async function handleDriverCommand(
 
   if (!driver) return false;
 
-  const replyFrom = process.env.TWILIO_WHATSAPP_NUMBER || business.twilio_number;
-  const match = /^\s*done\s*#?\s*(\d+)\s*$/i.exec(body || '');
-
-  if (!match) {
-    await sendWhatsApp(
-      from,
-      `Hi ${driver.name}! To close a delivery, reply *DONE <order number>* — for example: DONE 44`,
-      replyFrom
-    );
-    return true;
-  }
-
-  if (!driver.is_active) {
-    await sendWhatsApp(from, `Your driver account is inactive. Please contact ${business.name}.`, replyFrom);
-    return true;
-  }
-
-  const orderNumber = Number(match[1]);
-  const { data: order } = await supabase
-    .from('orders')
-    .select('id, status, order_number, customer_name, customer_phone')
-    .eq('business_id', business.id)
-    .eq('order_number', orderNumber)
-    .eq('assigned_driver_id', driver.id)
-    .limit(1)
-    .maybeSingle();
-
-  if (!order) {
-    await sendWhatsApp(
-      from,
-      `Order #${orderNumber} is not assigned to you, or does not exist. Check the number and try again.`,
-      replyFrom
-    );
-    return true;
-  }
-
-  if (order.status === 'delivered') {
-    await sendWhatsApp(from, `Order #${orderNumber} is already marked delivered. Nothing to do.`, replyFrom);
-    return true;
-  }
-
-  if (!canTransitionTo(order.status as OrderStatus, 'delivered')) {
-    await sendWhatsApp(
-      from,
-      `Order #${orderNumber} cannot be completed from its current state (${order.status}).`,
-      replyFrom
-    );
-    return true;
-  }
-
-  const { error: updErr } = await supabase
-    .from('orders')
-    .update({ status: 'delivered' })
-    .eq('id', order.id)
-    .eq('assigned_driver_id', driver.id);
-
-  if (updErr) {
-    console.error('[webhook] failed to mark delivered:', updErr.message);
-    await sendWhatsApp(from, `Could not update order #${orderNumber}. Please try again.`, replyFrom);
-    return true;
-  }
-
-  const { error: asgErr } = await supabase
-    .from('assignments')
-    .update({ delivered_at: new Date().toISOString() })
-    .eq('order_id', order.id)
-    .eq('driver_id', driver.id)
-    .is('delivered_at', null);
-
-  if (asgErr) {
-    console.error('[webhook] failed to stamp delivered_at:', asgErr.message);
-  }
-
-  await sendWhatsApp(from, `✅ Order #${orderNumber} marked delivered. Thank you, ${driver.name}!`, replyFrom);
-
-  if (order.customer_phone) {
-    try {
-      await sendWhatsApp(
-        order.customer_phone,
-        `🎉 *Your order has been delivered!*\n\nHi ${order.customer_name || 'there'}, order #${orderNumber} from ${business.name} has been delivered. Thank you for ordering!`,
-        replyFrom
-      );
-    } catch (err) {
-      console.error('[webhook] customer delivery notification failed:', err);
-    }
-  }
+  await sendWhatsApp(
+    from,
+    `Hi ${driver.name}! Please use the ${business.name} driver app to view your deliveries and mark them delivered.`,
+    process.env.TWILIO_WHATSAPP_NUMBER || business.twilio_number
+  );
 
   return true;
 }
@@ -196,9 +118,7 @@ async function processWhatsAppMessage(from: string, body: string, to: string) {
       return;
     }
 
-    // Drivers and customers share one inbound number, so check for a driver
-    // command before handing the message to the customer ordering agent.
-    if (await handleDriverCommand(from, body, business)) return;
+    if (await handleDriverMessage(from, business)) return;
 
     console.log(`Processing message from ${from} for business ${business.id}...`);
 

@@ -80,21 +80,29 @@ export function initQueueDrain(): void {
   });
 }
 
+export type SubmitResult =
+  /** The server accepted the change. */
+  | { outcome: 'sent' }
+  /** Offline or server error — stored locally and retried later. */
+  | { outcome: 'queued' }
+  /** The server refused it (e.g. the order is no longer in a state that allows this). */
+  | { outcome: 'rejected'; message: string };
+
 /** Try online first, fall back to queue */
 export async function submitAction(
   action: Omit<QueuedAction, 'queuedAt'>,
   token: string | null,
-): Promise<boolean> {
+): Promise<SubmitResult> {
   if (!token) {
     await enqueue(action);
-    return false;
+    return { outcome: 'queued' };
   }
 
   try {
     const status = await Network.getStatus();
     if (!status.connected) {
       await enqueue(action);
-      return false;
+      return { outcome: 'queued' };
     }
 
     const res = await fetch(`${API_URL}/api/driver/orders/${action.orderId}`, {
@@ -106,14 +114,29 @@ export async function submitAction(
       body: JSON.stringify({ status: action.status }),
     });
 
+    // 5xx is transient — worth retrying later.
     if (res.status >= 500) {
       await enqueue(action);
-      return false;
+      return { outcome: 'queued' };
     }
 
-    return true;
+    // A 4xx will never succeed on retry (the order was cancelled, reassigned,
+    // or already delivered). Surface it instead of queueing it forever — and
+    // never let the caller show an optimistic "delivered" for it.
+    if (!res.ok) {
+      let message = 'Could not update this order.';
+      try {
+        const data = await res.json();
+        if (data?.error) message = String(data.error);
+      } catch {
+        /* keep the default message */
+      }
+      return { outcome: 'rejected', message };
+    }
+
+    return { outcome: 'sent' };
   } catch {
     await enqueue(action);
-    return false;
+    return { outcome: 'queued' };
   }
 }
