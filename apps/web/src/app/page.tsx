@@ -49,10 +49,6 @@ export default async function LandingPage() {
             </div>
             <span>{content.app.name}</span>
           </div>
-          <nav className="hidden md:flex gap-6 text-sm font-medium">
-            <Link href={`#${c.features.sectionId}`} className="hover:text-primary transition-colors">{c.nav.features}</Link>
-            <Link href="/signin" className="hover:text-primary transition-colors">{c.nav.admin}</Link>
-          </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Button size="sm" asChild>

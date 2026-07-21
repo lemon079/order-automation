@@ -9,10 +9,6 @@ import {
   RefreshCw,
   User,
   Bot,
-  Info,
-  CheckCircle2,
-  AlertCircle,
-  Database,
 } from "lucide-react";
 
 export default function AgentTestPage() {
@@ -141,7 +137,6 @@ export default function AgentTestPage() {
     };
   };
 
-  const state = getExtractedState();
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)] gap-4 md:gap-6">
@@ -273,125 +268,6 @@ export default function AgentTestPage() {
           </form>
         </div>
 
-        {/* State Monitor Sidebar Panel (2 cols) */}
-        <div className="lg:col-span-2 flex flex-col border rounded-xl overflow-hidden bg-card text-card-foreground shadow-xs">
-          <div className="px-4 py-3 bg-muted/40 border-b flex items-center gap-2">
-            <Database className="size-4 text-primary" />
-            <h3 className="font-semibold text-sm">Internal State Monitor</h3>
-          </div>
-
-          <div className="flex-1 p-4 space-y-6 overflow-y-auto">
-            {/* Customer Details Box */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Extracted Customer Profile
-              </h4>
-              <div className="space-y-2.5 border rounded-lg p-3 bg-muted/10">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground font-medium">Name:</span>
-                  <span className="font-semibold text-card-foreground">
-                    {state.customerName}
-                  </span>
-                </div>
-                <div className="border-t pt-2.5 flex flex-col gap-1 text-sm">
-                  <span className="text-muted-foreground font-medium">Delivery Address:</span>
-                  <span className="font-medium text-card-foreground break-all leading-tight">
-                    {state.deliveryAddress}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Inventory Checks List */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Checked Inventory Items
-              </h4>
-              <div className="border rounded-lg p-3 bg-muted/10">
-                {state.inventorySearches.length === 0 ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Info className="size-4 shrink-0" />
-                    No catalog searches executed yet.
-                  </div>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {state.inventorySearches.map((item, idx) => (
-                      <li key={idx} className="flex items-center gap-2 text-xs text-card-foreground">
-                        <span className="size-1.5 rounded-full bg-primary shrink-0" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            {/* Order Details List */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Order Items & Quantity
-              </h4>
-              <div className="border rounded-lg p-3 bg-muted/10">
-                {state.items.length === 0 ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Info className="size-4 shrink-0" />
-                    No items finalized in the order.
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {state.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center text-sm">
-                        <span className="font-medium text-card-foreground">{item.name}</span>
-                        <span className="font-semibold text-primary">Quantity: {item.quantity}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Order Confirmation Status */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Finalization Status
-              </h4>
-              <div
-                className={`flex items-center gap-3 border rounded-lg p-3.5 ${
-                  state.isFinalized
-                    ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400"
-                    : "bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400"
-                }`}
-              >
-                {state.isFinalized ? (
-                  <>
-                    <CheckCircle2 className="size-5 shrink-0" />
-                    <div className="text-xs">
-                      <p className="font-semibold">Order Finalized</p>
-                      <p className="opacity-90">Order successfully created on the Kanban Board.</p>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle className="size-5 shrink-0" />
-                    <div className="text-xs">
-                      <p className="font-semibold">Awaiting Finalization</p>
-                      <p className="opacity-90">
-                        Ask for Name, Address, and Items to trigger dashboard finalization.
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 border-t bg-muted/30 text-xs text-muted-foreground flex gap-2 items-start leading-tight">
-            <Info className="size-4 shrink-0 text-primary" />
-            <p>
-              Under the hood, these values are parsed in real-time from the agent&apos;s tool call logs.
-            </p>
-          </div>
-        </div>
       </div>
     </div>
   );

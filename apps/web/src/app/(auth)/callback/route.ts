@@ -25,9 +25,19 @@ export async function GET(request: Request) {
               .limit(1)
               .maybeSingle()
           : { data: null };
-        next = orgMember?.organization_id
-          ? `/org/${orgMember.organization_id}/dashboard`
-          : "/onboarding";
+
+        // Dashboard routes are business-scoped — a bare /org/{id}/dashboard 404s.
+        next = "/onboarding";
+        if (orgMember?.organization_id) {
+          const orgId = orgMember.organization_id;
+          const { data: biz } = await supabase
+            .from("businesses")
+            .select("id")
+            .eq("organization_id", orgId)
+            .limit(1)
+            .maybeSingle();
+          if (biz?.id) next = `/org/${orgId}/business/${biz.id}/dashboard`;
+        }
       }
 
       const forwardedHost = request.headers.get("x-forwarded-host");

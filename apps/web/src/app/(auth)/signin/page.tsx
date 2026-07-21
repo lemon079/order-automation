@@ -46,9 +46,19 @@ export default function SignInPage() {
                 .select('organization_id')
                 .limit(1);
 
-            const destination = orgs && orgs.length > 0
-                ? `/org/${orgs[0].organization_id}/dashboard`
-                : ROUTES.onboarding;
+            // Dashboard routes are business-scoped, so resolve the business too —
+            // a bare /org/{id}/dashboard does not exist and would 404.
+            let destination: string = ROUTES.onboarding;
+            if (orgs && orgs.length > 0) {
+                const orgId = orgs[0].organization_id;
+                const { data: biz } = await supabase
+                    .from('businesses')
+                    .select('id')
+                    .eq('organization_id', orgId)
+                    .limit(1)
+                    .maybeSingle();
+                if (biz?.id) destination = ROUTES.dashboard(orgId, biz.id);
+            }
 
             router.push(destination);
             router.refresh();

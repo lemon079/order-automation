@@ -105,13 +105,32 @@ export async function updateSession(request: NextRequest) {
       return supabaseResponse;
     }
 
-    // Case B: User HAS organization(s)
-    if (isOnboardingRoute || isAuthRoute) {
+    // Resolve the real dashboard path — routes are scoped to a business, so a
+    // bare /org/{id}/dashboard does not exist and would 404.
+    const resolveDashboardPath = async (
+      orgId: string | null,
+    ): Promise<string> => {
+      if (!orgId) return "/onboarding";
+      const { data: biz } = await supabase
+        .from("businesses")
+        .select("id")
+        .eq("organization_id", orgId)
+        .limit(1)
+        .maybeSingle();
+      return biz?.id
+        ? `/org/${orgId}/business/${biz.id}/dashboard`
+        : "/onboarding";
+    };
+
+    // Case B: User HAS organization(s).
+    // Only bounce them off the AUTH pages — /onboarding must stay reachable so
+    // an existing user can create an additional business.
+    if (isAuthRoute) {
       if (request.method !== "GET") {
         return supabaseResponse;
       }
       const url = request.nextUrl.clone();
-      url.pathname = `/org/${activeOrgId}/dashboard`;
+      url.pathname = await resolveDashboardPath(activeOrgId);
       return NextResponse.redirect(url);
     }
 
@@ -127,7 +146,7 @@ export async function updateSession(request: NextRequest) {
           return new NextResponse("Forbidden", { status: 403 });
         }
         const url = request.nextUrl.clone();
-        url.pathname = `/org/${activeOrgId}/dashboard`;
+        url.pathname = await resolveDashboardPath(activeOrgId);
         return NextResponse.redirect(url);
       }
     }
