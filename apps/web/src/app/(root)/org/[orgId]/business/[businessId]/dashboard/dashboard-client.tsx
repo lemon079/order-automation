@@ -47,7 +47,8 @@ import {
 } from "./dashboard-helpers";
 import { formatDistanceToNow } from "date-fns";
 import { getStatusColorClasses } from "@/lib/order-status";
-import { ORDER_STATUS_CONFIG } from "@/lib/constants";
+import Link from "next/link";
+import { ORDER_STATUS_CONFIG, ROUTES } from "@/lib/constants";
 import { formatPKR } from "@/lib/format";
 import { getBusinessForOrg, getOrderAssignments } from "@/app/actions/dashboard";
 
@@ -354,6 +355,26 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
           </Button>
         </div>
       </div>
+
+      {/* Orders keep arriving whether or not anyone can deliver them, and the
+          customer has already been told the order is confirmed — so make the
+          cause visible rather than leaving a row of dead Assign buttons. */}
+      {!driversLoading && drivers.length === 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/40">
+          <div className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
+            <Truck className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              <strong className="font-semibold">No drivers yet.</strong> Orders will keep
+              arriving and stay in Pending, but none can be dispatched until you add a driver.
+            </span>
+          </div>
+          {businessId && (
+            <Button asChild size="sm" className="shrink-0">
+              <Link href={ROUTES.drivers(orgId, businessId)}>Add a driver</Link>
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Main Grid Layout */}
       <div className="grid grid-cols-1 gap-6">
@@ -670,16 +691,28 @@ export default function DashboardClient({ orgId, userEmail }: DashboardClientPro
                           : "Unassigned"}
                       </Button>
                     </DropdownMenuTrigger>
-                    {selectedOrder.status !== "delivered" && selectedOrder.status !== "cancelled" && (
+                    {!isTerminal && (
                       <DropdownMenuContent align="end">
-                        {drivers.map((driver) => (
-                          <DropdownMenuItem
-                            key={driver.id}
-                            onClick={() => handleAssignDriver(selectedOrder.id, driver.id)}
-                          >
-                            {driver.name} ({driver.active_order_count} active)
-                          </DropdownMenuItem>
-                        ))}
+                        {drivers.length === 0 ? (
+                          businessId ? (
+                            <DropdownMenuItem asChild>
+                              <Link href={ROUTES.drivers(orgId, businessId)}>
+                                No drivers yet — add one
+                              </Link>
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem disabled>No drivers yet</DropdownMenuItem>
+                          )
+                        ) : (
+                          drivers.map((driver) => (
+                            <DropdownMenuItem
+                              key={driver.id}
+                              onClick={() => handleAssignDriver(selectedOrder.id, driver.id)}
+                            >
+                              {driver.name} ({driver.active_order_count} active)
+                            </DropdownMenuItem>
+                          ))
+                        )}
                       </DropdownMenuContent>
                     )}
                   </DropdownMenu>
@@ -895,23 +928,36 @@ function OrderCard({
           onClick={(e) => e.stopPropagation()} // Prevent card click opening sheet
         >
           {order.status === "pending" && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" disabled={isProcessing} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
-                  {isProcessing ? "Processing..." : "Assign Driver"}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-[220px] overflow-y-auto">
-                {drivers.map((driver) => (
-                  <DropdownMenuItem
-                    key={driver.id}
-                    onClick={() => onAssignDriver?.(driver.id)}
-                  >
-                    {driver.name} ({driver.active_order_count} active)
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            drivers.length === 0 ? (
+              // Opening a dropdown onto an empty list tells the user nothing.
+              // Say why the action is unavailable instead.
+              <Button
+                size="sm"
+                disabled
+                className="w-full font-semibold"
+                title="This business has no drivers yet"
+              >
+                No drivers to assign
+              </Button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" disabled={isProcessing} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+                    {isProcessing ? "Processing..." : "Assign Driver"}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="max-h-[220px] overflow-y-auto">
+                  {drivers.map((driver) => (
+                    <DropdownMenuItem
+                      key={driver.id}
+                      onClick={() => onAssignDriver?.(driver.id)}
+                    >
+                      {driver.name} ({driver.active_order_count} active)
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
           )}
 
           {order.status === "assigned" && onNextStatus && (
