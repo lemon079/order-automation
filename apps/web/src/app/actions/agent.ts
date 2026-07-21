@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@repo/shared/supabase/server";
+import { requireOrgMembership } from "@/lib/auth/org-access";
 import { getAppGraph } from "@/lib/agent/graph";
 import { HumanMessage, BaseMessage } from "@langchain/core/messages";
 
@@ -40,12 +41,40 @@ function serializeMessages(messages: BaseMessage[]): SerializedMessage[] {
 }
 
 export async function sendMessageToAgent(
+  orgId: string,
   businessId: string,
   text: string,
   threadId: string
 ) {
   try {
-    const config = { configurable: { thread_id: threadId, business_id: businessId } };
+    // This action drives the real agent (it can create orders), so the caller
+    // must be verified against the org rather than trusted to send its own
+    // businessId.
+    const access = await requireOrgMembership(orgId);
+    if (!access.authorized) {
+      return { success: false, error: "Forbidden" };
+    }
+
+    const supabase = await createClient();
+    const { data: business } = await supabase
+      .from("businesses")
+      .select("id")
+      .eq("id", businessId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+
+    if (!business) {
+      return { success: false, error: "Business not found" };
+    }
+
+    // Namespace the client-supplied thread id by business so a caller cannot
+    // read or resume another tenant's conversation by guessing a thread id.
+    const config = {
+      configurable: {
+        thread_id: `test:${businessId}:${threadId}`,
+        business_id: businessId,
+      },
+    };
 
     // 2. Build graph input with state fields
     const input = {

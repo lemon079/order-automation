@@ -42,7 +42,7 @@ export default function AgentTestPage() {
     // Fetch initial history (or send empty request to get greeting)
     const initHistory = async () => {
       setLoading(true);
-      const res = await sendMessageToAgent(businessId, "Hello", threadId);
+      const res = await sendMessageToAgent(orgId, businessId, "Hello", threadId);
       if (res.success && res.messages) {
         setMessages(res.messages);
       }
@@ -73,7 +73,7 @@ export default function AgentTestPage() {
     setLoading(true);
 
     try {
-      const res = await sendMessageToAgent(businessId, userText, threadId);
+      const res = await sendMessageToAgent(orgId, businessId, userText, threadId);
       if (res.success && res.messages) {
         setMessages(res.messages);
       } else {

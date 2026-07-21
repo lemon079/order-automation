@@ -34,7 +34,7 @@ export function BusinessSettings({ orgId }: { orgId: string }) {
         if (!businessId) { toast.error('No business found for this organization.'); return; }
         setBusinessSaving(true);
         try {
-            await updateBusinessSettings(businessId, jazzcashNumber);
+            await updateBusinessSettings(orgId, jazzcashNumber);
             toast.success('Payment settings saved.');
         } catch (error) {
             toast.error('Failed to save the JazzCash number. Please try again.');

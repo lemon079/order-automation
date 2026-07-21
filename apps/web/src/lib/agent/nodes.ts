@@ -12,8 +12,10 @@ export const initializeContext = async (
   state: typeof AgentState.State,
   config?: RunnableConfig
 ) => {
-  // If business context is already loaded, pass through
-  if (state.business_context) {
+  // Pass through only if the cached context belongs to the business this turn
+  // is for. A stale context would make the agent greet as the wrong business
+  // while orders are written against state.business_id.
+  if (state.business_context && state.context_business_id === state.business_id) {
     return {};
   }
 
@@ -34,6 +36,7 @@ export const initializeContext = async (
               type: parsed.type,
               tone: parsed.tone,
             },
+            context_business_id: state.business_id,
             stage: state.stage === "greeting" ? "greeting" : state.stage,
           };
         }

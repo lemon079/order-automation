@@ -41,6 +41,14 @@ export const AgentState = Annotation.Root({
     default: () => null,
   }),
 
+  // Which business the cached business_context was fetched for. Lets
+  // initializeContext detect a stale context instead of greeting the customer
+  // as the wrong business.
+  context_business_id: Annotation<string>({
+    reducer: (_prev, next) => next,
+    default: () => "",
+  }),
+
   // Items the customer has mentioned so far (populated by the LLM)
   extracted_items: Annotation<ExtractedItem[] | null>({
     reducer: (_prev, next) => next,

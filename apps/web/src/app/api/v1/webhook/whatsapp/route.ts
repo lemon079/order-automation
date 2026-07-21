@@ -52,7 +52,16 @@ async function processWhatsAppMessage(from: string, body: string, to: string) {
     
     console.log(`Processing message from ${from} for business ${businessId}...`);
     
-    const config = { configurable: { thread_id: from, business_id: businessId } };
+    // Scope the thread to the business as well as the customer. Keying on the
+    // phone number alone meant a customer who messaged business A and then
+    // business B resumed A's entire history — the agent would greet as A while
+    // orders were written against B.
+    const config = {
+      configurable: {
+        thread_id: `${businessId}:${from}`,
+        business_id: businessId,
+      },
+    };
     
     const input = {
       messages: [
