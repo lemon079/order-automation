@@ -14,7 +14,10 @@ vi.mock('@/lib/auth/driver-jwt', () => ({
 }));
 
 // Mock Twilio
-const mockCreateMessage = vi.fn();
+const { mockCreateMessage } = vi.hoisted(() => ({
+  mockCreateMessage: vi.fn(),
+}));
+
 vi.mock('twilio', () => ({
   default: vi.fn(() => ({
     messages: {
@@ -89,7 +92,7 @@ describe('PATCH /api/driver/orders/[id]', () => {
               });
             } else {
               return Promise.resolve({
-                data: { id: '123', status: 'delivered' },
+                data: { id: '123', order_number: 101, status: 'delivered', business_id: 'b1', customer_phone: '123', customer_name: 'Test' },
                 error: null,
               });
             }
@@ -135,6 +138,7 @@ describe('PATCH /api/driver/orders/[id]', () => {
     const req = createMockRequest({ status: 'delivered' });
     
     const response = await PATCH(req, { params: Promise.resolve({ id: '123' }) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     
     expect(response.status).toBe(200);
     

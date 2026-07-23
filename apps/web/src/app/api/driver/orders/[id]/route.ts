@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { canTransitionTo, type OrderStatus } from "@repo/shared";
 import { verifyDriverToken } from "@/lib/auth/driver-jwt";
+import { sendOrderStatusWhatsAppNotification } from "@/lib/notifications/whatsapp-order-status";
 
 // GET /api/driver/orders/[id] - Get details for an assigned order
 export async function GET(
@@ -220,44 +221,18 @@ export async function PATCH(
       if (asgError) {
         console.error("[Driver Order Update API] Error updating delivered_at:", asgError);
       }
+    }
 
-      // 4. Trigger Outbound WhatsApp Confirmation to Customer
-      if (order.business_id) {
-        // Fetch business details to get Twilio number
-        const { data: business } = await supabase
-          .from("businesses")
-          .select("name, twilio_number")
-          .eq("id", order.business_id)
-          .single();
-
-        if (business) {
-          const accountSid = process.env.TWILIO_ACCOUNT_SID;
-          const authToken = process.env.TWILIO_AUTH_TOKEN;
-          const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER || business.twilio_number;
-
-          const customerMsg = `🎉 *Your order has been delivered!*
-
-Hi ${order.customer_name || "Customer"}, driver ${driverToken.name} has marked your order #${order.order_number} as delivered. Thank you for ordering! 🌸`;
-
-          if (accountSid && authToken && fromNumber) {
-            try {
-              const twilioModule = await import("twilio");
-              const twilioClient = (twilioModule.default || twilioModule) as (sid: string, token: string) => import('twilio').Twilio;
-              const client = twilioClient(accountSid, authToken);
-              await client.messages.create({
-                body: customerMsg,
-                from: fromNumber.startsWith("whatsapp:") ? fromNumber : `whatsapp:${fromNumber}`,
-                to: `whatsapp:${order.customer_phone}`,
-              });
-              console.log(`[Driver Order Update API] Outbound customer notification sent to: ${order.customer_phone}`);
-            } catch (err) {
-              console.error("[Driver Order Update API] Failed to send outbound customer notification:", err);
-            }
-          } else {
-            console.log(`[Driver Order Update API] (Twilio credentials/number missing) Notification content:`, customerMsg);
-          }
-        }
-      }
+    // 4. Trigger Outbound WhatsApp Notification to Customer for status changes
+    if (order.status !== status) {
+      await sendOrderStatusWhatsAppNotification({
+        orderId: id,
+        newStatus: status as OrderStatus,
+        previousStatus: order.status as OrderStatus,
+        driverName: driverToken.name,
+      }).catch((err) => {
+        console.error("[Driver Order Update API] Outbound notification error:", err);
+      });
     }
 
     return NextResponse.json(updatedOrder);

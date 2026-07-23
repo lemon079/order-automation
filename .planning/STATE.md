@@ -70,6 +70,12 @@ Recent decisions affecting current work:
   earlier "flat is canonical" call.) Catalog CRUD is no longer present — re-add
   under org routes if needed.
 
+### Quick Tasks Completed
+
+| Task | Description | Date |
+|------|-------------|------|
+| Assigned WhatsApp notification update | Updated assigned WhatsApp notification format to '[driver name] will get you your order' and included driver phone number | 2026-07-23 |
+
 ### Pending Todos
 
 None yet.

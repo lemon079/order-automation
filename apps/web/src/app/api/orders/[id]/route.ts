@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient as createServerClient } from "@repo/shared/supabase/server";
 import { ORDER_TRANSITIONS, type OrderStatus } from "@repo/shared";
+import { sendOrderStatusWhatsAppNotification } from "@/lib/notifications/whatsapp-order-status";
 
 /** Matches the orders_status_check constraint in the DB. */
 const ORDER_STATUSES = [
@@ -212,6 +213,16 @@ export async function PATCH(
           insertAssignmentError,
         );
       }
+    }
+
+    if (updates.status && updates.status !== order.status) {
+      await sendOrderStatusWhatsAppNotification({
+        orderId: id,
+        newStatus: updates.status,
+        previousStatus: order.status as OrderStatus,
+      }).catch((err) => {
+        console.error("[PATCH Order] Outbound notification error:", err);
+      });
     }
 
     return NextResponse.json(data);
