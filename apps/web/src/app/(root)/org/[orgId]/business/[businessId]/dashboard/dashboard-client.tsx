@@ -11,6 +11,10 @@ import {
   Order,
   OrderStatus,
   OrderItem,
+  getNavigationUrl,
+  getNavigationUrlFor,
+  getLocationTrust,
+  describeLocationSource,
 } from "@repo/shared";
 import {
   Card,
@@ -26,6 +30,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   Separator,
+  LocationTrustBadge,
 } from "@repo/ui";
 import {
   MapPin,
@@ -41,7 +46,6 @@ import {
   CreditCard,
 } from "lucide-react";
 import {
-  getGoogleMapsUrl,
   canTransitionTo,
   getConnectionStatusColor,
 } from "./dashboard-helpers";
@@ -592,11 +596,30 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                 <div className="p-3 bg-muted/40 rounded-lg border space-y-4">
                   {selectedOrder.pickup_address && (
                     <div className="space-y-1">
-                      <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pickup Location</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pickup Location</div>
+                        <LocationTrustBadge
+                          trust={getLocationTrust({
+                            source: selectedOrder.pickup_source,
+                            precision: selectedOrder.pickup_precision,
+                            lat: selectedOrder.pickup_lat,
+                            lng: selectedOrder.pickup_lng,
+                          })}
+                          label={describeLocationSource(selectedOrder.pickup_source)}
+                        />
+                      </div>
                       <div className="text-sm text-foreground">{selectedOrder.pickup_address}</div>
-                      {getGoogleMapsUrl(selectedOrder.pickup_address) && (
+                      {getNavigationUrlFor({
+                        lat: selectedOrder.pickup_lat,
+                        lng: selectedOrder.pickup_lng,
+                        address: selectedOrder.pickup_address,
+                      }) && (
                         <a
-                          href={getGoogleMapsUrl(selectedOrder.pickup_address)}
+                          href={getNavigationUrlFor({
+                            lat: selectedOrder.pickup_lat,
+                            lng: selectedOrder.pickup_lng,
+                            address: selectedOrder.pickup_address,
+                          })}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1 font-medium"
@@ -609,11 +632,22 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
 
                   {selectedOrder.dropoff_address && (
                     <div className="space-y-1">
-                      <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Dropoff Destination</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Dropoff Destination</div>
+                        <LocationTrustBadge
+                          trust={getLocationTrust({
+                            source: selectedOrder.dropoff_source,
+                            precision: selectedOrder.dropoff_precision,
+                            lat: selectedOrder.dropoff_lat,
+                            lng: selectedOrder.dropoff_lng,
+                          })}
+                          label={describeLocationSource(selectedOrder.dropoff_source)}
+                        />
+                      </div>
                       <div className="text-sm text-foreground">{selectedOrder.dropoff_address}</div>
-                      {getGoogleMapsUrl(selectedOrder.dropoff_address) && (
+                      {getNavigationUrl(selectedOrder) && (
                         <a
-                          href={getGoogleMapsUrl(selectedOrder.dropoff_address)}
+                          href={getNavigationUrl(selectedOrder)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1 font-medium"
@@ -915,7 +949,18 @@ function OrderCard({
         {order.dropoff_address && (
           <div className="text-xs text-muted-foreground line-clamp-2 flex items-start gap-1">
             <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
-            <span className="truncate">{order.dropoff_address}</span>
+            <span className="truncate flex-1">{order.dropoff_address}</span>
+            <LocationTrustBadge
+              showLabel={false}
+              className="shrink-0"
+              trust={getLocationTrust({
+                source: order.dropoff_source,
+                precision: order.dropoff_precision,
+                lat: order.dropoff_lat,
+                lng: order.dropoff_lng,
+              })}
+              label={describeLocationSource(order.dropoff_source)}
+            />
           </div>
         )}
 

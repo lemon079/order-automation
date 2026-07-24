@@ -1,6 +1,7 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { getSupabaseAdmin } from "../supabase";
+import { geocodeAddress } from "@repo/shared/geo";
 
 export const createOrderTool = (businessId: string, phoneNumber: string) => {
   return new DynamicStructuredTool({
@@ -54,7 +55,12 @@ export const createOrderTool = (businessId: string, phoneNumber: string) => {
           customerId = newCustomer.id;
         }
 
-        // 2. Insert the main order
+        // 2. Geocode the drop-off so the order carries a real location, not
+        //    just free text. A null result (bad address / no key) leaves the
+        //    order as text_only rather than blocking it here.
+        const geo = await geocodeAddress(input.dropoffAddress);
+
+        // 3. Insert the main order
         const { data: order, error: insertOrderError } = await supabase
           .from("orders")
           .insert({
@@ -64,6 +70,11 @@ export const createOrderTool = (businessId: string, phoneNumber: string) => {
             customer_phone: phoneNumber,
             pickup_address: input.pickupAddress || "Not Provided",
             dropoff_address: input.dropoffAddress || "Not Provided",
+            dropoff_lat: geo?.lat ?? null,
+            dropoff_lng: geo?.lng ?? null,
+            dropoff_place_id: geo?.placeId ?? null,
+            dropoff_source: geo ? "geocoded" : "text_only",
+            dropoff_precision: geo?.precision ?? null,
             items: input.items || [],
             special_instructions: input.specialInstructions,
             status: "pending",

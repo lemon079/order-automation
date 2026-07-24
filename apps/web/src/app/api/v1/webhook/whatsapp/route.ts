@@ -107,7 +107,22 @@ async function handleDriverMessage(
   return true;
 }
 
-async function processWhatsAppMessage(from: string, body: string, to: string) {
+/**
+ * A native WhatsApp "share location" message, as Twilio delivers it: precise
+ * lat/lng with no NLP parsing needed. Absent for ordinary text messages.
+ */
+interface LocationShare {
+  lat: number;
+  lng: number;
+  label: string | null;
+}
+
+async function processWhatsAppMessage(
+  from: string,
+  body: string,
+  to: string,
+  location: LocationShare | null,
+) {
   try {
     const business = await resolveBusiness(to);
 
@@ -133,10 +148,25 @@ async function processWhatsAppMessage(from: string, body: string, to: string) {
       },
     };
 
+    // A shared location pin is authoritative: feed the coordinates straight
+    // into state as a whatsapp_pin and give the agent a text cue so it knows the
+    // delivery address is now settled and can move the order forward.
+    const messageContent = location
+      ? `[The customer shared their location via WhatsApp${location.label ? `: ${location.label}` : ""}. Use it as the confirmed delivery address.]`
+      : body;
+
     const input = {
-      messages: [new HumanMessage({ content: body })],
+      messages: [new HumanMessage({ content: messageContent })],
       business_id: business.id,
       customer_phone: bareNumber(from),
+      ...(location
+        ? {
+            delivery_lat: location.lat,
+            delivery_lng: location.lng,
+            delivery_source: "whatsapp_pin" as const,
+            delivery_address: location.label ?? "Shared WhatsApp location",
+          }
+        : {}),
     };
 
     const appGraph = await getAppGraph();
@@ -216,10 +246,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing From/To' }, { status: 400 });
     }
 
-    console.log(`Received WhatsApp message from ${from} to ${to}: ${body}`);
+    // WhatsApp "share location" messages arrive as Latitude/Longitude params
+    // (with an optional Address/Label), separate from the text Body.
+    const lat = parseFloat(paramsObject.Latitude);
+    const lng = parseFloat(paramsObject.Longitude);
+    const location: LocationShare | null =
+      Number.isFinite(lat) && Number.isFinite(lng)
+        ? {
+            lat,
+            lng,
+            label: paramsObject.Address || paramsObject.Label || null,
+          }
+        : null;
+
+    console.log(
+      `Received WhatsApp message from ${from} to ${to}: ${location ? `[location ${lat},${lng}]` : body}`,
+    );
 
     // Fire background task (do not await)
-    void processWhatsAppMessage(from, body, to);
+    void processWhatsAppMessage(from, body, to, location);
 
     // Return empty 200 OK immediately to satisfy Twilio's 15s timeout
     return new NextResponse('', {

@@ -11,6 +11,7 @@ import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { ROUTES } from '@/lib/constants';
 import { formatPKR } from '@/lib/format';
 import { useState, useEffect } from 'react';
+import { LocationPicker } from '@/components/orders/location-picker';
 
 export default function OrderFormClient({ initialProducts, orgId }: { initialProducts: Product[], orgId: string }) {
     const router = useRouter();
@@ -55,6 +56,19 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
         control,
         name: 'total_amount',
     });
+
+    const dropoffAddress = useWatch({
+        control,
+        name: 'dropoff_address',
+    }) || '';
+
+    const clearDropoffLocation = () => {
+        setValue('dropoff_lat', undefined);
+        setValue('dropoff_lng', undefined);
+        setValue('dropoff_place_id', undefined);
+        setValue('dropoff_source', undefined);
+        setValue('dropoff_precision', undefined);
+    };
 
     // Auto calculate totals
     useEffect(() => {
@@ -280,15 +294,21 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                             <CardContent className="form-section">
                                 <div className="space-y-2">
                                     <Label htmlFor="dropoff_address">Address *</Label>
-                                    <textarea
+                                    <LocationPicker
                                         id="dropoff_address"
-                                        {...register('dropoff_address')}
-                                        className="w-full min-h-[80px] max-h-[160px] resize-y px-3 py-2 border rounded-md"
+                                        value={dropoffAddress}
+                                        onAddressChange={(v) => setValue('dropoff_address', v, { shouldValidate: true })}
+                                        onResolved={(loc) => {
+                                            setValue('dropoff_lat', loc.lat ?? undefined);
+                                            setValue('dropoff_lng', loc.lng ?? undefined);
+                                            setValue('dropoff_place_id', loc.place_id ?? undefined);
+                                            setValue('dropoff_source', loc.source);
+                                            setValue('dropoff_precision', loc.precision ?? undefined);
+                                        }}
+                                        onClear={clearDropoffLocation}
                                         placeholder="456 Oak Ave, City, State ZIP"
+                                        error={errors.dropoff_address?.message}
                                     />
-                                    {errors.dropoff_address && (
-                                        <p className="text-sm text-destructive mt-1">{errors.dropoff_address.message}</p>
-                                    )}
                                 </div>
 
                                 <div className="form-grid">

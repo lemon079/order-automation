@@ -5,6 +5,12 @@ import { agentTools } from "./tools";
 import { RunnableConfig } from "@langchain/core/runnables";
 import { buildSystemPrompt } from "./prompts";
 import { llmWithTools, provider } from "./llm";
+import {
+  geocodeAddress,
+  isLowPrecision,
+  isGeocodingConfigured,
+} from "@repo/shared";
+import { injectLocationIntoToolCall } from "./location-inject";
 
 // ─── Node 1: Initialize Context ────────────────────────────────────────────────
 
@@ -77,9 +83,12 @@ export const agentProcessor = async (
 };
 
 // ─── Node 3: Validate Extraction ───────────────────────────────────────────────
-// A deterministic node that intercepts premature create_draft_order calls.
+// A deterministic node that intercepts premature create_draft_order calls AND
+// runs the mandatory geocode-and-verify step, giving the live WhatsApp path the
+// same severity gating the voice-draft path gets (Fix 3 / Fix 5). It also drives
+// the WhatsApp location-pin request when an address can't be pinned (Fix 4).
 
-export const validateExtraction = (state: typeof AgentState.State) => {
+export const validateExtraction = async (state: typeof AgentState.State) => {
   const lastMessage = state.messages[state.messages.length - 1];
 
   if (!AIMessage.isInstance(lastMessage) || !lastMessage.tool_calls?.length) {
@@ -132,8 +141,77 @@ export const validateExtraction = (state: typeof AgentState.State) => {
     };
   }
 
-  // All good — let the tool call proceed
-  return {};
+  // ── Geocode-and-verify gate ──────────────────────────────────────────────
+  // 1. A shared WhatsApp pin is authoritative — inject and proceed.
+  if (
+    state.delivery_source === "whatsapp_pin" &&
+    state.delivery_lat != null &&
+    state.delivery_lng != null
+  ) {
+    return {
+      messages: [
+        injectLocationIntoToolCall(lastMessage, {
+          lat: state.delivery_lat,
+          lng: state.delivery_lng,
+          placeId: state.delivery_place_id,
+          source: "whatsapp_pin",
+          precision: state.delivery_precision,
+          address:
+            (args.delivery_address as string | undefined) ??
+            state.delivery_address,
+        }),
+      ],
+    };
+  }
+
+  const address =
+    (args.delivery_address as string | undefined) ?? state.delivery_address ?? "";
+  const geo = await geocodeAddress(address);
+
+  // 2. A precise geocode — attach coordinates and proceed.
+  if (geo && !isLowPrecision(geo.precision)) {
+    return {
+      messages: [
+        injectLocationIntoToolCall(lastMessage, {
+          lat: geo.lat,
+          lng: geo.lng,
+          placeId: geo.placeId,
+          source: "geocoded",
+          precision: geo.precision,
+        }),
+      ],
+    };
+  }
+
+  // 3. Ambiguous / unresolvable AND we can actually verify: block finalization
+  //    and ask the customer for a location pin — once — before letting the
+  //    order through (Fix 4 + Fix 5, inline-reprompt variant).
+  if (isGeocodingConfigured() && !state.pin_requested) {
+    return {
+      messages: [
+        new SystemMessage(
+          `[VALIDATION INTERCEPTED] The delivery address "${address}" could not be pinned to a precise location. Ask the customer to share their exact location using WhatsApp's "Share Location" feature (tap the attachment/paperclip → Location → Send your current location), or to give a more specific street address with a nearby landmark. Do NOT call create_draft_order until they do.`,
+        ),
+      ],
+      stage: "gathering_address" as const,
+      pin_requested: true,
+    };
+  }
+
+  // 4. Either geocoding is unavailable (cannot verify — must not block existing
+  //    flows) or we already asked for a pin and the customer could not provide
+  //    one. Record what we have as an unverified/text_only location and proceed.
+  return {
+    messages: [
+      injectLocationIntoToolCall(lastMessage, {
+        lat: geo?.lat ?? null,
+        lng: geo?.lng ?? null,
+        placeId: geo?.placeId ?? null,
+        source: geo ? "geocoded" : "text_only",
+        precision: geo?.precision ?? null,
+      }),
+    ],
+  };
 };
 
 // ─── Node 4: Format WhatsApp Response ──────────────────────────────────────────

@@ -1,6 +1,7 @@
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { geocodeAddress, type LocationSource } from "@repo/shared";
 
 // Lazily initialized Supabase service-role client.
 // Not created at module load so that `next build` can import without env vars.
@@ -137,21 +138,69 @@ export const searchCatalogTool = tool(
 // ─── Tool 3: Create Draft Order ────────────────────────────────────────────────
 
 export const createDraftOrderTool = tool(
-  async ({ business_id, customer_name, customer_phone, delivery_address, items, payment_method }) => {
+  async ({
+    business_id,
+    customer_name,
+    customer_phone,
+    delivery_address,
+    items,
+    payment_method,
+    delivery_lat,
+    delivery_lng,
+    delivery_source,
+    delivery_place_id,
+    delivery_precision,
+  }) => {
     try {
       const supabase = getSupabase();
 
+      // Resolve the structured drop-off location.
+      //  - If coordinates were supplied (a WhatsApp pin injected by the
+      //    validation node, or a geocoded point), trust them.
+      //  - Otherwise geocode the text address as a last resort.
+      //  - Failing that, the order is recorded as text_only (unverified).
+      let lat: number | null = delivery_lat ?? null;
+      let lng: number | null = delivery_lng ?? null;
+      let placeId: string | null = delivery_place_id ?? null;
+      let precision: string | null = delivery_precision ?? null;
+      let source: LocationSource =
+        (delivery_source as LocationSource | undefined) ??
+        (lat != null && lng != null ? "whatsapp_pin" : "text_only");
+
+      if (lat == null || lng == null) {
+        const geo = await geocodeAddress(delivery_address);
+        if (geo) {
+          lat = geo.lat;
+          lng = geo.lng;
+          placeId = geo.placeId;
+          precision = geo.precision;
+          source = "geocoded";
+        } else {
+          source = "text_only";
+        }
+      }
+
+      // Fetch the business once for payment + registered-address details.
+      const { data: biz } = await supabase
+        .from("businesses")
+        .select(
+          "jazzcash_number, address, address_lat, address_lng, address_place_id, address_precision",
+        )
+        .eq("id", business_id)
+        .maybeSingle();
+
       // JazzCash is only a real option when the business has a number set. The
       // LLM can be told otherwise, so verify rather than trust the argument.
-      let resolvedPaymentMethod: "cod" | "jazzcash" = "cod";
-      if (payment_method === "jazzcash") {
-        const { data: biz } = await supabase
-          .from("businesses")
-          .select("jazzcash_number")
-          .eq("id", business_id)
-          .maybeSingle();
-        resolvedPaymentMethod = biz?.jazzcash_number ? "jazzcash" : "cod";
-      }
+      const resolvedPaymentMethod: "cod" | "jazzcash" =
+        payment_method === "jazzcash" && biz?.jazzcash_number ? "jazzcash" : "cod";
+
+      // Pickup defaults to the business's registered address (Fix 8) — the
+      // customer never states it. Carry its coordinates through so pickup
+      // navigation is exact, not a fuzzy text search.
+      const pickupAddress = biz?.address ?? "Not Provided";
+      const pickupLat = biz?.address_lat ?? null;
+      const pickupLng = biz?.address_lng ?? null;
+      const pickupSource = pickupLat != null && pickupLng != null ? "geocoded" : "text_only";
 
       // 1. Upsert customer
       let customerId: string;
@@ -257,7 +306,18 @@ export const createDraftOrderTool = tool(
           customer_id: customerId,
           customer_name,
           customer_phone,
+          pickup_address: pickupAddress,
+          pickup_lat: pickupLat,
+          pickup_lng: pickupLng,
+          pickup_place_id: biz?.address_place_id ?? null,
+          pickup_source: pickupSource,
+          pickup_precision: biz?.address_precision ?? null,
           dropoff_address: delivery_address,
+          dropoff_lat: lat,
+          dropoff_lng: lng,
+          dropoff_place_id: placeId,
+          dropoff_source: source,
+          dropoff_precision: precision,
           status: "pending",
           total_amount: totalAmount,
           payment_method: resolvedPaymentMethod,
@@ -331,6 +391,16 @@ export const createDraftOrderTool = tool(
         .describe(
           "The confirmed items with name and quantity. Do not include price — it is ignored; the system always uses the catalog price. Item names must match the catalog (use search_catalog first), or the order is rejected."
         ),
+      // These location fields are normally injected by the validation node from
+      // a shared WhatsApp pin or a geocode — the LLM should not populate them.
+      delivery_lat: z.number().optional().describe("System-injected latitude. Do not set."),
+      delivery_lng: z.number().optional().describe("System-injected longitude. Do not set."),
+      delivery_source: z
+        .enum(["whatsapp_pin", "geocoded", "manual_pin", "text_only"])
+        .optional()
+        .describe("System-injected location source. Do not set."),
+      delivery_place_id: z.string().optional().describe("System-injected place id. Do not set."),
+      delivery_precision: z.string().optional().describe("System-injected geocode precision. Do not set."),
     }),
   }
 );

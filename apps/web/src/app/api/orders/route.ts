@@ -3,7 +3,11 @@ import {
   createClient as createServerClient,
   createServiceRoleClient,
 } from "@repo/shared/supabase/server";
-import { TablesInsert } from "@repo/shared";
+import {
+  TablesInsert,
+  createOrderSchema,
+  geocodeAddress,
+} from "@repo/shared";
 import {
   getBusinessIdForOrg,
   requireOrgMembership,
@@ -51,6 +55,27 @@ export async function POST(request: NextRequest) {
     const orgId = body.orgId as string | undefined;
     let businessId = body.business_id as string | undefined;
 
+    // The shared Zod schema is the single validator for every order write path.
+    // Strip routing-only keys, then validate the location + order fields here so
+    // a hand-crafted request can't bypass the client-side form validation.
+    const orderBody: Record<string, unknown> = { ...sanitizedBody };
+    delete orderBody.orgId;
+    delete orderBody.business_id;
+    const parsed = createOrderSchema.safeParse(orderBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error: "Invalid order data",
+          issues: parsed.error.issues.map((i) => ({
+            path: i.path.join("."),
+            message: i.message,
+          })),
+        },
+        { status: 400 },
+      );
+    }
+    const orderData = parsed.data;
+
     if (orgId) {
       // Parallelize checking membership and fetching the business ID
       const [access, fetchedBusinessId] = await Promise.all([
@@ -64,8 +89,40 @@ export async function POST(request: NextRequest) {
       businessId = fetchedBusinessId ?? undefined;
     }
 
-    const orderFields = { ...sanitizedBody };
-    delete orderFields.orgId;
+    // Resolve the structured drop-off location. If the form already pinned it
+    // (manual_pin), trust those coordinates; otherwise geocode the typed address
+    // server-side, recording 'geocoded' on success or 'text_only' when nothing
+    // matched (or no geocoder is configured) so existing flows keep working.
+    let dropoffLocation: {
+      dropoff_lat: number | null;
+      dropoff_lng: number | null;
+      dropoff_place_id: string | null;
+      dropoff_source: string;
+      dropoff_precision: string | null;
+    };
+    if (orderData.dropoff_lat != null && orderData.dropoff_lng != null) {
+      dropoffLocation = {
+        dropoff_lat: orderData.dropoff_lat,
+        dropoff_lng: orderData.dropoff_lng,
+        dropoff_place_id: orderData.dropoff_place_id ?? null,
+        dropoff_source: orderData.dropoff_source ?? "manual_pin",
+        dropoff_precision: orderData.dropoff_precision ?? null,
+      };
+    } else {
+      const geo = await geocodeAddress(orderData.dropoff_address);
+      dropoffLocation = {
+        dropoff_lat: geo?.lat ?? null,
+        dropoff_lng: geo?.lng ?? null,
+        dropoff_place_id: geo?.placeId ?? null,
+        dropoff_source: geo ? "geocoded" : "text_only",
+        dropoff_precision: geo?.precision ?? null,
+      };
+    }
+
+    const orderFields: Record<string, unknown> = {
+      ...orderData,
+      ...dropoffLocation,
+    };
 
     // Reserve stock BEFORE inserting the order. reserve_stock checks and
     // decrements in one conditional UPDATE per product, so concurrent orders

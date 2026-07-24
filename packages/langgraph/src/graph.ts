@@ -79,6 +79,7 @@ export async function executeCallIntake(
       currentStep: "reset",
       extraction: null,
       validation: null,
+      dropoffGeo: null,
       reply_text: resetMessage,
       order_id: null,
       assigned_driver_id: null,

@@ -50,6 +50,19 @@ export interface ValidationIssue {
 }
 
 /**
+ * Structured drop-off location resolved by the geocode-and-verify step.
+ * `source` is 'whatsapp_pin' when the customer shared a native location,
+ * otherwise 'geocoded'. A null value means no coordinates were resolved.
+ */
+export interface DropoffGeo {
+  lat: number;
+  lng: number;
+  placeId: string | null;
+  precision: string;
+  source: "whatsapp_pin" | "geocoded";
+}
+
+/**
  * Validation result from the validation agent
  */
 export interface ValidationResult {
@@ -107,6 +120,13 @@ export const CallIntakeState = Annotation.Root({
 
   // Validation Output
   validation: Annotation<ValidationResult | null>({
+    reducer: (_, update) => update,
+    default: () => null,
+  }),
+
+  // Structured drop-off location resolved during validation (Fix 3).
+  // Carried from validateOrderNode → saveToDbNode / order_drafts insert.
+  dropoffGeo: Annotation<DropoffGeo | null>({
     reducer: (_, update) => update,
     default: () => null,
   }),

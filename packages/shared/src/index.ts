@@ -5,6 +5,9 @@ export * from "./supabase";
 // Zod validation schemas
 export * from "./schemas";
 
+// Geolocation: navigation URLs, geocoding, trust badge logic
+export * from "./geo";
+
 // API utilities and React Query hooks
 export * from "./api/api-client";
 export * from "./api/api-types";

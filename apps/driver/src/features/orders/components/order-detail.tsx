@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Button, Input, Card, CardContent, Badge } from '@repo/ui';
+import { Button, Input, Card, CardContent, Badge, LocationTrustBadge } from '@repo/ui';
 import { MapPin, Navigation, Wallet, CircleCheckBig, Smartphone, TriangleAlert, Banknote, User, Phone, Package, ArrowLeft, LoaderCircle, Truck } from 'lucide-react';
 import type { Order } from '@repo/shared';
+import { getNavigationUrl, getLocationTrust } from '@repo/shared';
 import { apiRequest } from '@/lib/api';
 import { formatPKR, STATUS_LABEL } from '@/utils/formatters';
 import { ErrorBanner } from '@/components/ui/error-banner';
@@ -150,23 +151,34 @@ export function OrderDetail({
         {/* ── ADDRESS ── */}
         <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4">
-            <FieldLabel>Deliver to</FieldLabel>
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel>Deliver to</FieldLabel>
+              <LocationTrustBadge
+                trust={getLocationTrust({
+                  source: order.dropoff_source,
+                  precision: order.dropoff_precision,
+                  lat: order.dropoff_lat,
+                  lng: order.dropoff_lng,
+                })}
+              />
+            </div>
             <div className="flex items-start gap-2.5">
               <MapPin className="mt-1 size-7 shrink-0 text-foreground" aria-hidden />
               <p className="text-xl font-bold leading-snug text-foreground">{order.dropoff_address}</p>
             </div>
-            <Button
-              className="h-14 w-full bg-primary text-base font-bold text-white hover:bg-primary/90"
-              asChild
-            >
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.dropoff_address)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Navigation className="size-6" aria-hidden /> Open in Google Maps
-              </a>
-            </Button>
+            {(() => {
+              const navUrl = getNavigationUrl(order);
+              return navUrl ? (
+                <Button
+                  className="h-14 w-full bg-primary text-base font-bold text-white hover:bg-primary/90"
+                  asChild
+                >
+                  <a href={navUrl} target="_blank" rel="noopener noreferrer">
+                    <Navigation className="size-6" aria-hidden /> Open in Google Maps
+                  </a>
+                </Button>
+              ) : null;
+            })()}
           </CardContent>
         </Card>
 

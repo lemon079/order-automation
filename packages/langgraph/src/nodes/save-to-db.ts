@@ -67,7 +67,11 @@ export async function saveToDbNode(
       customerId = newCustomer.id;
     }
 
-    // 2. Insert the main order
+    // 2. Insert the main order.
+    //    Attach the structured drop-off location resolved during validation.
+    //    When geocoding produced nothing, the location is recorded as
+    //    `text_only` so the UI can flag it as unverified.
+    const geo = state.dropoffGeo;
     const { data: order, error: insertOrderError } = await supabase
       .from("orders")
       .insert({
@@ -77,6 +81,11 @@ export async function saveToDbNode(
         customer_phone: phoneNumber,
         pickup_address: extraction.pickupAddress || "Not Provided",
         dropoff_address: extraction.dropoffAddress || "Not Provided",
+        dropoff_lat: geo?.lat ?? null,
+        dropoff_lng: geo?.lng ?? null,
+        dropoff_place_id: geo?.placeId ?? null,
+        dropoff_source: geo ? geo.source : "text_only",
+        dropoff_precision: geo?.precision ?? null,
         items: extraction.items || [],
         special_instructions: extraction.specialInstructions,
         status: "pending",

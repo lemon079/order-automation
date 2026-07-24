@@ -1,5 +1,6 @@
 // UI Components
 export { Badge } from "./components/badge";
+export { LocationTrustBadge } from "./components/location-trust-badge";
 export { Calendar } from "./components/calendar";
 export {
   Popover,

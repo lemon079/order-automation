@@ -59,6 +59,10 @@ export type Database = {
       businesses: {
         Row: {
           address: string | null
+          address_lat: number | null
+          address_lng: number | null
+          address_place_id: string | null
+          address_precision: string | null
           business_type: string
           created_at: string
           id: string
@@ -72,6 +76,10 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          address_lat?: number | null
+          address_lng?: number | null
+          address_place_id?: string | null
+          address_precision?: string | null
           business_type?: string
           created_at?: string
           id?: string
@@ -85,6 +93,10 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          address_lat?: number | null
+          address_lng?: number | null
+          address_place_id?: string | null
+          address_precision?: string | null
           business_type?: string
           created_at?: string
           id?: string
@@ -250,6 +262,11 @@ export type Database = {
           customer_name: string | null
           customer_phone: string
           dropoff_address: string | null
+          dropoff_lat: number | null
+          dropoff_lng: number | null
+          dropoff_place_id: string | null
+          dropoff_precision: string | null
+          dropoff_source: string | null
           id: string
           is_valid: boolean
           items: Json
@@ -269,6 +286,11 @@ export type Database = {
           customer_name?: string | null
           customer_phone: string
           dropoff_address?: string | null
+          dropoff_lat?: number | null
+          dropoff_lng?: number | null
+          dropoff_place_id?: string | null
+          dropoff_precision?: string | null
+          dropoff_source?: string | null
           id?: string
           is_valid?: boolean
           items?: Json
@@ -288,6 +310,11 @@ export type Database = {
           customer_name?: string | null
           customer_phone?: string
           dropoff_address?: string | null
+          dropoff_lat?: number | null
+          dropoff_lng?: number | null
+          dropoff_place_id?: string | null
+          dropoff_precision?: string | null
+          dropoff_source?: string | null
           id?: string
           is_valid?: boolean
           items?: Json
@@ -416,6 +443,9 @@ export type Database = {
           dropoff_contact_phone: string | null
           dropoff_lat: number | null
           dropoff_lng: number | null
+          dropoff_place_id: string | null
+          dropoff_precision: string | null
+          dropoff_source: string | null
           dropoff_time_window_end: string | null
           dropoff_time_window_start: string | null
           id: string
@@ -429,6 +459,9 @@ export type Database = {
           pickup_contact_phone: string | null
           pickup_lat: number | null
           pickup_lng: number | null
+          pickup_place_id: string | null
+          pickup_precision: string | null
+          pickup_source: string | null
           pickup_time_window_end: string | null
           pickup_time_window_start: string | null
           special_instructions: string | null
@@ -449,6 +482,9 @@ export type Database = {
           dropoff_contact_phone?: string | null
           dropoff_lat?: number | null
           dropoff_lng?: number | null
+          dropoff_place_id?: string | null
+          dropoff_precision?: string | null
+          dropoff_source?: string | null
           dropoff_time_window_end?: string | null
           dropoff_time_window_start?: string | null
           id?: string
@@ -462,6 +498,9 @@ export type Database = {
           pickup_contact_phone?: string | null
           pickup_lat?: number | null
           pickup_lng?: number | null
+          pickup_place_id?: string | null
+          pickup_precision?: string | null
+          pickup_source?: string | null
           pickup_time_window_end?: string | null
           pickup_time_window_start?: string | null
           special_instructions?: string | null
@@ -482,6 +521,9 @@ export type Database = {
           dropoff_contact_phone?: string | null
           dropoff_lat?: number | null
           dropoff_lng?: number | null
+          dropoff_place_id?: string | null
+          dropoff_precision?: string | null
+          dropoff_source?: string | null
           dropoff_time_window_end?: string | null
           dropoff_time_window_start?: string | null
           id?: string
@@ -495,6 +537,9 @@ export type Database = {
           pickup_contact_phone?: string | null
           pickup_lat?: number | null
           pickup_lng?: number | null
+          pickup_place_id?: string | null
+          pickup_precision?: string | null
+          pickup_source?: string | null
           pickup_time_window_end?: string | null
           pickup_time_window_start?: string | null
           special_instructions?: string | null

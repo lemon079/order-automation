@@ -106,6 +106,12 @@ export async function POST() {
             customer_phone: result.extraction.customerPhone || "",
             pickup_address: result.extraction.pickupAddress || null,
             dropoff_address: result.extraction.dropoffAddress,
+            // Structured drop-off location resolved during validation (Fix 3).
+            dropoff_lat: result.dropoffGeo?.lat ?? null,
+            dropoff_lng: result.dropoffGeo?.lng ?? null,
+            dropoff_place_id: result.dropoffGeo?.placeId ?? null,
+            dropoff_source: result.dropoffGeo ? result.dropoffGeo.source : "text_only",
+            dropoff_precision: result.dropoffGeo?.precision ?? null,
             items: result.extraction.items as unknown as Json,
             special_instructions: result.extraction.specialInstructions,
             confidence_score: result.extraction.confidenceScore,

@@ -63,6 +63,41 @@ export const AgentState = Annotation.Root({
     default: () => null,
   }),
 
+  // Structured drop-off location. Populated either by a native WhatsApp
+  // location-share (source 'whatsapp_pin', set from the webhook) or by the
+  // geocode-and-verify step in validateExtraction (source 'geocoded'). These
+  // are injected into the create_draft_order tool call so the order carries a
+  // real point, not just free text.
+  delivery_lat: Annotation<number | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  delivery_lng: Annotation<number | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  delivery_place_id: Annotation<string | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  delivery_source: Annotation<
+    "whatsapp_pin" | "geocoded" | "manual_pin" | "text_only" | null
+  >({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  delivery_precision: Annotation<string | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+
+  // Set true once we have asked the customer to share a WhatsApp location pin,
+  // so we prompt once rather than looping on every ambiguous turn.
+  pin_requested: Annotation<boolean>({
+    reducer: (_prev, next) => next,
+    default: () => false,
+  }),
+
   // Customer's name (null until provided)
   customer_name: Annotation<string | null>({
     reducer: (_prev, next) => next,

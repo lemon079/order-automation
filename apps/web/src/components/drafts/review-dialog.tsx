@@ -11,6 +11,7 @@ import {
 } from '@repo/ui';
 import { OrderDraft, createOrderSchema, CreateOrderInput } from '@repo/shared';
 import { approveDraft, rejectDraft } from '@/app/actions/drafts';
+import { LocationPicker } from '@/components/orders/location-picker';
 import { Trash2, Plus, Loader2, User, MapPin, Package, FileText, MessageSquare } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useQueryClient } from '@tanstack/react-query';
@@ -72,10 +73,27 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
             customer_phone: draft.customer_phone || '',
             pickup_address: draft.pickup_address || '',
             dropoff_address: draft.dropoff_address || '',
+            // Preserve the location the intake pipeline already resolved so an
+            // untouched approval keeps its coordinates and source.
+            dropoff_lat: draft.dropoff_lat ?? undefined,
+            dropoff_lng: draft.dropoff_lng ?? undefined,
+            dropoff_place_id: draft.dropoff_place_id ?? undefined,
+            dropoff_source: draft.dropoff_source ?? undefined,
+            dropoff_precision: draft.dropoff_precision ?? undefined,
             items: draft.items?.length ? draft.items : [{ name: '', quantity: 1 }],
             special_instructions: draft.special_instructions || '',
         }
     });
+
+    const dropoffAddress = form.watch('dropoff_address') || '';
+
+    const clearDropoffLocation = () => {
+        form.setValue('dropoff_lat', undefined);
+        form.setValue('dropoff_lng', undefined);
+        form.setValue('dropoff_place_id', undefined);
+        form.setValue('dropoff_source', undefined);
+        form.setValue('dropoff_precision', undefined);
+    };
 
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -164,10 +182,21 @@ function ReviewForm({ draft, onOpenChange, isDrawer = false }: { draft: OrderDra
 
                             <div className="space-y-2">
                                 <Label className="text-xs uppercase tracking-wide text-muted-foreground">Dropoff</Label>
-                                <Input {...form.register('dropoff_address')} placeholder="456 Other St..." className="bg-muted/10 border-red-200 focus-visible:ring-red-500" />
-                                {form.formState.errors.dropoff_address && (
-                                    <p className="text-xs text-destructive">{form.formState.errors.dropoff_address.message}</p>
-                                )}
+                                <LocationPicker
+                                    id="draft_dropoff_address"
+                                    value={dropoffAddress}
+                                    onAddressChange={(v) => form.setValue('dropoff_address', v, { shouldValidate: true })}
+                                    onResolved={(loc) => {
+                                        form.setValue('dropoff_lat', loc.lat ?? undefined);
+                                        form.setValue('dropoff_lng', loc.lng ?? undefined);
+                                        form.setValue('dropoff_place_id', loc.place_id ?? undefined);
+                                        form.setValue('dropoff_source', loc.source);
+                                        form.setValue('dropoff_precision', loc.precision ?? undefined);
+                                    }}
+                                    onClear={clearDropoffLocation}
+                                    placeholder="456 Other St..."
+                                    error={form.formState.errors.dropoff_address?.message}
+                                />
                             </div>
                         </div>
                     </div>

@@ -1,11 +1,17 @@
+import { getNavigationUrl } from '@repo/shared';
+
 export { canTransitionTo } from '@repo/shared';
 
 /**
- * Returns Google Maps search link for a given address
+ * Returns a Google Maps link for a text-only address.
+ *
+ * Thin back-compat wrapper over the shared {@link getNavigationUrl}: callers
+ * that hold a full order should call getNavigationUrl(order) directly so
+ * coordinates win over text; this signature is kept for the text-only call
+ * sites (and their tests).
  */
 export function getGoogleMapsUrl(address: string): string {
-  if (!address || address === 'Not Provided') return '';
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+  return getNavigationUrl({ dropoff_address: address });
 }
 
 /**

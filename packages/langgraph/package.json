@@ -19,7 +19,8 @@
         "@langchain/google-genai": "^2.0.3",
         "@langchain/langgraph": "^1.0.4",
         "@langchain/ollama": "^1.2.1",
-        "@supabase/supabase-js": "^2.86.0"
+        "@supabase/supabase-js": "^2.86.0",
+        "@repo/shared": "*"
     },
     "devDependencies": {
         "typescript": "^5",

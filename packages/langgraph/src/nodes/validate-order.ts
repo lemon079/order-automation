@@ -6,6 +6,11 @@ import {
 } from "../state";
 import { createModel } from "../model";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import {
+  geocodeAddress,
+  isLowPrecision,
+  isGeocodingConfigured,
+} from "@repo/shared/geo";
 
 const VALIDATION_PROMPT = `You are an order validation AI agent for a logistics company in Pakistan. 
 Your job is to analyze extracted order data and identify issues that need human attention.
@@ -189,10 +194,7 @@ ${conversationLog}
         summary: parsed.summary || "Order validation completed",
       };
 
-      return {
-        currentStep: "validated",
-        validation,
-      };
+      return await finalizeValidation(state, validation);
     } catch (error) {
       console.error(
         `[validateOrderNode] Attempt ${attempt + 1} failed:`,
@@ -201,10 +203,7 @@ ${conversationLog}
 
       if (attempt === MAX_RETRIES) {
         // Return a basic validation based on extraction data
-        return {
-          currentStep: "validated",
-          validation: performBasicValidation(state),
-        };
+        return await finalizeValidation(state, performBasicValidation(state));
       }
 
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -212,6 +211,89 @@ ${conversationLog}
   }
 
   return { currentStep: "error", error: "Unexpected validation failure" };
+}
+
+/**
+ * Mandatory geocode-and-verify step (Fix 3).
+ *
+ * Runs after the text validation for BOTH the LLM and basic-validation paths so
+ * the voice-draft and WhatsApp-live pipelines apply identical severity gating.
+ * It geocodes the extracted drop-off address, records the precision, and — when
+ * geocoding is actually configured — escalates an APPROXIMATE / unresolvable
+ * result to a hard `severity: "error"` issue (the same tier as
+ * `address_ambiguous`).
+ *
+ * Graceful degradation: when NO geocoding key is configured we cannot verify,
+ * so we neither attach coordinates nor hard-fail the order — existing text-only
+ * intake keeps working. This is the conservative choice for a not-yet-breaking
+ * rollout; once a key is set, unverifiable addresses start blocking.
+ */
+async function finalizeValidation(
+  state: CallIntakeStateType,
+  validation: ValidationResult,
+): Promise<Partial<CallIntakeStateType>> {
+  const dropoff = state.extraction?.dropoffAddress?.trim();
+  const issues: ValidationIssue[] = [...validation.issues];
+  let dropoffGeo: CallIntakeStateType["dropoffGeo"] = null;
+
+  const alreadyFlagged = issues.some(
+    (i) =>
+      i.field === "dropoffAddress" &&
+      (i.type === "missing_dropoff_address" || i.type === "address_ambiguous"),
+  );
+
+  if (dropoff && dropoff.toLowerCase() !== "not provided" && !alreadyFlagged) {
+    const result = await geocodeAddress(dropoff);
+
+    if (result) {
+      dropoffGeo = {
+        lat: result.lat,
+        lng: result.lng,
+        placeId: result.placeId,
+        precision: result.precision,
+        source: "geocoded",
+      };
+
+      // A low-precision hit is not a trustworthy delivery point.
+      if (isLowPrecision(result.precision)) {
+        issues.push({
+          type: "address_ambiguous",
+          field: "dropoffAddress",
+          message: `Delivery address "${dropoff}" only geocoded to an approximate area (${result.precision}), not a precise location.`,
+          suggestedQuestion:
+            "Can the customer confirm an exact street address or share a live location pin?",
+          severity: "error",
+        });
+      }
+    } else if (isGeocodingConfigured()) {
+      // Configured but returned zero/failed results — treat as a hard error.
+      issues.push({
+        type: "address_ambiguous",
+        field: "dropoffAddress",
+        message: `Delivery address "${dropoff}" could not be located on the map.`,
+        suggestedQuestion:
+          "Can the customer confirm an exact street address or share a live location pin?",
+        severity: "error",
+      });
+    }
+    // else: geocoding unavailable → leave unverified (text_only), do not block.
+  }
+
+  const hasErrors = issues.some((i) => i.severity === "error");
+  const errorCount = issues.filter((i) => i.severity === "error").length;
+
+  return {
+    currentStep: "validated",
+    dropoffGeo,
+    validation: {
+      ...validation,
+      issues,
+      isValid: !hasErrors,
+      summary: hasErrors
+        ? `${errorCount} issue(s) require attention`
+        : validation.summary,
+    },
+  };
 }
 
 /**

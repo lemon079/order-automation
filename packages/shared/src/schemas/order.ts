@@ -1,4 +1,13 @@
 import { z } from "zod";
+import { LOCATION_SOURCES } from "../geo/types";
+
+/**
+ * Location source enum — mirrors the DB CHECK on `orders.dropoff_source`
+ * and the `LocationSource` type in ../geo/types.
+ */
+export const locationSourceSchema = z.enum(
+  LOCATION_SOURCES as unknown as [string, ...string[]],
+);
 
 /**
  * Order Item Schema
@@ -27,6 +36,11 @@ export const createOrderSchema = z.object({
 
   // Pickup location (Optional, defaults to business location)
   pickup_address: z.string().optional(),
+  pickup_lat: z.number().min(-90).max(90).optional(),
+  pickup_lng: z.number().min(-180).max(180).optional(),
+  pickup_place_id: z.string().optional(),
+  pickup_source: locationSourceSchema.optional(),
+  pickup_precision: z.string().optional(),
   pickup_contact_name: z.string().optional(),
   pickup_contact_phone: z.string().optional(),
   pickup_time_window_start: z.string().optional(),
@@ -34,6 +48,12 @@ export const createOrderSchema = z.object({
 
   // Drop-off location
   dropoff_address: z.string().min(1, "Drop-off address is required"),
+  // Structured, verified location (the navigation source of truth once present).
+  dropoff_lat: z.number().min(-90).max(90).optional(),
+  dropoff_lng: z.number().min(-180).max(180).optional(),
+  dropoff_place_id: z.string().optional(),
+  dropoff_source: locationSourceSchema.optional(),
+  dropoff_precision: z.string().optional(),
   dropoff_contact_name: z.string().optional(),
   dropoff_contact_phone: z.string().optional(),
   dropoff_time_window_start: z.string().optional(),
@@ -116,10 +136,8 @@ export interface Order extends CreateOrderInput {
   escalation_reason?: "no_active_drivers" | "all_declined" | null;
   created_at: string;
   updated_at: string;
-  pickup_lat?: number;
-  pickup_lng?: number;
-  dropoff_lat?: number;
-  dropoff_lng?: number;
+  // Location fields (pickup_lat/lng, dropoff_lat/lng, *_place_id, *_source,
+  // *_precision) are inherited from CreateOrderInput.
   // FK to drivers.id (the only driver column on `orders`)
   assigned_driver_id?: string | null;
   business_id?: string | null;
@@ -141,6 +159,12 @@ export interface OrderDraft {
   customer_phone?: string;
   pickup_address?: string;
   dropoff_address?: string;
+  // Structured drop-off location resolved during intake validation.
+  dropoff_lat?: number | null;
+  dropoff_lng?: number | null;
+  dropoff_place_id?: string | null;
+  dropoff_source?: "whatsapp_pin" | "geocoded" | "manual_pin" | "text_only" | null;
+  dropoff_precision?: string | null;
   special_instructions?: string;
   items: OrderItem[];
 

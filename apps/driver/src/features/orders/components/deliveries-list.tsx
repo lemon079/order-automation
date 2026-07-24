@@ -1,6 +1,7 @@
-import { Button, Card, CardContent, Badge } from '@repo/ui';
+import { Button, Card, CardContent, Badge, LocationTrustBadge } from '@repo/ui';
 import { RefreshCw, LogOut, CloudUpload, MapPin, ChevronRight, User, Package } from 'lucide-react';
 import type { Order } from '@repo/shared';
+import { getLocationTrust } from '@repo/shared';
 import { DriverData } from '@/lib/token';
 import { formatPKR, STATUS_LABEL } from '@/utils/formatters';
 
@@ -117,9 +118,20 @@ export function DeliveriesList({
 
                   <div className="flex items-start gap-2.5">
                     <MapPin className="mt-0.5 size-6 shrink-0 text-foreground" aria-hidden />
-                    <p className="line-clamp-3 text-lg font-semibold leading-snug text-foreground">
-                      {order.dropoff_address}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-3 text-lg font-semibold leading-snug text-foreground">
+                        {order.dropoff_address}
+                      </p>
+                      <LocationTrustBadge
+                        className="mt-1"
+                        trust={getLocationTrust({
+                          source: order.dropoff_source,
+                          precision: order.dropoff_precision,
+                          lat: order.dropoff_lat,
+                          lng: order.dropoff_lng,
+                        })}
+                      />
+                    </div>
                   </div>
 
                   <div className="flex items-end justify-between gap-3 border-t-2 border-border pt-3">
