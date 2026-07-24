@@ -13,6 +13,7 @@ const ORDER_STATUSES = [
   "in_transit",
   "delivered",
   "cancelled",
+  "needs_attention",
 ] as const;
 
 /**
@@ -212,6 +213,31 @@ export async function PATCH(
           "[PATCH Order] Error logging assignment audit record:",
           insertAssignmentError,
         );
+      }
+    }
+
+    // Mark any open order offers as superseded if manually assigned or status changed to assigned
+    if (updates.assigned_driver_id || updates.status === "assigned") {
+      const { error: offerError } = await supabase
+        .from("order_offers")
+        .update({ responded_at: new Date().toISOString(), response: "superseded" })
+        .eq("order_id", id)
+        .is("responded_at", null);
+
+      if (offerError) {
+        console.error("[PATCH Order] Error superseding open order_offers:", offerError);
+      }
+    }
+
+    // Release reserved stock if the order is cancelled
+    if (updates.status === "cancelled" && order.status !== "cancelled") {
+      const { error: restoreError } = await supabase.rpc("restore_stock", {
+        p_business_id: businessId,
+        p_items: order.items,
+      });
+      if (restoreError) {
+        console.error("[PATCH Order] Failed to release stock upon cancellation:", restoreError);
+        // We log the error but don't fail the request since the status update already succeeded
       }
     }
 

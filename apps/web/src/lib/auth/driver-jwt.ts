@@ -61,8 +61,8 @@ export async function verifyDriverToken(authHeader: string | null): Promise<Driv
       businessId: payload.businessId as string,
       name: payload.name as string,
     };
-  } catch (error) {
-    console.error("[Driver JWT Verification] Error:", error);
+  } catch (error: any) {
+    console.warn("[Driver JWT Verification] Failed:", error.message);
     return null;
   }
 }

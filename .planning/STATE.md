@@ -75,6 +75,7 @@ Recent decisions affecting current work:
 | Task | Description | Date |
 |------|-------------|------|
 | Assigned WhatsApp notification update | Updated assigned WhatsApp notification format to '[driver name] will get you your order' and included driver phone number | 2026-07-23 |
+| Phase 9 Ranked Offer Cascade | Implemented order_offers state tracking, offer_next_driver & resolve_offer RPCs, needs_attention status, driver accept/decline API, and cron sweep | 2026-07-24 |
 
 ### Pending Todos
 

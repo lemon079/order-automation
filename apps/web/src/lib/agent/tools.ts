@@ -281,11 +281,17 @@ export const createDraftOrderTool = tool(
         throw orderError;
       }
 
-      // The order deliberately stays `pending` with no driver. Assignment is a
-      // business decision made on the dashboard, which is what moves the order
-      // into the Assigned column. (This previously called
-      // assign_least_loaded_driver here, so every agent order jumped straight
-      // to `assigned` and skipped the Pending column entirely.)
+      // Initiate the ranked offer cascade for driver assignment
+      const { error: cascadeError } = await supabase.rpc("offer_next_driver", {
+        p_order_id: order.id,
+      });
+
+      if (cascadeError) {
+        console.error(
+          "[create_draft_order] Error initiating offer_next_driver cascade:",
+          cascadeError
+        );
+      }
 
       return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. The order has been sent to the business dashboard.`;
     } catch (e: unknown) {

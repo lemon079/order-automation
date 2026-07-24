@@ -165,6 +165,11 @@ export const ORDER_STATUS_CONFIG: Record<
     className:
       "bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800",
   },
+  needs_attention: {
+    label: "Needs Attention",
+    className:
+      "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800 animate-pulse",
+  },
 } as const;
 
 // ─── Driver Status Config ─────────────────────────────────────────────────────

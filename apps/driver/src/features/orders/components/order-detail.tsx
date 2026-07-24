@@ -1,0 +1,399 @@
+import { useState, useEffect } from 'react';
+import { Button, Input, Card, CardContent, Badge } from '@repo/ui';
+import { MapPin, Navigation, Wallet, CircleCheckBig, Smartphone, TriangleAlert, Banknote, User, Phone, Package, ArrowLeft, LoaderCircle, Truck } from 'lucide-react';
+import type { Order } from '@repo/shared';
+import { apiRequest } from '@/lib/api';
+import { formatPKR, STATUS_LABEL } from '@/utils/formatters';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { FieldLabel } from '@/components/ui/field-label';
+
+export function OrderDetail({
+  orderId, token, isPending, onBack,
+}: {
+  orderId: string;
+  token: string;
+  isPending: boolean;
+  onBack: () => void;
+}) {
+  const [order, setOrder] = useState<(Order & { jazzcash_number?: string | null }) | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [acting, setActing] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await apiRequest<Order & { jazzcash_number?: string | null }>(`/api/driver/orders/${orderId}`, {}, token);
+        setOrder(data);
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : 'Failed to load order');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [orderId, token]);
+
+  const [confirmingDelivery, setConfirmingDelivery] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
+
+  // Reporting a problem is not queued offline: it hands the order back to the
+  // business, and doing that from stale state hours later would be worse than
+  // failing now.
+  const handleReport = async () => {
+    if (!order || !reason) return;
+    setActing(true);
+    setError('');
+    try {
+      await apiRequest(
+        `/api/driver/orders/${order.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            action: 'report_problem',
+            reason: reasonNote.trim() ? `${reason} — ${reasonNote.trim()}` : reason,
+          }),
+        },
+        token,
+      );
+      setReporting(false);
+      onBack();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not report the problem. Check your connection.');
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleMark = async (status: 'in_transit' | 'delivered', paymentCollected?: boolean) => {
+    if (!order) return;
+    setActing(true);
+    setError('');
+
+    const { submitAction } = await import('@/lib/queue');
+    const result = await submitAction({ orderId: order.id, status, paymentCollected }, token);
+
+    if (result.outcome === 'rejected') {
+      // The server refused the change, so do NOT show it as applied.
+      setError(result.message);
+    } else {
+      // 'sent', or queued offline and will sync — show it as applied.
+      setOrder(prev => prev ? {
+        ...prev,
+        status,
+        ...(paymentCollected === undefined
+          ? {}
+          : { payment_status: paymentCollected ? 'paid' : 'unpaid' }),
+      } : prev);
+      setConfirmingDelivery(false);
+    }
+    setActing(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-card">
+        <div className="flex flex-col items-center gap-3">
+          <LoaderCircle className="size-10 animate-spin text-foreground" aria-hidden />
+          <p className="text-base font-semibold text-muted-foreground">Loading order…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!order) {
+    return (
+      <div className="flex min-h-dvh flex-col gap-4 bg-card p-4">
+        {error && <ErrorBanner message={error} />}
+        <Button
+          onClick={onBack}
+          className="h-14 w-full bg-foreground text-base font-bold text-white hover:bg-foreground/90"
+        >
+          <ArrowLeft className="size-5" aria-hidden /> Back
+        </Button>
+      </div>
+    );
+  }
+
+  const isActionable = order.status === 'assigned' || order.status === 'in_transit';
+
+  return (
+    <div className="min-h-dvh bg-background">
+      {/* Header */}
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b-2 border-border bg-card px-3 py-2.5">
+        <Button
+          variant="outline"
+          onClick={onBack}
+          className="h-12 gap-1.5 border-2 border-input bg-card px-3 text-base font-bold text-foreground"
+        >
+          <ArrowLeft className="size-5" aria-hidden /> Back
+        </Button>
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {isPending && (
+            <Badge className="border border-warning-border bg-warning-surface px-2 py-1 text-xs font-bold text-warning">
+              Sync pending
+            </Badge>
+          )}
+          <Badge className="border-0 bg-foreground px-2 py-1 text-xs font-bold capitalize text-white">
+            {STATUS_LABEL(order.status)}
+          </Badge>
+        </div>
+      </div>
+
+      <div
+        className="flex flex-col gap-3 p-3"
+        style={{ paddingBottom: isActionable ? 'calc(env(safe-area-inset-bottom) + 15rem)' : '2.5rem' }}
+      >
+        {error && <ErrorBanner message={error} />}
+
+        {/* ── ADDRESS ── */}
+        <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4">
+            <FieldLabel>Deliver to</FieldLabel>
+            <div className="flex items-start gap-2.5">
+              <MapPin className="mt-1 size-7 shrink-0 text-foreground" aria-hidden />
+              <p className="text-xl font-bold leading-snug text-foreground">{order.dropoff_address}</p>
+            </div>
+            <Button
+              className="h-14 w-full bg-primary text-base font-bold text-white hover:bg-primary/90"
+              asChild
+            >
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.dropoff_address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Navigation className="size-6" aria-hidden /> Open in Google Maps
+              </a>
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* ── PAYMENT ──
+            The driver needs to know what to collect before arriving.
+            This card used to key off the business's jazzcash_number alone, so a
+            cash order displayed JazzCash transfer instructions. */}
+        <Card className={order.payment_status === 'paid'
+          ? 'rounded-xl border-2 border-success-border bg-success-surface shadow-sm'
+          : 'rounded-xl border-2 border-warning-border bg-warning-surface shadow-sm'}>
+          <CardContent className="flex flex-col gap-2 p-4">
+            <div className="flex items-center gap-2">
+              <Wallet className="size-5 shrink-0 text-foreground" aria-hidden />
+              <FieldLabel>
+                {order.payment_status === 'paid' ? 'Payment — order total' : 'Collect on delivery'}
+              </FieldLabel>
+            </div>
+
+            <div className="text-3xl font-extrabold tabular-nums leading-none text-foreground">
+              {formatPKR(order.total_amount)}
+            </div>
+
+            {order.payment_status === 'paid' ? (
+              <div className="flex items-start gap-2 text-base font-bold text-success">
+                <CircleCheckBig className="mt-0.5 size-5 shrink-0" aria-hidden />
+                <span>Already paid — collect nothing.</span>
+              </div>
+            ) : order.payment_method === 'jazzcash' ? (
+              <div className="text-base text-foreground">
+                <div className="flex items-start gap-2 font-bold text-warning">
+                  <Smartphone className="mt-0.5 size-5 shrink-0" aria-hidden />
+                  <span>Customer pays by JazzCash.</span>
+                </div>
+                {order.jazzcash_number ? (
+                  <div className="mt-1.5 font-medium">
+                    Ask them to send <strong className="font-extrabold">{formatPKR(order.total_amount)}</strong> to{' '}
+                    <strong className="font-extrabold tabular-nums">{order.jazzcash_number}</strong>
+                  </div>
+                ) : (
+                  <div className="mt-1.5 flex items-start gap-2 rounded-lg border-2 border-destructive bg-destructive-surface p-2.5 font-bold text-destructive">
+                    <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+                    <span>No JazzCash number is set for this business — call them before collecting.</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 text-base font-bold text-warning">
+                <Banknote className="mt-0.5 size-5 shrink-0" aria-hidden />
+                <span>Collect {formatPKR(order.total_amount)} in cash on delivery.</span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ── CUSTOMER ── */}
+        <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4">
+            <FieldLabel>Customer</FieldLabel>
+            <div className="flex items-center gap-2.5">
+              <User className="size-6 shrink-0 text-foreground" aria-hidden />
+              <span className="text-lg font-bold text-foreground">{order.customer_name}</span>
+            </div>
+            <Button
+              className="h-14 w-full bg-foreground text-lg font-bold tabular-nums text-white hover:bg-foreground/90"
+              asChild
+            >
+              <a href={`tel:${order.customer_phone}`}>
+                <Phone className="size-6" aria-hidden /> {order.customer_phone}
+              </a>
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* ── ITEMS ── */}
+        <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
+          <CardContent className="flex flex-col gap-1 p-4">
+            <div className="mb-1 flex items-center gap-2">
+              <Package className="size-5 shrink-0 text-foreground" aria-hidden />
+              <FieldLabel>Items</FieldLabel>
+            </div>
+            {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }, i: number) => (
+              <div
+                key={i}
+                className="flex justify-between gap-3 border-b-2 border-border py-2 text-base font-semibold text-foreground last:border-0"
+              >
+                <span>{item.name}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">×{item.quantity}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {order.status === 'delivered' && (
+          <div className="flex flex-col items-center gap-1 rounded-xl border-2 border-success-border bg-success-surface px-4 py-6 text-center">
+            <CircleCheckBig className="size-10 text-success" aria-hidden />
+            <p className="text-lg font-extrabold text-foreground">Order Delivered</p>
+            <p className="text-sm font-semibold text-muted-foreground">Customer notified</p>
+          </div>
+        )}
+      </div>
+
+      {/* ── STICKY ACTION BAR (thumb reach) ── */}
+      {isActionable && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[480px] border-t-2 border-border bg-card px-3 pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
+        >
+          {confirmingDelivery ? (
+            <div className="flex flex-col gap-2.5">
+              {order.payment_status === 'paid' ? (
+                <p className="text-base font-bold text-foreground">Already paid — nothing to collect.</p>
+              ) : (
+                <p className="text-base font-bold text-foreground">
+                  Did you collect {formatPKR(order.total_amount)}
+                  {order.payment_method === 'jazzcash' ? ' via JazzCash?' : ' in cash?'}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button
+                  className="h-14 flex-1 bg-primary text-base font-bold text-white hover:bg-primary/90"
+                  disabled={acting}
+                  onClick={() => handleMark('delivered', true)}
+                >
+                  {acting ? 'Saving…' : 'Yes, collected'}
+                </Button>
+                <Button
+                  className="h-14 flex-1 border-2 border-input bg-card text-base font-bold text-foreground"
+                  variant="outline"
+                  disabled={acting}
+                  onClick={() => handleMark('delivered', false)}
+                >
+                  Not yet
+                </Button>
+              </div>
+              <Button
+                variant="ghost"
+                className="h-11 text-base font-bold text-muted-foreground"
+                onClick={() => setConfirmingDelivery(false)}
+                disabled={acting}
+              >
+                Cancel
+              </Button>
+              <p className="text-xs font-medium text-muted-foreground">
+                Either way the order is marked delivered — this only records whether the money arrived.
+              </p>
+            </div>
+          ) : reporting ? (
+            <div className="flex max-h-[70dvh] flex-col gap-2.5 overflow-y-auto">
+              <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                What went wrong?
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {['Customer unreachable', 'Wrong address', 'Customer refused', 'Cannot deliver today'].map(r => (
+                  <Button
+                    key={r}
+                    type="button"
+                    variant={reason === r ? 'default' : 'outline'}
+                    onClick={() => setReason(r)}
+                    className={reason === r
+                      ? 'h-11 bg-foreground text-sm font-bold text-white hover:bg-foreground/90'
+                      : 'h-11 border-2 border-input bg-card text-sm font-bold text-foreground'}
+                  >
+                    {r}
+                  </Button>
+                ))}
+              </div>
+              <Input
+                placeholder="Add a detail (optional)"
+                value={reasonNote}
+                onChange={e => setReasonNote(e.target.value)}
+                className="h-12 border-2 border-input bg-card text-base text-foreground"
+              />
+              <div className="flex gap-2">
+                <Button
+                  className="h-14 flex-1 bg-destructive text-base font-bold text-white hover:bg-destructive/90"
+                  variant="destructive"
+                  disabled={!reason || acting}
+                  onClick={handleReport}
+                >
+                  {acting ? 'Sending…' : 'Send back to business'}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-14 border-2 border-input bg-card px-5 text-base font-bold text-foreground"
+                  onClick={() => { setReporting(false); setReason(''); setReasonNote(''); }}
+                >
+                  Cancel
+                </Button>
+              </div>
+              <p className="text-xs font-medium text-muted-foreground">
+                The order returns to the business as Pending so they can reassign it.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {order.status === 'assigned' && (
+                <Button
+                  className="h-14 w-full bg-warning text-base font-bold text-white hover:bg-warning/90"
+                  // Note: 'picked_up' is a deprecated legacy status. We use 'in_transit' as the modern equivalent for this action.
+                  onClick={() => handleMark('in_transit')}
+                  disabled={acting}
+                >
+                  <Truck className="size-6" aria-hidden />
+                  {acting ? 'Updating…' : 'Mark Picked Up'}
+                </Button>
+              )}
+
+              <Button
+                className="h-14 w-full bg-primary text-base font-bold text-white hover:bg-primary/90"
+                onClick={() => setConfirmingDelivery(true)}
+                disabled={acting}
+              >
+                <CircleCheckBig className="size-6" aria-hidden /> Mark Delivered
+              </Button>
+
+              <Button
+                variant="outline"
+                className="h-12 w-full border-2 border-input bg-card text-base font-bold text-foreground"
+                onClick={() => setReporting(true)}
+                disabled={acting}
+              >
+                <TriangleAlert className="size-5" aria-hidden /> Report a problem
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

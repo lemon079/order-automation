@@ -70,3 +70,15 @@ Plans:
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 8 to break down)
+
+## Phase 9: Ranked Offer Cascade for Driver Assignment
+**Goal:** Implement sequential driver offer cascade with time-bound acceptance windows, automated timeouts/declines, round-2 retries, and dashboard escalation (`needs_attention`).
+**Requirements Addressed:** REQ-4.6, REQ-4.7
+**Plans:** 1 plan
+**Details:**
+- `order_offers` table for state tracking & idempotency
+- `offer_next_driver` & `resolve_offer` PostgreSQL RPC functions
+- `needs_attention` status & escalation reason tracking
+- Driver app accept/decline API & owner manual override superseding
+- Outbound WhatsApp notifications gated until genuine driver acceptance
+

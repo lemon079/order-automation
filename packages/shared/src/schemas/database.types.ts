@@ -316,6 +316,54 @@ export type Database = {
           },
         ]
       }
+      order_offers: {
+        Row: {
+          driver_id: string
+          expires_at: string
+          id: string
+          offered_at: string
+          order_id: string
+          rank: number
+          responded_at: string | null
+          response: string | null
+        }
+        Insert: {
+          driver_id: string
+          expires_at: string
+          id?: string
+          offered_at?: string
+          order_id: string
+          rank: number
+          responded_at?: string | null
+          response?: string | null
+        }
+        Update: {
+          driver_id?: string
+          expires_at?: string
+          id?: string
+          offered_at?: string
+          order_id?: string
+          rank?: number
+          responded_at?: string | null
+          response?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_offers_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_offers_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           created_at: string
@@ -600,6 +648,14 @@ export type Database = {
       }
       check_user_in_org: {
         Args: { member_id: string; org_id: string }
+        Returns: boolean
+      }
+      offer_next_driver: {
+        Args: { p_order_id: string }
+        Returns: string | null
+      }
+      resolve_offer: {
+        Args: { p_offer_id: string; p_response: string }
         Returns: boolean
       }
       reserve_stock: {

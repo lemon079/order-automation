@@ -79,15 +79,49 @@ export async function PATCH(
     const { status, action, reason, payment_collected } = body;
 
     const isReport = action === "report_problem";
+    const isOfferResponse = action === "accept" || action === "decline";
 
-    if (!isReport && (!status || !["in_transit", "delivered"].includes(status))) {
+    if (!isReport && !isOfferResponse && (!status || !["in_transit", "delivered"].includes(status))) {
       return NextResponse.json(
-        { error: "Invalid status. Must be 'in_transit' or 'delivered'" },
+        { error: "Invalid status or action. Status must be 'in_transit' or 'delivered', or action must be 'accept', 'decline', or 'report_problem'" },
         { status: 400 },
       );
     }
 
     const supabase = createServiceRoleClient();
+
+    // Handle pre-acceptance offer responses (accept / decline)
+    if (isOfferResponse) {
+      const { data: offer, error: offerError } = await supabase
+        .from("order_offers")
+        .select("id, expires_at")
+        .eq("order_id", id)
+        .eq("driver_id", driverToken.driverId)
+        .is("responded_at", null)
+        .maybeSingle();
+
+      if (offerError || !offer) {
+        return NextResponse.json(
+          { error: "No open offer found for this order" },
+          { status: 404 },
+        );
+      }
+
+      const responseType = action === "accept" ? "accepted" : "declined";
+      const { data: success, error: rpcErr } = await supabase.rpc("resolve_offer", {
+        p_offer_id: offer.id,
+        p_response: responseType,
+      });
+
+      if (rpcErr || !success) {
+        return NextResponse.json(
+          { error: rpcErr?.message || "Failed to resolve offer or offer already expired" },
+          { status: 400 },
+        );
+      }
+
+      return NextResponse.json({ success: true, action, response: responseType });
+    }
 
     // A driver reporting a failed delivery hands the order back to the
     // business: unassigned and in Pending, with the reason recorded, so it can
@@ -143,6 +177,17 @@ export async function PATCH(
 
       // The assignments row is left in place on purpose: it is the audit trail
       // of the attempt that failed.
+
+      // Re-dispatch the order via the automated cascade
+      const { error: cascadeErr } = await supabase.rpc("offer_next_driver", {
+        p_order_id: id,
+      });
+
+      if (cascadeErr) {
+        console.error(`[Driver Order Update API] Failed to re-dispatch order ${id} after report_problem:`, cascadeErr);
+        // We log but don't fail the request; it will sit pending and can be manually assigned
+      }
+
       return NextResponse.json(updated);
     }
 

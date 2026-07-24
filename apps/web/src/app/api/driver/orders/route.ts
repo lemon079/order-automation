@@ -13,14 +13,26 @@ export async function GET(request: NextRequest) {
 
     const supabase = createServiceRoleClient();
 
-    // Fetch active orders assigned to this driver
-    const { data: orders, error } = await supabase
+    // Read filter param (default to 'active')
+    const filter = request.nextUrl.searchParams.get("filter") || "active";
+    const isCompleted = filter === "completed";
+    
+    const statuses = isCompleted ? ["delivered", "cancelled"] : ["assigned", "in_transit"];
+
+    // Fetch orders assigned to this driver
+    let query = supabase
       .from("orders")
       .select("*")
       .eq("assigned_driver_id", driver.driverId)
-      .in("status", ["assigned", "in_transit"])
+      .in("status", statuses)
       .order("created_at", { ascending: false });
 
+    if (isCompleted) {
+      query = query.limit(50);
+    }
+
+    const { data: orders, error } = await query;
+    
     if (error) {
       console.error("[Driver Orders API] Database error:", error);
       return NextResponse.json(

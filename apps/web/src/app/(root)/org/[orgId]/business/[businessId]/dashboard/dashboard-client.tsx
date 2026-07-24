@@ -231,6 +231,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   const COLUMN_FOR_STATUS: Record<string, string> = {
     pending: "pending",
     confirmed: "pending",
+    needs_attention: "pending",
     assigned: "assigned",
     picked_up: "in_transit",
     in_transit: "in_transit",
@@ -888,7 +889,12 @@ function OrderCard({
           #{order.order_number}
         </span>
         <div className="flex items-center gap-1.5">
-          {isStale && (
+          {order.status === 'needs_attention' && (
+            <Badge className="bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 text-[10px] font-bold px-1.5 py-0.5 animate-pulse">
+              🚨 {order.escalation_reason === 'no_active_drivers' ? 'No Active Drivers' : 'All Drivers Declined'}
+            </Badge>
+          )}
+          {isStale && order.status !== 'needs_attention' && (
             <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] font-semibold px-1.5 py-0.5 animate-pulse">
               ⚠ Needs attention
             </Badge>
