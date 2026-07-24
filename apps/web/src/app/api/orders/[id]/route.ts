@@ -53,10 +53,21 @@ async function loadAuthorizedOrder(orderId: string) {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
 
-  const { data: order, error } = await supabase
+  // Relational query joining order -> business -> organization_members in a single DB roundtrip.
+  // Returns 404 if order doesn't exist OR caller is not a member of the owning organization.
+  const { data: rawOrder, error } = await supabase
     .from("orders")
-    .select("*")
+    .select(`
+      *,
+      businesses!inner (
+        organization_id,
+        organization_members!inner (
+          user_id
+        )
+      )
+    `)
     .eq("id", orderId)
+    .eq("businesses.organization_members.user_id", user.id)
     .maybeSingle();
 
   if (error) {
@@ -66,35 +77,12 @@ async function loadAuthorizedOrder(orderId: string) {
     };
   }
 
-  if (!order) {
-    return { error: NextResponse.json({ error: "Order not found" }, { status: 404 }) };
-  }
-
-  if (!order.business_id) {
-    return { error: NextResponse.json({ error: "Order not found" }, { status: 404 }) };
-  }
-
-  const { data: business } = await supabase
-    .from("businesses")
-    .select("organization_id")
-    .eq("id", order.business_id)
-    .maybeSingle();
-
-  if (!business) {
-    return { error: NextResponse.json({ error: "Order not found" }, { status: 404 }) };
-  }
-
-  const { data: membership } = await supabase
-    .from("organization_members")
-    .select("user_id")
-    .eq("organization_id", business.organization_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!membership) {
+  if (!rawOrder) {
     // 404 rather than 403 so this cannot be used to probe for order ids.
     return { error: NextResponse.json({ error: "Order not found" }, { status: 404 }) };
   }
+
+  const { businesses, ...order } = rawOrder;
 
   return { supabase, order, businessId: order.business_id as string };
 }

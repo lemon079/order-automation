@@ -20,10 +20,10 @@ export async function GET(
 
     const supabase = createServiceRoleClient();
 
-    // Query order and verify it belongs to this driver
-    const { data: order, error } = await supabase
+    // Query order with embedded business JazzCash number in a single database roundtrip
+    const { data: rawOrder, error } = await supabase
       .from("orders")
-      .select("*")
+      .select("*, businesses(jazzcash_number)")
       .eq("id", id)
       .eq("assigned_driver_id", driver.driverId)
       .single();
@@ -40,16 +40,8 @@ export async function GET(
       );
     }
 
-    // Include the business JazzCash number so the driver can offer online payment
-    let jazzcash_number: string | null = null;
-    if (order.business_id) {
-      const { data: business } = await supabase
-        .from("businesses")
-        .select("jazzcash_number")
-        .eq("id", order.business_id)
-        .single();
-      jazzcash_number = business?.jazzcash_number ?? null;
-    }
+    const { businesses, ...order } = rawOrder;
+    const jazzcash_number = (businesses as { jazzcash_number?: string | null } | null)?.jazzcash_number ?? null;
 
     return NextResponse.json({ ...order, jazzcash_number });
   } catch (error) {

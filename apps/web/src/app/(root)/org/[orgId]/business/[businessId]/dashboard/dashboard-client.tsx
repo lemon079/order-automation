@@ -31,6 +31,7 @@ import {
   DropdownMenuItem,
   Separator,
   LocationTrustBadge,
+  toast,
 } from "@repo/ui";
 import {
   MapPin,
@@ -123,6 +124,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
 
   const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 60000);
@@ -158,6 +160,25 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
 
   const drivers = driversData?.drivers || [];
   const updateOrder = useUpdateOrder();
+
+  // Manual refresh. The refetches often resolve from cache instantly, so we
+  // hold the spinner for a short minimum and confirm with a toast — otherwise
+  // clicking Refresh feels like nothing happened.
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        refetchOrders(),
+        refetchDrivers(),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
+    } catch {
+      toast.error("Couldn't refresh. Check your connection.");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   // Fetch assignment timeline log for selected order
   const { data: assignments = [], refetch: refetchAssignments } = useQuery({
@@ -346,7 +367,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
               {businessName || "Business Dashboard"}
             </h1>
             <p className="text-muted-foreground mt-1 text-sm">
-              Real-time delivery coordination hub · {userEmail}
+              Real-time delivery coordination hub
             </p>
           </div>
         </div>
@@ -366,13 +387,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              refetchOrders();
-              refetchDrivers();
-            }}
+            onClick={handleRefresh}
+            disabled={isRefreshing}
             className="flex items-center gap-2"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
             Refresh
           </Button>
         </div>
@@ -412,118 +431,130 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
           ) : (
             <>
               {/* Pending Column */}
-          <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
-            <div className="flex items-center justify-between mb-4 px-2">
-              <span className="font-semibold text-foreground text-sm flex items-center gap-2">
-                Pending
-                <Badge variant="secondary" className={getStatusColorClasses("pending")}>
-                  {getOrdersByStatus("pending").length}
-                </Badge>
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {getOrdersByStatus("pending").map((order) => (
-                <OrderCard
-                  key={order.id}
-                  order={order}
-                  drivers={drivers}
-                  now={now}
-                  isProcessing={processingOrderId === order.id}
-                  onClick={() => setSelectedOrderId(order.id)}
-                  onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
-                  onCancel={() => handleCancelOrder(order.id)}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Assigned Column */}
-          <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
-            <div className="flex items-center justify-between mb-4 px-2">
-              <span className="font-semibold text-foreground text-sm flex items-center gap-2">
-                Assigned
-                <Badge variant="secondary" className={getStatusColorClasses("assigned")}>
-                  {getOrdersByStatus("assigned").length}
-                </Badge>
-                {(() => {
-                  const staleCount = getOrdersByStatus("assigned").filter(
-                    (o: Order) => now - new Date(o.created_at).getTime() > 15 * 60 * 1000
-                  ).length;
-                  return staleCount > 0 ? (
-                    <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] animate-pulse">
-                      {staleCount} stale
+              <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
+                <div className="flex items-center justify-between mb-4 px-2">
+                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                    Pending
+                    <Badge variant="secondary" className={getStatusColorClasses("pending")}>
+                      {getOrdersByStatus("pending").length}
                     </Badge>
-                  ) : null;
-                })()}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {getOrdersByStatus("assigned").map((order) => (
-                <OrderCard
-                  key={order.id}
-                  order={order}
-                  drivers={drivers}
-                  now={now}
-                  isProcessing={processingOrderId === order.id}
-                  onClick={() => setSelectedOrderId(order.id)}
-                  onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
-                  onNextStatus={() => handleTransitionStatus(order.id, "assigned", "in_transit")}
-                  onCancel={() => handleCancelOrder(order.id)}
-                />
-              ))}
-            </div>
-          </div>
+                  </span>
+                </div>
+                <div
+                  className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
+                  style={{ ["--kanban-sb" as string]: "#f59e0b" }}
+                >
+                  {getOrdersByStatus("pending").map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      drivers={drivers}
+                      now={now}
+                      isProcessing={processingOrderId === order.id}
+                      onClick={() => setSelectedOrderId(order.id)}
+                      onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
+                      onCancel={() => handleCancelOrder(order.id)}
+                    />
+                  ))}
+                </div>
+              </div>
 
-          {/* In Transit Column */}
-          <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
-            <div className="flex items-center justify-between mb-4 px-2">
-              <span className="font-semibold text-foreground text-sm flex items-center gap-2">
-                In Transit
-                <Badge variant="secondary" className={getStatusColorClasses("in_transit")}>
-                  {getOrdersByStatus("in_transit").length}
-                </Badge>
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {getOrdersByStatus("in_transit").map((order) => (
-                <OrderCard
-                  key={order.id}
-                  order={order}
-                  drivers={drivers}
-                  now={now}
-                  isProcessing={processingOrderId === order.id}
-                  onClick={() => setSelectedOrderId(order.id)}
-                  onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
-                  onNextStatus={() => handleTransitionStatus(order.id, "in_transit", "delivered")}
-                  onCancel={() => handleCancelOrder(order.id)}
-                />
-              ))}
-            </div>
-          </div>
+              {/* Assigned Column */}
+              <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
+                <div className="flex items-center justify-between mb-4 px-2">
+                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                    Assigned
+                    <Badge variant="secondary" className={getStatusColorClasses("assigned")}>
+                      {getOrdersByStatus("assigned").length}
+                    </Badge>
+                    {(() => {
+                      const staleCount = getOrdersByStatus("assigned").filter(
+                        (o: Order) => now - new Date(o.created_at).getTime() > 15 * 60 * 1000
+                      ).length;
+                      return staleCount > 0 ? (
+                        <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] animate-pulse">
+                          {staleCount} stale
+                        </Badge>
+                      ) : null;
+                    })()}
+                  </span>
+                </div>
+                <div
+                  className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
+                  style={{ ["--kanban-sb" as string]: "#3b82f6" }}
+                >
+                  {getOrdersByStatus("assigned").map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      drivers={drivers}
+                      now={now}
+                      isProcessing={processingOrderId === order.id}
+                      onClick={() => setSelectedOrderId(order.id)}
+                      onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
+                      onNextStatus={() => handleTransitionStatus(order.id, "assigned", "in_transit")}
+                      onCancel={() => handleCancelOrder(order.id)}
+                    />
+                  ))}
+                </div>
+              </div>
 
-          {/* Delivered Column */}
-          <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
-            <div className="flex items-center justify-between mb-4 px-2">
-              <span className="font-semibold text-foreground text-sm flex items-center gap-2">
-                Delivered
-                <Badge variant="secondary" className={getStatusColorClasses("delivered")}>
-                  {getOrdersByStatus("delivered").length}
-                </Badge>
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {getOrdersByStatus("delivered").map((order) => (
-                <OrderCard
-                  key={order.id}
-                  order={order}
-                  drivers={drivers}
-                  now={now}
-                  isProcessing={processingOrderId === order.id}
-                  onClick={() => setSelectedOrderId(order.id)}
-                />
-              ))}
-            </div>
-          </div>
+              {/* In Transit Column */}
+              <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
+                <div className="flex items-center justify-between mb-4 px-2">
+                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                    In Transit
+                    <Badge variant="secondary" className={getStatusColorClasses("in_transit")}>
+                      {getOrdersByStatus("in_transit").length}
+                    </Badge>
+                  </span>
+                </div>
+                <div
+                  className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
+                  style={{ ["--kanban-sb" as string]: "#a855f7" }}
+                >
+                  {getOrdersByStatus("in_transit").map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      drivers={drivers}
+                      now={now}
+                      isProcessing={processingOrderId === order.id}
+                      onClick={() => setSelectedOrderId(order.id)}
+                      onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
+                      onNextStatus={() => handleTransitionStatus(order.id, "in_transit", "delivered")}
+                      onCancel={() => handleCancelOrder(order.id)}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Delivered Column */}
+              <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
+                <div className="flex items-center justify-between mb-4 px-2">
+                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                    Delivered
+                    <Badge variant="secondary" className={getStatusColorClasses("delivered")}>
+                      {getOrdersByStatus("delivered").length}
+                    </Badge>
+                  </span>
+                </div>
+                <div
+                  className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
+                  style={{ ["--kanban-sb" as string]: "#10b981" }}
+                >
+                  {getOrdersByStatus("delivered").map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      drivers={drivers}
+                      now={now}
+                      isProcessing={processingOrderId === order.id}
+                      onClick={() => setSelectedOrderId(order.id)}
+                    />
+                  ))}
+                </div>
+              </div>
             </>
           )}
         </div>
@@ -614,19 +645,19 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                         lng: selectedOrder.pickup_lng,
                         address: selectedOrder.pickup_address,
                       }) && (
-                        <a
-                          href={getNavigationUrlFor({
-                            lat: selectedOrder.pickup_lat,
-                            lng: selectedOrder.pickup_lng,
-                            address: selectedOrder.pickup_address,
-                          })}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1 font-medium"
-                        >
-                          <Navigation className="h-3 w-3" /> Open in Google Maps
-                        </a>
-                      )}
+                          <a
+                            href={getNavigationUrlFor({
+                              lat: selectedOrder.pickup_lat,
+                              lng: selectedOrder.pickup_lng,
+                              address: selectedOrder.pickup_address,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1 font-medium"
+                          >
+                            <Navigation className="h-3 w-3" /> Open in Google Maps
+                          </a>
+                        )}
                     </div>
                   )}
 
