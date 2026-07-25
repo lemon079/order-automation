@@ -994,7 +994,11 @@ function OrderCard({
         <div className="flex items-center gap-1.5">
           {order.status === 'needs_attention' && (
             <Badge className="bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 text-[10px] font-bold px-1.5 py-0.5 animate-pulse">
-              🚨 {order.escalation_reason === 'no_active_drivers' ? 'No Active Drivers' : 'All Drivers Declined'}
+              {order.escalation_reason === 'prescription_review'
+                ? '💊 Prescription Review'
+                : order.escalation_reason === 'no_active_drivers'
+                  ? '🚨 No Active Drivers'
+                  : '🚨 All Drivers Declined'}
             </Badge>
           )}
           {isStale && order.status !== 'needs_attention' && (

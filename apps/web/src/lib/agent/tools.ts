@@ -45,7 +45,7 @@ export const searchCatalogTool = tool(
       const terms = q.split(/[^a-z0-9]+/i).filter((t) => t.length > 1);
       let dbQuery = supabase
         .from("products")
-        .select("name, price, in_stock_quantity")
+        .select("name, price, in_stock_quantity, generic_name, strength, prescription_required")
         .eq("business_id", business_id);
       dbQuery =
         terms.length > 0
@@ -64,10 +64,14 @@ export const searchCatalogTool = tool(
         return `No items found matching "${query}". The business may not carry this product.`;
       }
 
-      const results = data.map(
-        (p) =>
-          `• ${p.name} — Rs. ${p.price} (${p.in_stock_quantity > 0 ? `${p.in_stock_quantity} in stock` : "OUT OF STOCK"})`
-      );
+      const results = data.map((p) => {
+        // Generic name and strength are what customers actually say ("do
+        // paracetamol", "500mg wali"), so surface them alongside the brand.
+        const detail = [p.generic_name, p.strength].filter(Boolean).join(" ");
+        const stock = p.in_stock_quantity > 0 ? `${p.in_stock_quantity} in stock` : "OUT OF STOCK";
+        const rx = p.prescription_required ? " [PRESCRIPTION REQUIRED]" : "";
+        return `• ${p.name}${detail ? ` (${detail})` : ""} — Rs. ${p.price} (${stock})${rx}`;
+      });
 
       return `Found items:\n${results.join("\n")}`;
     } catch (e: unknown) {
@@ -190,13 +194,14 @@ export const createDraftOrderTool = tool(
         name: string;
         quantity: number;
         price: number;
+        prescription_required: boolean;
       }[] = [];
       const unresolved: string[] = [];
 
       for (const it of items) {
         let { data: prod } = await supabase
           .from("products")
-          .select("id, name, price")
+          .select("id, name, price, prescription_required")
           .eq("business_id", business_id)
           .ilike("name", it.name)
           .limit(1)
@@ -204,7 +209,7 @@ export const createDraftOrderTool = tool(
         if (!prod) {
           ({ data: prod } = await supabase
             .from("products")
-            .select("id, name, price")
+            .select("id, name, price, prescription_required")
             .eq("business_id", business_id)
             .ilike("name", `%${it.name}%`)
             .limit(1)
@@ -225,7 +230,7 @@ export const createDraftOrderTool = tool(
           if (terms.length > 0) {
             let aliasQuery = supabase
               .from("products")
-              .select("id, name, price")
+              .select("id, name, price, prescription_required")
               .eq("business_id", business_id);
             for (const t of terms) {
               aliasQuery = aliasQuery.ilike("search_text", `%${t}%`);
@@ -244,6 +249,7 @@ export const createDraftOrderTool = tool(
           name: prod.name,
           quantity: it.quantity,
           price: Number(prod.price),
+          prescription_required: Boolean(prod.prescription_required),
         });
       }
 
@@ -266,7 +272,7 @@ export const createDraftOrderTool = tool(
         quantity: i.quantity,
       }));
 
-      const { error: stockError } = await supabase.rpc("reserve_stock", {
+      const { data: allocation, error: stockError } = await supabase.rpc("reserve_stock", {
         p_business_id: business_id,
         p_items: stockItems,
       });
@@ -274,6 +280,31 @@ export const createDraftOrderTool = tool(
       if (stockError) {
         return `Could not place the order: ${stockError.message}. Tell the customer what is available and offer to adjust the quantity. No order was created.`;
       }
+
+      // reserve_stock returns which lot each unit came from. Two uses: hand back
+      // exactly what we took if the insert fails, and record the dispensed batch
+      // on the order — DRAP requires batch traceability for three years.
+      type Allocation = {
+        product_id: string;
+        batch_id: string | null;
+        batch_number?: string;
+        expiry_date?: string;
+        quantity: number;
+      };
+      const alloc: Allocation[] = Array.isArray(allocation) ? (allocation as Allocation[]) : [];
+      const batchesByProduct = new Map<string, Allocation[]>();
+      for (const a of alloc) {
+        if (!a.batch_id) continue; // batch-less product: nothing to trace
+        const list = batchesByProduct.get(a.product_id) ?? [];
+        list.push(a);
+        batchesByProduct.set(a.product_id, list);
+      }
+
+      // Prescription-only lines are never auto-dispatched. The order is parked
+      // as needs_attention so a pharmacist clears it on the board first, which
+      // reuses the existing escalation surface rather than inventing a new one.
+      const rxItems = resolvedItems.filter((i) => i.prescription_required);
+      const needsPharmacistReview = rxItems.length > 0;
 
       // 4. Create order
       const { data: order, error: orderError } = await supabase
@@ -295,19 +326,27 @@ export const createDraftOrderTool = tool(
           dropoff_place_id: placeId,
           dropoff_source: source,
           dropoff_precision: precision,
-          status: "pending",
+          status: needsPharmacistReview ? "needs_attention" : "pending",
+          escalation_reason: needsPharmacistReview ? "prescription_review" : null,
           total_amount: totalAmount,
           payment_method: resolvedPaymentMethod,
-          items: resolvedItems, // JSONB (identity + prices resolved from catalog)
+          // JSONB: identity + prices resolved from the catalog, plus the batch
+          // each line was dispensed from.
+          items: resolvedItems.map((i) => ({
+            ...i,
+            batches: batchesByProduct.get(i.product_id) ?? [],
+          })),
         })
         .select("id, order_number")
         .single();
 
       if (orderError) {
         // Hand the reserved stock back — no cross-statement transaction here.
+        // Restoring the allocation (not the requested items) puts each unit back
+        // in the lot it came from.
         const { error: restoreError } = await supabase.rpc("restore_stock", {
           p_business_id: business_id,
-          p_items: stockItems,
+          p_allocation: alloc,
         });
         if (restoreError) {
           console.error(
@@ -318,16 +357,24 @@ export const createDraftOrderTool = tool(
         throw orderError;
       }
 
-      // Initiate the ranked offer cascade for driver assignment
-      const { error: cascadeError } = await supabase.rpc("offer_next_driver", {
-        p_order_id: order.id,
-      });
+      // Dispatch only once the order is clear to leave. A prescription order
+      // waits for a pharmacist, so no driver is offered it yet.
+      if (!needsPharmacistReview) {
+        const { error: cascadeError } = await supabase.rpc("offer_next_driver", {
+          p_order_id: order.id,
+        });
 
-      if (cascadeError) {
-        console.error(
-          "[create_draft_order] Error initiating offer_next_driver cascade:",
-          cascadeError
-        );
+        if (cascadeError) {
+          console.error(
+            "[create_draft_order] Error initiating offer_next_driver cascade:",
+            cascadeError
+          );
+        }
+      }
+
+      if (needsPharmacistReview) {
+        const names = rxItems.map((i) => i.name).join(", ");
+        return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. NOTE: this order contains prescription-only medicine (${names}), so it is HELD for the pharmacist to review before a rider is assigned. Tell the customer their order is placed but needs pharmacist approval because it includes prescription medicine, and that the pharmacy will contact them to confirm the prescription. Do not promise a delivery time.`;
       }
 
       return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. The order has been sent to the business dashboard.`;

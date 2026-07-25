@@ -26,7 +26,6 @@ test.describe('Business picker + navigation', () => {
   const pages: Array<[string, (o: string, b: string) => string]> = [
     ['dashboard', routes.dashboard],
     ['orders', routes.orders],
-    ['drafts', routes.drafts],
     ['products', routes.products],
     ['drivers', routes.drivers],
     ['settings', routes.settings],

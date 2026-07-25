@@ -224,11 +224,35 @@ export async function PATCH(
       }
     }
 
-    // Release reserved stock if the order is cancelled
+    // Release reserved stock if the order is cancelled.
     if (updates.status === "cancelled" && order.status !== "cancelled") {
+      // Rebuild the allocation the reservation produced: put each unit back in
+      // the lot it came from. Lines with no recorded batch (non-batch-tracked
+      // products, or orders placed before batches existed) restore at product
+      // level, which is what restore_stock does when batch_id is null.
+      const items = Array.isArray(order.items)
+        ? (order.items as {
+            product_id?: string;
+            quantity?: number;
+            batches?: { batch_id: string; quantity: number }[];
+          }[])
+        : [];
+      type RestoreEntry = { product_id?: string; batch_id: string | null; quantity: number };
+      const allocation = items.flatMap<RestoreEntry>((i) =>
+        i.batches?.length
+          ? i.batches.map((b) => ({
+              product_id: i.product_id,
+              batch_id: b.batch_id,
+              quantity: b.quantity,
+            }))
+          : i.product_id && i.quantity
+            ? [{ product_id: i.product_id, batch_id: null, quantity: i.quantity }]
+            : [],
+      );
+
       const { error: restoreError } = await supabase.rpc("restore_stock", {
         p_business_id: businessId,
-        p_items: order.items,
+        p_allocation: allocation,
       });
       if (restoreError) {
         console.error("[PATCH Order] Failed to release stock upon cancellation:", restoreError);

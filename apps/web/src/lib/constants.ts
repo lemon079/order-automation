@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   Package,
-  ListChecks,
   Truck,
   Users,
   Settings,
@@ -33,7 +32,6 @@ export const ROUTES = {
   dashboard: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/dashboard`,
   orders: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders`,
   newOrder: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders/new`,
-  drafts: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drafts`,
   drivers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drivers`,
   // customers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/customers`,
   products: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/products`,
@@ -61,7 +59,6 @@ export const ONBOARDING_STEPS = [
 // ─── Sidebar Navigation ───────────────────────────────────────────────────────
 export const getNavItems = (orgId: string, businessId: string) => [
   { name: "Dashboard", href: ROUTES.dashboard(orgId, businessId), icon: LayoutDashboard },
-  { name: "Drafts", href: ROUTES.drafts(orgId, businessId), icon: ListChecks },
   { name: "Orders", href: ROUTES.orders(orgId, businessId), icon: Package },
   { name: "Drivers", href: ROUTES.drivers(orgId, businessId), icon: Truck },
   { name: "Support", href: ROUTES.support(orgId, businessId), icon: LifeBuoy },

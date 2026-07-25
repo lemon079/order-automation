@@ -13,6 +13,12 @@ import {
   requireOrgMembership,
 } from "@/lib/auth/org-access";
 
+/** The order_status enum values, for validating untrusted query params. */
+const ORDER_STATUS_VALUES = [
+  "pending", "confirmed", "assigned", "picked_up",
+  "in_transit", "delivered", "cancelled", "needs_attention",
+] as const;
+
 // Helper function to clean form data - converts empty strings to null
 function sanitizeOrderData(
   data: Record<string, unknown>,
@@ -141,6 +147,17 @@ export async function POST(request: NextRequest) {
 
     const admin = createServiceRoleClient();
 
+    // Which lot each unit came from. Needed to hand back exactly what we took
+    // if the insert fails, and to record the dispensed batch on the order.
+    type StockAllocation = {
+      product_id: string;
+      batch_id: string | null;
+      batch_number?: string;
+      expiry_date?: string;
+      quantity: number;
+    };
+    let allocation: StockAllocation[] = [];
+
     if (stockItems.length > 0) {
       if (!businessId) {
         return NextResponse.json(
@@ -148,7 +165,7 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
-      const { error: stockError } = await admin.rpc("reserve_stock", {
+      const { data: allocData, error: stockError } = await admin.rpc("reserve_stock", {
         p_business_id: businessId,
         p_items: stockItems,
       });
@@ -156,6 +173,22 @@ export async function POST(request: NextRequest) {
         // Out-of-stock is a client-correctable condition, not a server fault.
         return NextResponse.json({ error: stockError.message }, { status: 409 });
       }
+      allocation = Array.isArray(allocData) ? (allocData as StockAllocation[]) : [];
+    }
+
+    // Attach the dispensed lots to each line so batch traceability does not
+    // depend on which channel created the order.
+    if (allocation.length > 0 && Array.isArray(orderFields.items)) {
+      const byProduct = new Map<string, StockAllocation[]>();
+      for (const a of allocation) {
+        if (!a.batch_id) continue;
+        byProduct.set(a.product_id, [...(byProduct.get(a.product_id) ?? []), a]);
+      }
+      orderFields.items = (orderFields.items as { product_id?: string }[]).map((i) =>
+        i.product_id && byProduct.has(i.product_id)
+          ? { ...i, batches: byProduct.get(i.product_id) }
+          : i,
+      ) as typeof orderFields.items;
     }
 
     // Insert order
@@ -178,7 +211,7 @@ export async function POST(request: NextRequest) {
       if (stockItems.length > 0 && businessId) {
         const { error: restoreError } = await admin.rpc("restore_stock", {
           p_business_id: businessId,
-          p_items: stockItems,
+          p_allocation: allocation,
         });
         if (restoreError) {
           console.error(
@@ -258,9 +291,16 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 
-    // Filter by status if provided
+    // Filter by status if provided. `status` is an enum column now, so an
+    // unrecognised value is rejected here rather than failing in Postgres.
     if (status) {
-      query = query.eq("status", status);
+      if (!(ORDER_STATUS_VALUES as readonly string[]).includes(status)) {
+        return NextResponse.json(
+          { error: `Invalid status "${status}"`, allowed: ORDER_STATUS_VALUES },
+          { status: 400 },
+        );
+      }
+      query = query.eq("status", status as (typeof ORDER_STATUS_VALUES)[number]);
     }
 
     // Filter by date if provided

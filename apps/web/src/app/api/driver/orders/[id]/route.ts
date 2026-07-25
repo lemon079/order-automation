@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Database } from "@repo/shared";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { canTransitionTo, type OrderStatus } from "@repo/shared";
 import { verifyDriverToken } from "@/lib/auth/driver-jwt";
@@ -217,7 +218,10 @@ export async function PATCH(
     // 2. Update order status. On delivery the driver also tells us whether the
     // money actually arrived — they are the only person who knows, and without
     // it payment_status stays 'unpaid' forever and nothing is reconcilable.
-    const updates: { status: string; payment_status?: string } = { status };
+    const updates: {
+      status: Database["public"]["Enums"]["order_status"];
+      payment_status?: Database["public"]["Enums"]["payment_status"];
+    } = { status: status as Database["public"]["Enums"]["order_status"] };
     if (status === "delivered" && typeof payment_collected === "boolean") {
       updates.payment_status = payment_collected ? "paid" : "unpaid";
     }

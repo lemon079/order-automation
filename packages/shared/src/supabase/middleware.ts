@@ -45,7 +45,6 @@ export async function updateSession(request: NextRequest) {
     "/reset-password",
   ];
   const publicApiPrefixes = [
-    "/api/process-calls",
     "/api/driver",
     "/api/health",
     "/api/v1/webhook",

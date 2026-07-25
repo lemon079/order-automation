@@ -29,7 +29,7 @@ async function run() {
     const orderItems = [{ product_id: product.id, name: product.name, quantity: 2, price: product.price }];
     
     console.log(`\n📉 Reserving 2 units for new order via reserve_stock...`);
-    const { data: success, error: reserveErr } = await supabase.rpc('reserve_stock', {
+    const { data: allocation, error: reserveErr } = await supabase.rpc('reserve_stock', {
         p_business_id: product.business_id,
         p_items: orderItems
     });
@@ -64,9 +64,20 @@ async function run() {
     // (If the dev server was running and we had an auth token, we would fetch to the API).
 
     console.log(`(Simulating API cancellation hook by invoking restore_stock...)`);
+    // Cancellation rebuilds the allocation from orders.items[].batches (falling
+    // back to product-level for lines with no recorded lot) — mirroring what
+    // PATCH /api/orders/[id] now does.
+    const rebuilt = (order.items ?? []).flatMap((i) =>
+        i.batches?.length
+            ? i.batches.map((b) => ({ product_id: i.product_id, batch_id: b.batch_id, quantity: b.quantity }))
+            : i.product_id && i.quantity
+                ? [{ product_id: i.product_id, batch_id: null, quantity: i.quantity }]
+                : []
+    );
+    console.log(`   rebuilt allocation from order.items: ${JSON.stringify(rebuilt)}`);
     const { error: restoreErr } = await supabase.rpc('restore_stock', {
         p_business_id: product.business_id,
-        p_items: order.items
+        p_allocation: rebuilt
     });
 
     if (restoreErr) {

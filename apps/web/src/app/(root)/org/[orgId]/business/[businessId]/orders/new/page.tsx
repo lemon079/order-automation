@@ -1,4 +1,4 @@
-import { getProductsForOrg } from "@/app/actions/products";
+import { getProducts } from "@/app/actions/products";
 import OrderFormClient from "./order-form-client";
 
 export const metadata = {
@@ -10,8 +10,8 @@ interface NewOrderPageProps {
 }
 
 export default async function NewOrderPage({ params }: NewOrderPageProps) {
-    const { orgId } = await params;
-    const initialProducts = await getProductsForOrg(orgId);
+    const { orgId, businessId } = await params;
+    const initialProducts = await getProducts(orgId, businessId);
 
     return <OrderFormClient initialProducts={initialProducts} orgId={orgId} />;
 }

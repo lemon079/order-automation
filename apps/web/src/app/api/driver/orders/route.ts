@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Database } from "@repo/shared";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { verifyDriverToken } from "@/lib/auth/driver-jwt";
 
@@ -17,7 +18,9 @@ export async function GET(request: NextRequest) {
     const filter = request.nextUrl.searchParams.get("filter") || "active";
     const isCompleted = filter === "completed";
     
-    const statuses = isCompleted ? ["delivered", "cancelled"] : ["assigned", "in_transit"];
+    const statuses: Database["public"]["Enums"]["order_status"][] = isCompleted
+      ? ["delivered", "cancelled"]
+      : ["assigned", "in_transit"];
 
     // Fetch orders assigned to this driver
     let query = supabase

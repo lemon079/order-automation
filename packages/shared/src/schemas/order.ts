@@ -133,7 +133,7 @@ export interface Order extends CreateOrderInput {
   id: string;
   order_number: number;
   status: OrderStatus;
-  escalation_reason?: "no_active_drivers" | "all_declined" | null;
+  escalation_reason?: "no_active_drivers" | "all_declined" | "prescription_review" | null;
   created_at: string;
   updated_at: string;
   // Location fields (pickup_lat/lng, dropoff_lat/lng, *_place_id, *_source,
@@ -145,41 +145,4 @@ export interface Order extends CreateOrderInput {
   // Payment (simple): how the customer pays + whether it's settled
   payment_method: "cod" | "jazzcash";
   payment_status: "unpaid" | "paid";
-}
-
-/**
- * Order Draft type (for AI-extracted orders)
- */
-export interface OrderDraft {
-  id: string;
-  call_transcript_id: string | null;
-
-  // Flat fields matching DB columns
-  customer_name?: string;
-  customer_phone?: string;
-  pickup_address?: string;
-  dropoff_address?: string;
-  // Structured drop-off location resolved during intake validation.
-  dropoff_lat?: number | null;
-  dropoff_lng?: number | null;
-  dropoff_place_id?: string | null;
-  dropoff_source?: "whatsapp_pin" | "geocoded" | "manual_pin" | "text_only" | null;
-  dropoff_precision?: string | null;
-  special_instructions?: string;
-  items: OrderItem[];
-
-  confidence_score: number;
-  // Matches the order_drafts.status CHECK constraint
-  status: "pending" | "pending_review" | "approved" | "rejected";
-  is_valid?: boolean;
-  validation_issues?: unknown[];
-  priority?: "urgent" | "normal" | "low";
-  validation_summary?: string | null;
-  business_id?: string | null;
-  created_at: string;
-  updated_at: string;
-
-  // Virtual fields
-  transcript_text?: string;
-  source?: "voice" | "whatsapp";
 }

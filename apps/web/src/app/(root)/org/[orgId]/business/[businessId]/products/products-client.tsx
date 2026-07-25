@@ -19,6 +19,7 @@ import {
     importProductsAction,
     updateProductAction
 } from "@/app/actions/products";
+import type { ProductImportRow } from "@/lib/product-import";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 
@@ -144,7 +145,7 @@ function ProductExpandedDetail({ product }: { product: Product }) {
     );
 }
 
-export default function ProductsClient({ initialProducts, orgId, businessType }: { initialProducts: Product[], orgId: string, businessType?: string | null }) {
+export default function ProductsClient({ initialProducts, orgId, businessId, businessType }: { initialProducts: Product[], orgId: string, businessId: string, businessType?: string | null }) {
     const router = useRouter();
     const [products, setProducts] = useState<Product[]>(initialProducts);
 
@@ -243,7 +244,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
 
         setLoading(true);
         try {
-            const res = await createProductAction(orgId, name.trim(), Number(price), Number(quantity), packMetadata());
+            const res = await createProductAction(orgId, businessId, name.trim(), Number(price), Number(quantity), packMetadata());
             if (res.status === 200) {
                 toast.success(res.message);
                 setAddModalOpen(false);
@@ -268,7 +269,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
         if (!productToDelete) return;
         setLoading(true);
         try {
-            const res = await deleteProductAction(orgId, productToDelete.id);
+            const res = await deleteProductAction(orgId, businessId, productToDelete.id);
             if (res.status === 200) {
                 toast.success(res.message);
                 setDeleteModalOpen(false);
@@ -297,7 +298,10 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                     // Headers: name, price, quantity (+ optional metadata columns
                     // per business type, e.g. category/spice_level or dosage/prescription_required).
                     const parsedData = results.data as Record<string, string | undefined>[];
-                    const parsedProducts = parsedData.map((row) => {
+                    // Send every row through as raw text, keeping its source line
+                    // number. The server validates and reports per row, so one bad
+                    // cell no longer takes the whole file down with it.
+                    const parsedProducts: ProductImportRow[] = parsedData.map((row, i) => {
                         // Case-insensitive column lookup.
                         const get = (key: string) => {
                             const k = Object.keys(row).find((c) => c.toLowerCase() === key.toLowerCase());
@@ -313,25 +317,38 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
                                 : String(raw).trim();
                         }
                         return {
-                            name: String(get("name") || ""),
-                            price: Number(get("price") || 0),
-                            in_stock_quantity: Number(get("quantity") ?? get("in_stock_quantity") ?? get("stock") ?? 0),
+                            row: i + 2, // +1 for the header, +1 for 1-based line numbers
+                            name: String(get("name") ?? ""),
+                            price: String(get("price") ?? ""),
+                            quantity: String(get("quantity") ?? get("in_stock_quantity") ?? get("stock") ?? ""),
                             metadata,
                         };
-                    }).filter((p) => p.name !== ""); // Filter out rows without a name
+                    });
 
                     if (parsedProducts.length === 0) {
-                        toast.error("No valid products found in CSV. Ensure columns 'name', 'price', and 'quantity' exist.");
+                        toast.error("No rows found in the CSV. Ensure columns 'name', 'price', and 'quantity' exist.");
                         setImportLoading(false);
                         return;
                     }
 
-                    const res = await importProductsAction(orgId, parsedProducts);
+                    const res = await importProductsAction(orgId, businessId, parsedProducts);
+
+                    // Name the offending lines rather than just failing: a 200-row
+                    // catalogue with one typo should tell you which row to fix.
+                    const detail = res.skipped?.length
+                        ? res.skipped.slice(0, 5).map((s) => `Row ${s.row}${s.name ? ` (${s.name})` : ""}: ${s.reason}`).join("\n")
+                          + (res.skipped.length > 5 ? `\n…and ${res.skipped.length - 5} more` : "")
+                        : undefined;
+
                     if (res.status === 200) {
-                        toast.success(res.message);
+                        if (res.skipped?.length) {
+                            toast.warning(res.message, { description: detail, duration: 10000 });
+                        } else {
+                            toast.success(res.message);
+                        }
                         router.refresh();
                     } else {
-                        toast.error(res.message);
+                        toast.error(res.message, { description: detail, duration: 10000 });
                     }
                 } catch {
                     toast.error("Error importing products");
@@ -385,7 +402,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
         setSaveLoading(true);
         try {
             const updatedMeta = packEditMetadata();
-            const res = await updateProductAction(orgId, productId, {
+            const res = await updateProductAction(orgId, businessId, productId, {
                 price: parsedPrice,
                 in_stock_quantity: parsedQty,
                 metadata: updatedMeta
@@ -413,6 +430,7 @@ export default function ProductsClient({ initialProducts, orgId, businessType }:
             const meta = (product.metadata ?? {}) as ProductMetadata;
             const res = await createProductAction(
                 orgId,
+                businessId,
                 `${product.name} (Copy)`,
                 product.price,
                 product.in_stock_quantity,

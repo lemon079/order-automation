@@ -50,7 +50,6 @@ export const routes = {
   dashboard: (o: string, b: string) => `/org/${o}/business/${b}/dashboard`,
   orders: (o: string, b: string) => `/org/${o}/business/${b}/orders`,
   newOrder: (o: string, b: string) => `/org/${o}/business/${b}/orders/new`,
-  drafts: (o: string, b: string) => `/org/${o}/business/${b}/drafts`,
   drivers: (o: string, b: string) => `/org/${o}/business/${b}/drivers`,
   products: (o: string, b: string) => `/org/${o}/business/${b}/products`,
   settings: (o: string, b: string) => `/org/${o}/business/${b}/settings`,

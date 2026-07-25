@@ -210,7 +210,16 @@ async function runTestCase4() {
     }).select('id, order_number').single();
 
     let cascadeActive = true;
+    // Bounded: the cascade should exhaust after a handful of offers. Without a
+    // cap this spins forever if declines stop registering (e.g. the dev server
+    // this script fetches against is not running).
+    let guard = 0;
+    const MAX_ROUNDS = 12;
     while (cascadeActive) {
+        if (++guard > MAX_ROUNDS) {
+            console.error(`❌ Cascade did not exhaust after ${MAX_ROUNDS} rounds - aborting (is the dev server running?)`);
+            break;
+        }
         await supabase.rpc('offer_next_driver', { p_order_id: order.id });
         const { data: offers } = await supabase.from('order_offers').select('id, driver_id, response').eq('order_id', order.id).is('responded_at', null);
         

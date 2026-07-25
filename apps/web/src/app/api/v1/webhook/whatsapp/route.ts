@@ -120,11 +120,34 @@ interface LocationShare {
   label: string | null;
 }
 
+/**
+ * An attachment (voice note, photo, …) as Twilio delivers it. WhatsApp voice
+ * notes arrive as `audio/ogg; codecs=opus` with an EMPTY Body; a photo may carry
+ * a caption in Body.
+ */
+interface InboundMedia {
+  count: number;
+  contentType: string | null;
+}
+
+/**
+ * What to say when we cannot read an attachment. Bilingual because this reply is
+ * produced outside the agent, so it cannot mirror the customer's language the
+ * way agent replies do (see prompts.ts "Language").
+ */
+function unsupportedMediaReply(contentType: string | null): string {
+  const isAudio = (contentType ?? "").startsWith("audio");
+  return isAudio
+    ? "Sorry, I can't listen to voice notes yet 🙏 Please type your order and I'll take it right away.\n\nMaazrat, main abhi voice note nahi sun sakta. Apna order likh kar bhej dein, main foran le leta hoon."
+    : "Sorry, I can't open attachments yet 🙏 Please type your order and I'll take it right away.\n\nMaazrat, main abhi attachment nahi khol sakta. Apna order likh kar bhej dein, main foran le leta hoon.";
+}
+
 async function processWhatsAppMessage(
   from: string,
   body: string,
   to: string,
   location: LocationShare | null,
+  media: InboundMedia | null = null,
 ) {
   try {
     const business = await resolveBusiness(to);
@@ -137,6 +160,22 @@ async function processWhatsAppMessage(
     }
 
     if (await handleDriverMessage(from, business)) return;
+
+    // An attachment with no text would otherwise reach the agent as an empty
+    // message and draw a confused reply. Answer honestly instead. A captioned
+    // photo still flows through normally — the caption is a real message.
+    // Transcribing voice notes is TODO 5b in docs/TODO.md.
+    if (media && media.count > 0 && !body.trim() && !location) {
+      console.log(
+        `[webhook] Unsupported inbound media (${media.contentType ?? "unknown"}) from ${from}; replying with guidance.`
+      );
+      await sendWhatsApp(
+        from,
+        unsupportedMediaReply(media.contentType),
+        process.env.TWILIO_WHATSAPP_NUMBER || business.twilio_number
+      );
+      return;
+    }
 
     console.log(`Processing message from ${from} for business ${business.id}...`);
 
@@ -261,12 +300,27 @@ export async function POST(req: NextRequest) {
           }
         : null;
 
+    // Attachments (voice notes, photos). A voice note arrives with NumMedia=1
+    // and an empty Body, so without this it reached the agent as an empty
+    // message. See TODO 5a/5b.
+    const numMedia = Number.parseInt(paramsObject.NumMedia ?? "0", 10);
+    const media =
+      Number.isFinite(numMedia) && numMedia > 0
+        ? { count: numMedia, contentType: paramsObject.MediaContentType0 ?? null }
+        : null;
+
     console.log(
-      `Received WhatsApp message from ${from} to ${to}: ${location ? `[location ${lat},${lng}]` : body}`,
+      `Received WhatsApp message from ${from} to ${to}: ${
+        location
+          ? `[location ${lat},${lng}]`
+          : media
+            ? `[media x${media.count} ${media.contentType ?? "unknown"}]${body ? ` + "${body}"` : ""}`
+            : body
+      }`,
     );
 
     // Fire background task (do not await)
-    void processWhatsAppMessage(from, body, to, location);
+    void processWhatsAppMessage(from, body, to, location, media);
 
     // Return empty 200 OK immediately to satisfy Twilio's 15s timeout
     return new NextResponse('', {

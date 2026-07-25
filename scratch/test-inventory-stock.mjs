@@ -42,7 +42,9 @@ async function runInventoryStockTest() {
     try {
         // 3. Reserve Stock (Happy Path)
         console.log(`🔒 Reserving 2 units of product ${product.id}...`);
-        const { error: reserveErr } = await supabase.rpc('reserve_stock', {
+        // reserve_stock returns the batch allocation consumed (batch_id is null
+        // for products without batches); restore_stock takes that allocation.
+        const { data: allocation, error: reserveErr } = await supabase.rpc('reserve_stock', {
             p_business_id: business.id,
             p_items: [{ product_id: product.id, quantity: 2 }]
         });
@@ -78,7 +80,7 @@ async function runInventoryStockTest() {
         console.log(`🔓 Restoring 2 units back to stock (simulating cancellation)...`);
         const { error: restoreErr } = await supabase.rpc('restore_stock', {
             p_business_id: business.id,
-            p_items: [{ product_id: product.id, quantity: 2 }]
+            p_allocation: allocation
         });
 
         if (restoreErr) {
