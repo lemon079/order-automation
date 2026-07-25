@@ -9,3 +9,7 @@ export function formatPKR(amount: number | string | null | undefined): string {
 }
 
 export const STATUS_LABEL = (status: string) => (status === 'in_transit' ? 'In Transit' : status);
+
+/** Payment method as shown on the delivery card: "COD" / "JazzCash". */
+export const PAYMENT_LABEL = (method: string | null | undefined) =>
+  method === 'jazzcash' ? 'JazzCash' : 'COD';

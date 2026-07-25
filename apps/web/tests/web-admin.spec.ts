@@ -1,88 +1,80 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { getE2EContext, routes, type E2EContext } from './helpers';
 
-// Use the saved authentication state
 test.use({ storageState: 'playwright/.auth/user.json' });
 
-let orgId: string;
-
-test.beforeEach(async ({ page }) => {
-  // Navigate to signin; the middleware will redirect authenticated users to their dashboard.
-  await page.goto('/signin');
-  await page.waitForURL(/\/org\/[^/]+\/dashboard/, { timeout: 10000 });
-  
-  // Extract orgId from the URL (e.g. /org/uuid-1234/dashboard)
-  const url = new URL(page.url());
-  const pathParts = url.pathname.split('/');
-  orgId = pathParts[2];
-  
-  expect(orgId).toBeTruthy();
+let ctx: E2EContext;
+test.beforeAll(async () => {
+  ctx = await getE2EContext();
 });
 
-test.describe('Web Admin Flows', () => {
+/** Create an order through the UI and return the unique customer name used. */
+async function createOrder(page: Page, label: string): Promise<string> {
+  const customer = `${label} ${Date.now()}`;
+  await page.goto(routes.newOrder(ctx.orgId, ctx.businessId));
 
-  test('Flow 1: Order Creation', async ({ page }) => {
-    // Navigate to new order page
-    await page.goto(`/org/${orgId}/orders/new`);
+  await page.fill('#customer_name', customer);
+  await page.fill('#customer_phone', '03001234567');
+  await page.fill('#dropoff_address', '123 E2E Street, Testing City');
 
-    // Fill customer info
-    await page.fill('input[name="customer_name"]', 'E2E Test Customer');
-    await page.fill('input[name="customer_phone"]', '03001234567');
-    await page.fill('#dropoff_address', '123 E2E Street, Testing City');
+  // First item row shows a custom-name input because no product is selected yet.
+  await page.fill('input[name="items.0.name"]', 'Test Product');
+  await page.fill('input[name="items.0.price"]', '150');
 
-    // Add an item
-    await page.fill('input[name="items.0.name"]', 'Test Product');
-    await page.fill('input[name="items.0.price"]', '150');
-    // Quantity defaults to 1 usually
-    
-    // Submit the form
-    await page.click('button[type="submit"]');
+  await page.getByRole('button', { name: /create order/i }).click();
+  // Wait for the success toast (mutation resolved) before the redirect, which is
+  // more robust than the URL race alone.
+  await expect(page.getByText(/order created successfully/i)).toBeVisible({ timeout: 30000 });
+  await page.waitForURL(/\/orders$/, { timeout: 15000 });
+  return customer;
+}
 
-    // Should redirect to dashboard or orders list
-    await page.waitForURL(/\/org\/[^/]+\/orders$/, { timeout: 10000 });
-    // Toast appears but might quickly disappear or be unmounted due to navigation, 
-    // so we rely on the URL redirect as proof of success instead.
+test.describe('Orders / dashboard', () => {
+  test('create an order → success and redirect to the orders list', async ({ page }) => {
+    const customer = await createOrder(page, 'Create Flow');
+    // Landed on the orders list; the new order is listed.
+    await expect(page.getByText(customer).first()).toBeVisible({ timeout: 15000 });
   });
 
-  test('Flow 2: Driver Assignment', async ({ page }) => {
-    await page.goto(`/org/${orgId}/dashboard`);
-
-    // Find the first pending order card and click it
-    // We assume there's at least one pending order (from Flow 1)
-    const pendingCard = page.locator('.border-l-amber-500').first();
-    await pendingCard.click();
-
-    // The order details modal/sheet should open
-    await expect(page.locator('span:has-text("Driver Assignment")').first()).toBeVisible();
-
-    // Click the assignment dropdown
-    await page.click('button:has-text("Unassigned")');
-
-    // Select the first driver from the dropdown list
-    const firstDriver = page.locator('[role="menuitem"]').first();
-    await firstDriver.click({ force: true });
-
-    // Verify status changes to assigned (button changes or card moves)
-    await expect(page.locator('button:has-text("Mark In Transit")')).toBeVisible();
+  test('order creation is blocked when required fields are missing', async ({ page }) => {
+    await page.goto(routes.newOrder(ctx.orgId, ctx.businessId));
+    await page.getByRole('button', { name: /create order/i }).click();
+    // Validation keeps us on the new-order page (no redirect to the list).
+    await page.waitForTimeout(800);
+    expect(page.url()).toContain('/orders/new');
   });
 
-  test('Flow 3: Order Cancellation', async ({ page }) => {
-    await page.goto(`/org/${orgId}/dashboard`);
+  test('assign a driver to a pending order', async ({ page }) => {
+    const customer = await createOrder(page, 'Assign Flow');
+    await page.goto(routes.dashboard(ctx.orgId, ctx.businessId));
 
-    // Find a pending or assigned order card and click it
-    const activeCard = page.locator('.border-l-amber-500, .border-l-blue-500').first();
-    await activeCard.click();
+    // Pending orders render with an amber left border.
+    const card = page.locator(`.border-l-amber-500:has-text("${customer}")`).first();
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await card.click();
 
-    // Ensure the modal is open
-    await expect(page.locator('text=Cancel Order')).toBeVisible();
+    // Detail sheet → driver assignment dropdown.
+    await expect(page.getByText('Driver Assignment').first()).toBeVisible();
+    await page.getByRole('button', { name: /unassigned/i }).click();
+    await page.getByRole('menuitem', { name: /E2E Test Driver/i }).first().click();
 
-    // Cancel order
-    await page.click('button:has-text("Cancel Order")');
-    
-    // Confirm cancellation in the alert dialog
-    await page.click('button:has-text("Cancel Order")');
+    // Assigning moves the order straight to "assigned", so the primary action
+    // becomes "Mark In Transit" and the dropdown trigger shows the driver name.
+    await expect(page.getByRole('button', { name: /E2E Test Driver/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /mark in transit/i }).first()).toBeVisible({ timeout: 15000 });
+  });
 
-    // Verify it disappears from the active Kanban board columns 
-    // or the sheet closes and toast appears
-    await expect(page.locator('span:has-text("Driver Assignment")').first()).toBeHidden();
+  test('cancel an order', async ({ page }) => {
+    const customer = await createOrder(page, 'Cancel Flow');
+    await page.goto(routes.dashboard(ctx.orgId, ctx.businessId));
+
+    const card = page.locator(`.border-l-amber-500:has-text("${customer}")`).first();
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await card.click();
+
+    // Cancelling is immediate (no confirm dialog) and closes the detail sheet.
+    await page.getByRole('button', { name: /cancel order/i }).first().click();
+    // exact:true → only the section header <span>, not the "Confirm Driver Assignment" button.
+    await expect(page.getByText('Driver Assignment', { exact: true })).toBeHidden({ timeout: 15000 });
   });
 });

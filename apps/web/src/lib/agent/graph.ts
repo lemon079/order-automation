@@ -5,7 +5,6 @@ import { Pool } from "pg";
 import { AgentState } from "./state";
 import { agentTools } from "./tools";
 import {
-  initializeContext,
   agentProcessor,
   validateExtraction,
   formatResponse,
@@ -35,20 +34,20 @@ function buildGraph() {
 
   // 3. Define the Graph
   //
-  //  START → initContext → agent → (conditional)
-  //                                  ├─ has tool calls → validate → (conditional)
-  //                                  │                                ├─ intercepted → agent (loop)
-  //                                  │                                └─ valid → tools → agent (loop)
-  //                                  └─ no tool calls → formatResponse → END
+  //  START → agent → (conditional)
+  //                    ├─ has tool calls → validate → (conditional)
+  //                    │                                ├─ intercepted → agent (loop)
+  //                    │                                └─ valid → tools → agent (loop)
+  //                    └─ no tool calls → formatResponse → END
   //
+  // The business profile is loaded inside `agent` each invocation (see
+  // agentProcessor), so there is no separate context-loading node.
   const workflow = new StateGraph(AgentState)
-    .addNode("initContext", initializeContext)
     .addNode("agent", agentProcessor)
     .addNode("validate", validateExtraction)
     .addNode("tools", toolNode)
     .addNode("formatResponse", formatResponse)
-    .addEdge(START, "initContext")
-    .addEdge("initContext", "agent")
+    .addEdge(START, "agent")
     .addConditionalEdges("agent", shouldContinue, {
       validate: "validate",
       formatResponse: "formatResponse",

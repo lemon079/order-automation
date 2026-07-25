@@ -12,7 +12,15 @@ import { executeCallIntake } from "@repo/langgraph";
  * 3. Insert into order_drafts
  * 4. Mark call_transcripts.processed = true
  */
-export async function POST() {
+export async function POST(request: Request) {
+  // Gate this LLM-invoking endpoint behind the cron secret (matches
+  // sweep-offers) so it can't be hit anonymously to burn model spend. Set
+  // CRON_SECRET in the environment to enforce it.
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret && request.headers.get("Authorization") !== `Bearer ${cronSecret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const supabase = createServiceRoleClient();
 

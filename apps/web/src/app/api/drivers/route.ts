@@ -20,7 +20,11 @@ export async function GET(request: NextRequest) {
     const orgId = searchParams.get("orgId");
     const businessId = searchParams.get("businessId");
 
-    let query = supabase.from("drivers").select("*").eq("is_active", true);
+    // Explicit columns — never ship the bcrypt pin_hash to clients.
+    let query = supabase
+      .from("drivers")
+      .select("id, business_id, name, phone_number, whatsapp_number, is_active, active_order_count, created_at")
+      .eq("is_active", true);
 
     if (orgId) {
       const access = await requireOrgMembership(orgId);

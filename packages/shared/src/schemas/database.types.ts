@@ -71,6 +71,9 @@ export type Database = {
           name: string
           organization_id: string
           phone: string | null
+          phone_verified: boolean
+          support_phones: string[]
+          support_whatsapp_enabled: boolean
           twilio_number: string
           updated_at: string
         }
@@ -88,6 +91,9 @@ export type Database = {
           name: string
           organization_id: string
           phone?: string | null
+          phone_verified?: boolean
+          support_phones?: string[]
+          support_whatsapp_enabled?: boolean
           twilio_number: string
           updated_at?: string
         }
@@ -105,6 +111,9 @@ export type Database = {
           name?: string
           organization_id?: string
           phone?: string | null
+          phone_verified?: boolean
+          support_phones?: string[]
+          support_whatsapp_enabled?: boolean
           twilio_number?: string
           updated_at?: string
         }
@@ -114,6 +123,88 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      business_knowledge: {
+        Row: {
+          business_id: string
+          content: string
+          created_at: string
+          embedding: string | null
+          id: string
+          metadata: Json
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          content: string
+          created_at?: string
+          embedding?: string | null
+          id?: string
+          metadata?: Json
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          content?: string
+          created_at?: string
+          embedding?: string | null
+          id?: string
+          metadata?: Json
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_knowledge_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_requests: {
+        Row: {
+          business_id: string
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          id: string
+          reason: string | null
+          resolved_at: string | null
+          status: string
+        }
+        Insert: {
+          business_id: string
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string | null
+          id?: string
+          reason?: string | null
+          resolved_at?: string | null
+          status?: string
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string | null
+          id?: string
+          reason?: string | null
+          resolved_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_requests_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
             referencedColumns: ["id"]
           },
         ]
@@ -690,6 +781,19 @@ export type Database = {
       assign_least_loaded_driver: {
         Args: { p_order_id: string }
         Returns: string
+      }
+      match_business_knowledge: {
+        Args: {
+          p_business_id: string
+          p_query_embedding: string
+          p_match_count?: number
+        }
+        Returns: {
+          id: string
+          title: string | null
+          content: string
+          similarity: number
+        }[]
       }
       check_user_in_org: {
         Args: { member_id: string; org_id: string }

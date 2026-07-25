@@ -23,6 +23,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { getNavItems, getSystemNavItems } from '@/lib/constants';
+import { getBusinessSetupStatus } from '@/app/actions/settings';
 import { useOrganization } from '@/contexts/organization-context';
 import { BusinessLogo } from '@/components/business-logo';
 import type { Organization } from '@/app/actions/organizations';
@@ -140,6 +141,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     const { user, logout } = useAuth();
     const { state, toggleSidebar } = useSidebar();
 
+    // Nudge freshly-onboarded owners toward Settings until they've filled in some
+    // details. Re-checked on navigation so it clears once they configure anything.
+    const [needsSetup, setNeedsSetup] = React.useState(false);
+    React.useEffect(() => {
+        if (!activeOrgId || !activeBusinessId) return;
+        let active = true;
+        void (async () => {
+            try {
+                const status = await getBusinessSetupStatus(activeOrgId, activeBusinessId);
+                if (active) setNeedsSetup(status.needsSetup);
+            } catch {
+                /* leave the nudge off on error */
+            }
+        })();
+        return () => { active = false; };
+    }, [activeOrgId, activeBusinessId, pathname]);
+
     const navItems = (activeOrgId && activeBusinessId) ? getNavItems(activeOrgId, activeBusinessId) : [];
     const systemNavItems = (activeOrgId && activeBusinessId) ? getSystemNavItems(activeOrgId, activeBusinessId) : [];
 
@@ -193,16 +211,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <SidebarGroupLabel>{c.systemLabel}</SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
-                            {systemNavItems.map((item) => (
-                                <SidebarMenuItem key={item.href}>
-                                    <SidebarMenuButton asChild isActive={pathname === item.href} tooltip={item.name}>
-                                        <Link href={item.href}>
-                                            <item.icon />
-                                            <span>{item.name}</span>
-                                        </Link>
-                                    </SidebarMenuButton>
-                                </SidebarMenuItem>
-                            ))}
+                            {systemNavItems.map((item) => {
+                                const nudge = needsSetup && item.name === 'Settings';
+                                return (
+                                    <SidebarMenuItem key={item.href}>
+                                        <SidebarMenuButton
+                                            asChild
+                                            isActive={pathname === item.href}
+                                            tooltip={nudge ? 'Finish setting up your business' : item.name}
+                                            className={nudge ? 'ring-1 ring-inset ring-amber-400/70 text-amber-700 dark:text-amber-400' : ''}
+                                        >
+                                            <Link href={item.href}>
+                                                <item.icon />
+                                                <span>{item.name}</span>
+                                                {nudge && (
+                                                    <span className="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-amber-400" />
+                                                )}
+                                            </Link>
+                                        </SidebarMenuButton>
+                                    </SidebarMenuItem>
+                                );
+                            })}
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>

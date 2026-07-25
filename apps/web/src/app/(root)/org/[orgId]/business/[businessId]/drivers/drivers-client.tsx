@@ -7,7 +7,7 @@ import {
     Badge, Button, Input, toast, PhoneNumberInput,
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose
 } from '@repo/ui';
-import { Truck, MapPin, Clock, Plus, Trash2, ShieldAlert, KeyRound, Loader2 } from 'lucide-react';
+import { Truck, MapPin, Clock, Plus, Trash2, ShieldAlert, KeyRound, Loader2, Phone, MessageCircle, CalendarDays } from 'lucide-react';
 import { DRIVER_STATUS_CONFIG } from '@/lib/constants';
 import { createDriverAction, deleteDriverAction, type Driver } from '@/app/actions/drivers';
 import content from '@/lib/content.json';
@@ -26,6 +26,11 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
     const [dialogOpen, setDialogOpen] = useState(false);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [driverToDelete, setDriverToDelete] = useState<{ id: string, name: string } | null>(null);
+
+    // Details modal
+    const [detailsOpen, setDetailsOpen] = useState(false);
+    const [selectedDriver, setSelectedDriver] = useState<Driver | null>(null);
+    const openDetails = (driver: Driver) => { setSelectedDriver(driver); setDetailsOpen(true); };
 
     // Form State
     const [name, setName] = useState('');
@@ -205,7 +210,14 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                                         : 'active';
 
                                 return (
-                                    <div key={driver.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition">
+                                    <div
+                                        key={driver.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => openDetails(driver)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetails(driver); } }}
+                                        className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
                                         <div className="flex items-center gap-4">
                                             <div className="h-12 w-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-lg shrink-0">
                                                 {driver.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
@@ -223,11 +235,11 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                                             <Badge variant="outline" className={DRIVER_STATUS_CONFIG[computedStatus]}>
                                                 {computedStatus}
                                             </Badge>
-                                            <Button 
-                                                variant="ghost" 
-                                                size="icon" 
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
                                                 className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                                onClick={() => confirmDelete(driver.id, driver.name)}
+                                                onClick={(e) => { e.stopPropagation(); confirmDelete(driver.id, driver.name); }}
                                                 disabled={loading}
                                             >
                                                 {loading && driverToDelete?.id === driver.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
@@ -240,6 +252,64 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                     </div>
                 </CardContent>
             </Card>
+
+            {/* Driver Details Dialog */}
+            <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
+                <DialogContent className="sm:max-w-md">
+                    {selectedDriver && (() => {
+                        const status = !selectedDriver.is_active
+                            ? 'offline'
+                            : selectedDriver.active_order_count > 0
+                                ? 'busy'
+                                : 'active';
+                        const rows = [
+                            { icon: Phone, label: 'Phone number', value: selectedDriver.phone_number },
+                            { icon: MessageCircle, label: 'WhatsApp number', value: selectedDriver.whatsapp_number || '—' },
+                            { icon: MapPin, label: 'Active deliveries', value: String(selectedDriver.active_order_count) },
+                            { icon: CalendarDays, label: 'Driver since', value: new Date(selectedDriver.created_at).toLocaleDateString() },
+                        ];
+                        return (
+                            <>
+                                <DialogHeader>
+                                    <div className="flex items-center gap-4">
+                                        <div className="h-14 w-14 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-xl shrink-0">
+                                            {selectedDriver.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
+                                        </div>
+                                        <div className="space-y-1.5 text-left">
+                                            <DialogTitle className="text-xl">{selectedDriver.name}</DialogTitle>
+                                            <Badge variant="outline" className={DRIVER_STATUS_CONFIG[status]}>{status}</Badge>
+                                        </div>
+                                    </div>
+                                    <DialogDescription className="sr-only">Driver details</DialogDescription>
+                                </DialogHeader>
+                                <div className="rounded-lg border divide-y px-4">
+                                    {rows.map(({ icon: Icon, label, value }) => (
+                                        <div key={label} className="flex items-center justify-between py-3 text-sm gap-4">
+                                            <span className="flex items-center gap-2 text-muted-foreground">
+                                                <Icon className="h-4 w-4" /> {label}
+                                            </span>
+                                            <span className="font-medium text-right break-all">{value}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <DialogFooter className="pt-2">
+                                    <Button
+                                        variant="outline"
+                                        className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                                        onClick={() => { setDetailsOpen(false); confirmDelete(selectedDriver.id, selectedDriver.name); }}
+                                        disabled={loading}
+                                    >
+                                        <Trash2 className="h-4 w-4 mr-1.5" /> Delete Driver
+                                    </Button>
+                                    <DialogClose asChild>
+                                        <Button>Close</Button>
+                                    </DialogClose>
+                                </DialogFooter>
+                            </>
+                        );
+                    })()}
+                </DialogContent>
+            </Dialog>
 
             {/* Delete Confirmation Dialog */}
             <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

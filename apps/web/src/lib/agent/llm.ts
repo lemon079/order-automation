@@ -13,7 +13,10 @@ export const getModel = () => {
     });
   } else {
     return new ChatGoogleGenerativeAI({
-      model: "gemini-2.5-flash",
+      // Overridable like OLLAMA_MODEL: Google retires model ids over time (newer
+      // API keys are already refused "gemini-3.6-flash"), so the id needs to be
+      // swappable without a code change.
+      model: process.env.GEMINI_MODEL || "gemini-3.6-flash",
       temperature: 0.3,
       apiKey: process.env.GOOGLE_API_KEY,
     });

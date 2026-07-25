@@ -15,6 +15,16 @@ node_modules/
 coverage/
 **/coverage/
 
+# playwright run artifacts (traces/screenshots are large and regenerate per run)
+test-results/
+**/test-results/
+playwright-report/
+**/playwright-report/
+blob-report/
+**/blob-report/
+.playwright/
+**/.playwright/
+
 # next.js - exclude in all directories
 .next/
 **/.next/

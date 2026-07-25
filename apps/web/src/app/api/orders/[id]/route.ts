@@ -53,21 +53,28 @@ async function loadAuthorizedOrder(orderId: string) {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
 
-  // Relational query joining order -> business -> organization_members in a single DB roundtrip.
-  // Returns 404 if order doesn't exist OR caller is not a member of the owning organization.
+  // Relational query joining order -> business -> organization -> members in a
+  // single DB roundtrip. Returns 404 if the order doesn't exist OR the caller is
+  // not a member of the owning organization.
+  //
+  // The hop MUST go through `organizations`: businesses and organization_members
+  // share no direct foreign key (both reference organizations.id), so embedding
+  // organization_members straight under businesses fails with PostgREST PGRST200.
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
       *,
       businesses!inner (
         organization_id,
-        organization_members!inner (
-          user_id
+        organizations!inner (
+          organization_members!inner (
+            user_id
+          )
         )
       )
     `)
     .eq("id", orderId)
-    .eq("businesses.organization_members.user_id", user.id)
+    .eq("businesses.organizations.organization_members.user_id", user.id)
     .maybeSingle();
 
   if (error) {

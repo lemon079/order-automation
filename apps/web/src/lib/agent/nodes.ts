@@ -1,9 +1,9 @@
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
 import { formatToWhatsApp } from "./whatsapp-formatter";
 import { AgentState } from "./state";
-import { agentTools } from "./tools";
-import { RunnableConfig } from "@langchain/core/runnables";
+import type { RunnableConfig } from "@langchain/core/runnables";
 import { buildSystemPrompt } from "./prompts";
+import { loadBusinessProfile } from "./business-context";
 import { llmWithTools, provider } from "./llm";
 import {
   geocodeAddress,
@@ -12,57 +12,18 @@ import {
 } from "@repo/shared";
 import { injectLocationIntoToolCall } from "./location-inject";
 
-// ─── Node 1: Initialize Context ────────────────────────────────────────────────
-
-export const initializeContext = async (
-  state: typeof AgentState.State,
-  config?: RunnableConfig
-) => {
-  // Pass through only if the cached context belongs to the business this turn
-  // is for. A stale context would make the agent greet as the wrong business
-  // while orders are written against state.business_id.
-  if (state.business_context && state.context_business_id === state.business_id) {
-    return {};
-  }
-
-  // If we have a business_id, fetch context using the tool directly
-  if (state.business_id) {
-    const contextTool = agentTools.find((t) => t.name === "fetch_business_context");
-    if (contextTool) {
-      const result = await contextTool.invoke(
-        { business_id: state.business_id },
-        config
-      );
-      try {
-        const parsed = JSON.parse(typeof result === "string" ? result : String(result));
-        if (!parsed.error) {
-          return {
-            business_context: {
-              name: parsed.name,
-              type: parsed.type,
-              tone: parsed.tone,
-              jazzcash_available: Boolean(parsed.jazzcash_available),
-            },
-            context_business_id: state.business_id,
-            stage: state.stage === "greeting" ? "greeting" : state.stage,
-          };
-        }
-      } catch {
-        // If parsing fails, continue without context
-      }
-    }
-  }
-
-  return {};
-};
-
-// ─── Node 2: Agent Processor ───────────────────────────────────────────────────
+// ─── Agent Processor ───────────────────────────────────────────────────────────
 
 export const agentProcessor = async (
   state: typeof AgentState.State,
   config?: RunnableConfig
 ) => {
-  const systemPrompt = buildSystemPrompt(state.business_context, state.stage, state.business_id);
+  // The business profile is the single source of truth and is loaded fresh here
+  // rather than read from conversation state — so an owner's Settings change is
+  // reflected on the customer's very next message, and business data never lives
+  // in the persisted checkpoint.
+  const profile = await loadBusinessProfile(state.business_id);
+  const systemPrompt = buildSystemPrompt(profile, state.stage, state.business_id);
 
   // Build message array with system prompt + conversation history
   const messages = [

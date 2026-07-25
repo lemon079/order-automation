@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
     Button, Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter, DialogClose, Input, Label, toast,
@@ -147,6 +147,14 @@ function ProductExpandedDetail({ product }: { product: Product }) {
 export default function ProductsClient({ initialProducts, orgId, businessType }: { initialProducts: Product[], orgId: string, businessType?: string | null }) {
     const router = useRouter();
     const [products, setProducts] = useState<Product[]>(initialProducts);
+
+    // Adding a product calls router.refresh(), which refetches the server
+    // component and hands down a new initialProducts prop. Without this sync the
+    // table (driven by local state) kept showing the old list until a full
+    // reload, so a just-created product appeared to vanish.
+    useEffect(() => {
+        setProducts(initialProducts);
+    }, [initialProducts]);
 
     // Metadata fields active for this business type (empty for unknown/other types).
     const metaFields = getMetaFields(businessType);

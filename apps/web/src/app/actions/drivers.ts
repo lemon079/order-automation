@@ -4,6 +4,7 @@ import { createClient, createServiceRoleClient } from "@repo/shared/supabase/ser
 import { revalidatePath } from "next/cache";
 import { friendlyError } from "@/lib/errors";
 import { requireOrgMembership } from "@/lib/auth/org-access";
+import { normalizePhone } from "@/lib/phone";
 import bcrypt from "bcryptjs";
 
 export interface Driver {
@@ -12,7 +13,8 @@ export interface Driver {
     name: string;
     phone_number: string;
     whatsapp_number: string;
-    pin_hash: string;
+    /** bcrypt hash — server-only. Never selected into admin/client responses. */
+    pin_hash?: string;
     is_active: boolean;
     active_order_count: number;
     created_at: string;
@@ -32,7 +34,7 @@ export async function getDriversForOrg(orgId: string): Promise<Driver[]> {
 
     const { data: drivers, error } = await supabase
         .from("drivers")
-        .select("*")
+        .select("id, business_id, name, phone_number, whatsapp_number, is_active, active_order_count, created_at")
         .eq("business_id", business.id)
         .order("created_at", { ascending: false });
 
@@ -62,9 +64,17 @@ export async function createDriverAction(
 
     if (bizError) {
         console.error("Error fetching business:", bizError);
-        return { status: 500, message: `DB Error fetching business: ${bizError.message}` };
+        return { status: 500, message: "Failed to load the business. Please try again." };
     }
     if (!business) return { status: 404, message: "Business not found" };
+
+    // The driver is looked up by this number when they message the WhatsApp bot,
+    // so it has to be stored canonically — otherwise "0300…" and "+92300…" read
+    // as two different drivers.
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+        return { status: 400, message: "That driver phone number doesn't look right." };
+    }
 
     const supabase = createServiceRoleClient();
 
@@ -73,7 +83,7 @@ export async function createDriverAction(
         .from("drivers")
         .select("id")
         .eq("business_id", business.id)
-        .eq("phone_number", phone)
+        .eq("phone_number", normalizedPhone)
         .maybeSingle();
 
     if (existing) {
@@ -84,7 +94,8 @@ export async function createDriverAction(
     try {
         pinHash = bcrypt.hashSync(pin, 10);
     } catch (err: unknown) {
-        return { status: 500, message: `Runtime Error hashing PIN: ${err instanceof Error ? err.message : String(err)}` };
+        console.error("Error hashing PIN:", err);
+        return { status: 500, message: "Failed to create the driver. Please try again." };
     }
 
     const { error } = await supabase
@@ -92,8 +103,8 @@ export async function createDriverAction(
         .insert({
             business_id: business.id,
             name,
-            phone_number: phone,
-            whatsapp_number: phone,
+            phone_number: normalizedPhone,
+            whatsapp_number: normalizedPhone,
             pin_hash: pinHash,
             is_active: true,
             active_order_count: 0
@@ -125,25 +136,34 @@ export async function createDriversBulkAction(
 
     if (bizError) {
         console.error("Error fetching business:", bizError);
-        return { status: 500, message: `DB Error fetching business: ${bizError.message}` };
+        return { status: 500, message: "Failed to load the business. Please try again." };
     }
     if (!business) return { status: 404, message: "Business not found" };
+
+    // Normalize every number up front so a malformed one fails the whole batch
+    // loudly rather than silently inserting an unreachable driver.
+    const normalized = driversList.map(d => ({ ...d, phone: normalizePhone(d.phone) }));
+    const bad = normalized.find(d => !d.phone);
+    if (bad) {
+        return { status: 400, message: `"${bad.name || bad.phone}" has an invalid phone number.` };
+    }
 
     const supabase = createServiceRoleClient();
 
     let rows;
     try {
-        rows = driversList.map(d => ({
+        rows = normalized.map(d => ({
             business_id: business.id,
             name: d.name,
-            phone_number: d.phone,
-            whatsapp_number: d.phone,
+            phone_number: d.phone!,
+            whatsapp_number: d.phone!,
             pin_hash: bcrypt.hashSync(d.pin, 10),
             is_active: true,
             active_order_count: 0
         }));
     } catch (err: unknown) {
-        return { status: 500, message: `Runtime Error preparing rows: ${err instanceof Error ? err.message : String(err)}` };
+        console.error("Error preparing driver rows:", err);
+        return { status: 500, message: "Failed to prepare the drivers. Please try again." };
     }
 
     const { error } = await supabase.from("drivers").insert(rows);

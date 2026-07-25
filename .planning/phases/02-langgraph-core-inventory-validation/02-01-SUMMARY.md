@@ -20,7 +20,7 @@ The canonical order-intake agent lives in `apps/web/src/lib/agent/`:
   WhatsApp thread). Now built lazily via `getAppGraph()` so it doesn't open a DB
   pool at import/build time.
 - **`nodes.ts`** — `callModel` uses `ChatGoogleGenerativeAI` with
-  **`gemini-2.5-flash`** (`@langchain/google-genai`), bound to the agent tools,
+  **`gemini-3.6-flash`** (`@langchain/google-genai`), bound to the agent tools,
   driven by a WhatsApp-receptionist system prompt. `shouldContinue` routes to
   tools while the model emits tool calls. `humanReview` uses LangGraph
   `interrupt()` for human-in-the-loop on edge cases.
@@ -28,7 +28,7 @@ The canonical order-intake agent lives in `apps/web/src/lib/agent/`:
   - `check_inventory` — searches the `products` catalog for stock/price.
   - `finalize_order` — upserts the customer and inserts the `orders` row
     (JSONB items) so it appears on the dashboard.
-  The Supabase client is created lazily (`getSupabase()`).
+    The Supabase client is created lazily (`getSupabase()`).
 - **Webhook** — `apps/web/src/app/api/v1/webhook/whatsapp/route.ts` validates
   the Twilio signature (production), fires the agent as a background task, and
   returns 200 immediately to satisfy Twilio's 15s timeout.

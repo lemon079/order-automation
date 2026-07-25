@@ -262,6 +262,31 @@
   .truncate-with-tooltip {
     @apply truncate cursor-help;
   }
+
+  /* Slim, per-column kanban scrollbar. The thumb colour is driven by the
+     --kanban-sb CSS variable set inline on each column, so each list's
+     scrollbar matches that column's card accent. Falls back to the muted
+     foreground when the variable is unset. */
+  .kanban-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--kanban-sb, var(--muted-foreground)) transparent;
+  }
+  .kanban-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .kanban-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .kanban-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--kanban-sb, var(--muted-foreground));
+    border-radius: 9999px;
+  }
+  .kanban-scroll::-webkit-scrollbar-thumb:hover {
+    /* Slightly fuller thumb on hover for grabbability. */
+    background-color: var(--kanban-sb, var(--muted-foreground));
+    filter: brightness(0.92);
+  }
 }
 
 /* ─── Phone Input Overrides (Shadcn-matched) ───────────────────────────────── */

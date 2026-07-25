@@ -4,10 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Palette is kept in sync with apps/web/src/app/globals.css — same HSL tokens,
-   same teal primary — so the driver app reads as part of the same product.
-   The only deliberate divergences are documented inline below: this app is a
-   field tool used outdoors, so it is light-only and its greys are darker. */
+/* Shares apps/web/src/app/globals.css's token *names* and greyscale, but the
+   driver app is deliberately GREEN where the web app is teal — drivers should
+   be able to tell at a glance which app they are in, and green reads as "go"
+   for a delivery tool. Other deliberate divergences are documented inline:
+   this app is a field tool used outdoors, so it is light-only and greys are
+   darker. */
 @theme inline {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -69,8 +71,9 @@
   --muted-foreground: 215.4 22% 32%;
   --border: 214.3 31.8% 91.4%;
   --input: 214.3 31.8% 91.4%;
-  /* Web primary is 172 76% 36%; two stops darker for white-on-teal contrast. */
-  --primary: 172 76% 30%;
+  /* Brand green. Darkened from green-600 (142 71% 45%) so white label text
+     clears 4.5:1 on the primary button in direct sunlight. */
+  --primary: 142 72% 29%;
   --primary-foreground: 0 0% 100%;
   --secondary: 210 40% 96.1%;
   --secondary-foreground: 222.2 47.4% 11.2%;
@@ -82,10 +85,10 @@
   --card-foreground: 222.2 84% 4.9%;
   --popover: 0 0% 100%;
   --popover-foreground: 222.2 84% 4.9%;
-  --ring: 172 76% 36%;
+  --ring: 142 72% 36%;
   --radius: 0.5rem;
 
-  --chart-1: 172 76% 36%;
+  --chart-1: 142 72% 36%;
   --chart-2: 173 58% 39%;
   --chart-3: 197 37% 24%;
   --chart-4: 43 74% 66%;
@@ -93,12 +96,12 @@
 
   --sidebar: 0 0% 100%;
   --sidebar-foreground: 222.2 84% 4.9%;
-  --sidebar-primary: 172 76% 36%;
+  --sidebar-primary: 142 72% 36%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 210 40% 96.1%;
   --sidebar-accent-foreground: 222.2 47.4% 11.2%;
   --sidebar-border: 214.3 31.8% 91.4%;
-  --sidebar-ring: 172 76% 36%;
+  --sidebar-ring: 142 72% 36%;
 
   /* Semantic accents used by the delivery screens. Hues follow the web app's
      amber/emerald/red conventions, darkened so they hold up outdoors. */

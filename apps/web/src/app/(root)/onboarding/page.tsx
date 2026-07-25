@@ -1,18 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Package, ArrowRight, ArrowLeft, Loader2, Plus, X, Check, Store, Pill, MoreHorizontal } from 'lucide-react';
+import { Package, ArrowRight, ArrowLeft, Loader2, Plus, X, Check, Store, Pill, MoreHorizontal, ShieldCheck } from 'lucide-react';
 import { Button, Input, Separator, toast, PhoneNumberInput } from '@repo/ui';
-import { createBrowserClient } from '@repo/shared';
 import { createOrganization } from '@/app/actions/organizations';
 import { createDriversBulkAction } from '@/app/actions/drivers';
+import { startBusinessPhoneVerification } from '@/app/actions/verification';
+import { normalizePhone } from '@/lib/phone';
 import { ROUTES, ONBOARDING_STEPS, LAST_ACTIVE_BUSINESS_COOKIE } from '@/lib/constants';
 import { ThemeToggle } from '@/components/theme-toggle';
 
+const OTP_RESEND_SECONDS = 30;
+
 export default function OnboardingPage() {
     const router = useRouter();
-    const supabase = createBrowserClient();
 
     const [currentStep, setCurrentStep] = useState(1);
     const [loading, setLoading] = useState(false);
@@ -26,24 +28,79 @@ export default function OnboardingPage() {
     const [createdOrgId, setCreatedOrgId] = useState<string | null>(null);
     const [createdBusinessId, setCreatedBusinessId] = useState<string | null>(null);
 
+    // Phone-verification (OTP) state. The business phone is confirmed via a
+    // one-time SMS code before the org is created, so we never store a number
+    // the owner can't actually receive messages on.
+    const [otpSent, setOtpSent] = useState(false);
+    const [otpCode, setOtpCode] = useState('');
+    const [resendIn, setResendIn] = useState(0);
+
+    useEffect(() => {
+        if (resendIn <= 0) return;
+        const t = setTimeout(() => setResendIn((v) => v - 1), 1000);
+        return () => clearTimeout(t);
+    }, [resendIn]);
+
     // Drivers setup state
     const [driversList, setDriversList] = useState<Array<{ name: string; phone: string; pin: string }>>([]);
     const [driverName, setDriverName] = useState('');
     const [driverPhone, setDriverPhone] = useState('');
     const [driverPin, setDriverPin] = useState('');
 
-    // --- Step 1: Business Setup ---
+    // --- Step 1: Business Setup → text a verification code to the phone ---
+    // The business phone is verified per-business with Twilio Verify (not tied
+    // to the owner's auth identity), because one owner can run several
+    // businesses, each with its own number. The matching check runs inside
+    // createOrganization so the single-use code is consumed exactly once.
+    const sendOtp = async (): Promise<boolean> => {
+        const e164 = normalizePhone(businessPhone);
+        if (!e164) return false;
+
+        const { ok, message } = await startBusinessPhoneVerification(e164);
+        if (!ok) {
+            toast.error(message ?? 'Could not send the verification code.');
+            return false;
+        }
+        setResendIn(OTP_RESEND_SECONDS);
+        return true;
+    };
+
     const handleStep1 = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!businessPhone.trim()) { toast.error('Please enter your business phone number.'); return; }
+        const e164 = normalizePhone(businessPhone);
+        if (!e164) { toast.error('Enter a valid phone number, e.g. +92 300 1234567.'); return; }
 
         setLoading(true);
-        // Save the user's phone in Auth
-        await supabase.auth.updateUser({ data: { phone_number: businessPhone } });
+        const sent = await sendOtp();
+        setLoading(false);
+        if (sent) {
+            setOtpSent(true);
+            toast.success(`We sent a 6-digit code to ${e164}.`);
+        }
+    };
 
+    const handleResendOtp = async () => {
+        if (resendIn > 0 || loading) return;
+        setLoading(true);
+        const sent = await sendOtp();
+        setLoading(false);
+        if (sent) toast.success('Code resent.');
+    };
+
+    // --- Step 1b: Submit the code with the org details ---
+    // createOrganization verifies the code against Twilio Verify server-side and
+    // only writes the business (with phone_verified = true) if it checks out, so
+    // there's no separate client-side verify call to spoof.
+    const handleVerifyOtp = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const e164 = normalizePhone(businessPhone);
+        if (!e164) { setOtpSent(false); return; }
+        if (otpCode.length < 6) { toast.error('Enter the 6-digit code.'); return; }
+
+        setLoading(true);
         const finalOrgName = orgName.trim() || 'New Business';
         const finalBusinessType = businessType === 'other' ? (customBusinessType.trim() || 'other') : businessType;
-        const result = await createOrganization(finalOrgName, businessPhone, businessAddress, finalBusinessType);
+        const result = await createOrganization(finalOrgName, e164, businessAddress, finalBusinessType, otpCode);
         if (result.status !== 200) {
             toast.error(result.message ?? 'Something went wrong. Please try again.');
             setLoading(false);
@@ -163,7 +220,7 @@ export default function OnboardingPage() {
                 <div className="w-full rounded-xl border bg-card p-6 shadow-sm">
 
                     {/* ─── Step 1: Business Setup ─── */}
-                    {currentStep === 1 && (
+                    {currentStep === 1 && !otpSent && (
                         <>
                             <div className="space-y-1.5 mb-5">
                                 <h1 className="text-xl font-semibold tracking-tight">Tell us about your business</h1>
@@ -234,10 +291,64 @@ export default function OnboardingPage() {
                                 </div>
                                 <Button type="submit" className="w-full h-11" disabled={loading || !businessPhone}>
                                     {loading
-                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating…</>
+                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending code…</>
                                         : <>Continue <ArrowRight className="ml-2 h-4 w-4" /></>
                                     }
                                 </Button>
+                            </form>
+                        </>
+                    )}
+
+                    {/* ─── Step 1b: Verify Phone (OTP) ─── */}
+                    {currentStep === 1 && otpSent && (
+                        <>
+                            <div className="space-y-1.5 mb-5">
+                                <div className="flex items-center gap-2">
+                                    <ShieldCheck className="h-5 w-5 text-primary" />
+                                    <h1 className="text-xl font-semibold tracking-tight">Verify your phone</h1>
+                                </div>
+                                <p className="text-sm text-muted-foreground">
+                                    Enter the 6-digit code we sent to{' '}
+                                    <span className="font-medium text-foreground">{normalizePhone(businessPhone)}</span>.
+                                </p>
+                            </div>
+                            <Separator className="mb-5" />
+                            <form onSubmit={handleVerifyOtp} className="space-y-5">
+                                <Input
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    placeholder="••••••"
+                                    maxLength={6}
+                                    value={otpCode}
+                                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    disabled={loading}
+                                    autoFocus
+                                    className="h-12 text-center text-lg font-semibold tracking-[0.5em]"
+                                />
+                                <Button type="submit" className="w-full h-11" disabled={loading || otpCode.length < 6}>
+                                    {loading
+                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying…</>
+                                        : <>Verify &amp; Continue <ArrowRight className="ml-2 h-4 w-4" /></>
+                                    }
+                                </Button>
+                                <div className="flex items-center justify-between text-sm">
+                                    <button
+                                        type="button"
+                                        onClick={() => { setOtpSent(false); setOtpCode(''); }}
+                                        disabled={loading}
+                                        className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                                    >
+                                        <ArrowLeft className="mr-1 inline h-3.5 w-3.5" /> Change number
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleResendOtp}
+                                        disabled={loading || resendIn > 0}
+                                        className="text-primary transition-colors disabled:cursor-not-allowed disabled:text-muted-foreground/50"
+                                    >
+                                        {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend code'}
+                                    </button>
+                                </div>
                             </form>
                         </>
                     )}

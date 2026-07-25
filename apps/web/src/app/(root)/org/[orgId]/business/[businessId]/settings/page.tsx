@@ -8,6 +8,7 @@ import { Bell, Palette } from 'lucide-react';
 import content from '@/lib/content.json';
 import { ProfileSettings } from '@/components/settings/profile-settings';
 import { BusinessSettings } from '@/components/settings/business-settings';
+import { KnowledgeSettings } from '@/components/settings/knowledge-settings';
 import { SecuritySettings } from '@/components/settings/security-settings';
 import { DangerZone } from '@/components/settings/danger-zone';
 
@@ -44,6 +45,8 @@ export default function SettingsPage() {
             <ProfileSettings content={c.profile} />
             
             {orgId && businessId && <BusinessSettings orgId={orgId} businessId={businessId} />}
+
+            {orgId && businessId && <KnowledgeSettings orgId={orgId} businessId={businessId} />}
 
             <SecuritySettings content={c.security} />
 

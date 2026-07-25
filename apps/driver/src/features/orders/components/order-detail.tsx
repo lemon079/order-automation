@@ -8,6 +8,21 @@ import { formatPKR, STATUS_LABEL } from '@/utils/formatters';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { FieldLabel } from '@/components/ui/field-label';
 
+/** Status pill colours, matching the delivery list's semantic accents. */
+function statusPillClass(status: string): string {
+  switch (status) {
+    case 'assigned':
+      return 'border-primary/20 bg-primary/10 text-primary';
+    case 'in_transit':
+    case 'picked_up':
+      return 'border-warning-border/40 bg-warning-surface text-warning';
+    case 'delivered':
+      return 'border-success-border/40 bg-success-surface text-success';
+    default:
+      return 'border-border bg-muted text-muted-foreground';
+  }
+}
+
 export function OrderDetail({
   orderId, token, isPending, onBack,
 }: {
@@ -94,9 +109,9 @@ export function OrderDetail({
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-card">
+      <div className="flex min-h-dvh items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
-          <LoaderCircle className="size-10 animate-spin text-foreground" aria-hidden />
+          <LoaderCircle className="size-10 animate-spin text-primary" aria-hidden />
           <p className="text-base font-semibold text-muted-foreground">Loading order…</p>
         </div>
       </div>
@@ -105,11 +120,11 @@ export function OrderDetail({
 
   if (!order) {
     return (
-      <div className="flex min-h-dvh flex-col gap-4 bg-card p-4">
+      <div className="flex min-h-dvh flex-col gap-4 bg-background p-4">
         {error && <ErrorBanner message={error} />}
         <Button
           onClick={onBack}
-          className="h-14 w-full bg-foreground text-base font-bold text-white hover:bg-foreground/90"
+          className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
         >
           <ArrowLeft className="size-5" aria-hidden /> Back
         </Button>
@@ -122,34 +137,33 @@ export function OrderDetail({
   return (
     <div className="min-h-dvh bg-background">
       {/* Header */}
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b-2 border-border bg-card px-3 py-2.5">
-        <Button
-          variant="outline"
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border/70 bg-card/85 px-3 py-2.5 backdrop-blur-md">
+        <button
           onClick={onBack}
-          className="h-12 gap-1.5 border-2 border-input bg-card px-3 text-base font-bold text-foreground"
+          className="flex h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-base font-bold text-foreground shadow-sm transition active:scale-95"
         >
           <ArrowLeft className="size-5" aria-hidden /> Back
-        </Button>
+        </button>
         <div className="flex flex-wrap justify-end gap-1.5">
           {isPending && (
-            <Badge className="border border-warning-border bg-warning-surface px-2 py-1 text-xs font-bold text-warning">
+            <Badge className="border border-warning-border/40 bg-warning-surface px-2 py-1 text-xs font-bold text-warning">
               Sync pending
             </Badge>
           )}
-          <Badge className="border-0 bg-foreground px-2 py-1 text-xs font-bold capitalize text-white">
+          <Badge className={`border px-2.5 py-1 text-xs font-bold capitalize ${statusPillClass(order.status)}`}>
             {STATUS_LABEL(order.status)}
           </Badge>
         </div>
       </div>
 
       <div
-        className="flex flex-col gap-3 p-3"
+        className="flex flex-col gap-3 p-3 animate-in fade-in duration-300"
         style={{ paddingBottom: isActionable ? 'calc(env(safe-area-inset-bottom) + 15rem)' : '2.5rem' }}
       >
         {error && <ErrorBanner message={error} />}
 
         {/* ── ADDRESS ── */}
-        <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
+        <Card className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4">
             <div className="flex items-center justify-between gap-2">
               <FieldLabel>Deliver to</FieldLabel>
@@ -162,15 +176,17 @@ export function OrderDetail({
                 })}
               />
             </div>
-            <div className="flex items-start gap-2.5">
-              <MapPin className="mt-1 size-7 shrink-0 text-foreground" aria-hidden />
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                <MapPin className="size-5 text-primary" aria-hidden />
+              </div>
               <p className="text-xl font-bold leading-snug text-foreground">{order.dropoff_address}</p>
             </div>
             {(() => {
               const navUrl = getNavigationUrl(order);
               return navUrl ? (
                 <Button
-                  className="h-14 w-full bg-primary text-base font-bold text-white hover:bg-primary/90"
+                  className="mt-1 h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
                   asChild
                 >
                   <a href={navUrl} target="_blank" rel="noopener noreferrer">
@@ -187,8 +203,8 @@ export function OrderDetail({
             This card used to key off the business's jazzcash_number alone, so a
             cash order displayed JazzCash transfer instructions. */}
         <Card className={order.payment_status === 'paid'
-          ? 'rounded-xl border-2 border-success-border bg-success-surface shadow-sm'
-          : 'rounded-xl border-2 border-warning-border bg-warning-surface shadow-sm'}>
+          ? 'rounded-2xl border border-success-border/50 bg-success-surface shadow-sm'
+          : 'rounded-2xl border border-warning-border/50 bg-warning-surface shadow-sm'}>
           <CardContent className="flex flex-col gap-2 p-4">
             <div className="flex items-center gap-2">
               <Wallet className="size-5 shrink-0 text-foreground" aria-hidden />
@@ -218,7 +234,7 @@ export function OrderDetail({
                     <strong className="font-extrabold tabular-nums">{order.jazzcash_number}</strong>
                   </div>
                 ) : (
-                  <div className="mt-1.5 flex items-start gap-2 rounded-lg border-2 border-destructive bg-destructive-surface p-2.5 font-bold text-destructive">
+                  <div className="mt-1.5 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-surface p-2.5 font-bold text-destructive">
                     <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
                     <span>No JazzCash number is set for this business — call them before collecting.</span>
                   </div>
@@ -234,46 +250,49 @@ export function OrderDetail({
         </Card>
 
         {/* ── CUSTOMER ── */}
-        <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
+        <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4">
             <FieldLabel>Customer</FieldLabel>
             <div className="flex items-center gap-2.5">
-              <User className="size-6 shrink-0 text-foreground" aria-hidden />
+              <User className="size-6 shrink-0 text-muted-foreground" aria-hidden />
               <span className="text-lg font-bold text-foreground">{order.customer_name}</span>
             </div>
             <Button
-              className="h-14 w-full bg-foreground text-lg font-bold tabular-nums text-white hover:bg-foreground/90"
+              variant="outline"
+              className="h-14 w-full rounded-xl border border-border bg-card text-lg font-bold tabular-nums text-foreground shadow-sm transition active:scale-[0.98] hover:bg-accent"
               asChild
             >
               <a href={`tel:${order.customer_phone}`}>
-                <Phone className="size-6" aria-hidden /> {order.customer_phone}
+                <Phone className="size-6 text-primary" aria-hidden /> {order.customer_phone}
               </a>
             </Button>
           </CardContent>
         </Card>
 
         {/* ── ITEMS ── */}
-        <Card className="rounded-xl border-2 border-border bg-card shadow-sm">
+        <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
           <CardContent className="flex flex-col gap-1 p-4">
             <div className="mb-1 flex items-center gap-2">
-              <Package className="size-5 shrink-0 text-foreground" aria-hidden />
+              <Package className="size-5 shrink-0 text-muted-foreground" aria-hidden />
               <FieldLabel>Items</FieldLabel>
             </div>
             {Array.isArray(order.items) && order.items.map((item: { name?: string, quantity?: number }, i: number) => (
               <div
                 key={i}
-                className="flex justify-between gap-3 border-b-2 border-border py-2 text-base font-semibold text-foreground last:border-0"
+                className="flex justify-between gap-3 border-b border-border/70 py-2.5 text-base font-semibold text-foreground last:border-0"
               >
                 <span>{item.name}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">×{item.quantity}</span>
+                <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-bold tabular-nums text-muted-foreground">×{item.quantity}</span>
               </div>
             ))}
           </CardContent>
         </Card>
 
         {order.status === 'delivered' && (
-          <div className="flex flex-col items-center gap-1 rounded-xl border-2 border-success-border bg-success-surface px-4 py-6 text-center">
-            <CircleCheckBig className="size-10 text-success" aria-hidden />
+          <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-success-border/50 bg-success-surface px-4 py-7 text-center shadow-sm animate-in fade-in zoom-in-95 duration-300">
+            <div className="mb-1 flex size-14 items-center justify-center rounded-full bg-success/10">
+              <CircleCheckBig className="size-8 text-success" aria-hidden />
+            </div>
             <p className="text-lg font-extrabold text-foreground">Order Delivered</p>
             <p className="text-sm font-semibold text-muted-foreground">Customer notified</p>
           </div>
@@ -283,11 +302,14 @@ export function OrderDetail({
       {/* ── STICKY ACTION BAR (thumb reach) ── */}
       {isActionable && (
         <div
-          className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[480px] border-t-2 border-border bg-card px-3 pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
+          className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[480px] rounded-t-3xl border border-b-0 border-border/70 bg-card/95 px-3 pt-3.5 shadow-[0_-8px_28px_rgba(15,23,42,0.10)] backdrop-blur-md"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         >
+          {/* Grab handle for the sheet-like feel. */}
+          <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" aria-hidden />
+
           {confirmingDelivery ? (
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
               {order.payment_status === 'paid' ? (
                 <p className="text-base font-bold text-foreground">Already paid — nothing to collect.</p>
               ) : (
@@ -298,14 +320,14 @@ export function OrderDetail({
               )}
               <div className="flex gap-2">
                 <Button
-                  className="h-14 flex-1 bg-primary text-base font-bold text-white hover:bg-primary/90"
+                  className="h-14 flex-1 rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
                   disabled={acting}
                   onClick={() => handleMark('delivered', true)}
                 >
                   {acting ? 'Saving…' : 'Yes, collected'}
                 </Button>
                 <Button
-                  className="h-14 flex-1 border-2 border-input bg-card text-base font-bold text-foreground"
+                  className="h-14 flex-1 rounded-xl border border-border bg-card text-base font-bold text-foreground transition active:scale-[0.98] hover:bg-accent"
                   variant="outline"
                   disabled={acting}
                   onClick={() => handleMark('delivered', false)}
@@ -315,7 +337,7 @@ export function OrderDetail({
               </div>
               <Button
                 variant="ghost"
-                className="h-11 text-base font-bold text-muted-foreground"
+                className="h-11 rounded-xl text-base font-bold text-muted-foreground"
                 onClick={() => setConfirmingDelivery(false)}
                 disabled={acting}
               >
@@ -326,34 +348,35 @@ export function OrderDetail({
               </p>
             </div>
           ) : reporting ? (
-            <div className="flex max-h-[70dvh] flex-col gap-2.5 overflow-y-auto">
+            <div className="flex max-h-[70dvh] flex-col gap-2.5 overflow-y-auto animate-in fade-in slide-in-from-bottom-2 duration-200">
               <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 What went wrong?
               </label>
               <div className="flex flex-wrap gap-2">
                 {['Customer unreachable', 'Wrong address', 'Customer refused', 'Cannot deliver today'].map(r => (
-                  <Button
+                  <button
                     key={r}
                     type="button"
-                    variant={reason === r ? 'default' : 'outline'}
                     onClick={() => setReason(r)}
-                    className={reason === r
-                      ? 'h-11 bg-foreground text-sm font-bold text-white hover:bg-foreground/90'
-                      : 'h-11 border-2 border-input bg-card text-sm font-bold text-foreground'}
+                    className={`h-11 rounded-full px-4 text-sm font-bold transition active:scale-95 ${
+                      reason === r
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'border border-border bg-card text-foreground'
+                    }`}
                   >
                     {r}
-                  </Button>
+                  </button>
                 ))}
               </div>
               <Input
                 placeholder="Add a detail (optional)"
                 value={reasonNote}
                 onChange={e => setReasonNote(e.target.value)}
-                className="h-12 border-2 border-input bg-card text-base text-foreground"
+                className="h-12 rounded-xl border border-input bg-card text-base text-foreground transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25"
               />
               <div className="flex gap-2">
                 <Button
-                  className="h-14 flex-1 bg-destructive text-base font-bold text-white hover:bg-destructive/90"
+                  className="h-14 flex-1 rounded-xl bg-destructive text-base font-bold text-white shadow-lg shadow-destructive/20 transition active:scale-[0.98] hover:bg-destructive/90"
                   variant="destructive"
                   disabled={!reason || acting}
                   onClick={handleReport}
@@ -362,7 +385,7 @@ export function OrderDetail({
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-14 border-2 border-input bg-card px-5 text-base font-bold text-foreground"
+                  className="h-14 rounded-xl border border-border bg-card px-5 text-base font-bold text-foreground transition active:scale-[0.98] hover:bg-accent"
                   onClick={() => { setReporting(false); setReason(''); setReasonNote(''); }}
                 >
                   Cancel
@@ -376,7 +399,7 @@ export function OrderDetail({
             <div className="flex flex-col gap-2.5">
               {order.status === 'assigned' && (
                 <Button
-                  className="h-14 w-full bg-warning text-base font-bold text-white hover:bg-warning/90"
+                  className="h-14 w-full rounded-xl bg-warning text-base font-bold text-white shadow-lg shadow-warning/20 transition active:scale-[0.98] hover:bg-warning/90"
                   // Note: 'picked_up' is a deprecated legacy status. We use 'in_transit' as the modern equivalent for this action.
                   onClick={() => handleMark('in_transit')}
                   disabled={acting}
@@ -387,7 +410,7 @@ export function OrderDetail({
               )}
 
               <Button
-                className="h-14 w-full bg-primary text-base font-bold text-white hover:bg-primary/90"
+                className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
                 onClick={() => setConfirmingDelivery(true)}
                 disabled={acting}
               >
@@ -396,7 +419,7 @@ export function OrderDetail({
 
               <Button
                 variant="outline"
-                className="h-12 w-full border-2 border-input bg-card text-base font-bold text-foreground"
+                className="h-12 w-full rounded-xl border border-border bg-card text-base font-bold text-foreground transition active:scale-[0.98] hover:bg-accent"
                 onClick={() => setReporting(true)}
                 disabled={acting}
               >

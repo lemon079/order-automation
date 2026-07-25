@@ -2,6 +2,7 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { geocodeAddress, type LocationSource } from "@repo/shared";
+import { retrieveKnowledge } from "./knowledge";
 
 // Lazily initialized Supabase service-role client.
 // Not created at module load so that `next build` can import without env vars.
@@ -16,58 +17,17 @@ function getSupabase(): SupabaseClient {
   return _supabase;
 }
 
-// ─── Tool 1: Fetch Business Context ────────────────────────────────────────────
+// Business profile (name, tone, payment, support numbers) is no longer a tool —
+// it is loaded directly each turn by loadBusinessProfile() in business-context.ts
+// and injected into the system prompt, so the model never has to fetch it.
 
-export const fetchBusinessContextTool = tool(
-  async ({ business_id }) => {
-    try {
-      const supabase = getSupabase();
-      const { data, error } = await supabase
-        .from("businesses")
-        .select("name, business_type, phone, address, jazzcash_number")
-        .eq("id", business_id)
-        .single();
-
-      if (error) throw error;
-      if (!data) return JSON.stringify({ error: "Business not found" });
-
-      // Map business_type to a conversational tone
-      let tone = "friendly";
-      const bType = (data.business_type || "general").toLowerCase();
-      if (bType === "restaurant") tone = "casual";
-      else if (bType === "pharmacy") tone = "professional";
-
-      return JSON.stringify({
-        name: data.name,
-        type: data.business_type || "general",
-        tone,
-        phone: data.phone || null,
-        address: data.address || null,
-        // Only advertise JazzCash if a number is actually configured —
-        // otherwise the driver is left telling the customer to send money
-        // nowhere.
-        jazzcash_available: Boolean(data.jazzcash_number),
-      });
-    } catch (e: unknown) {
-      return JSON.stringify({
-        error: `Failed to fetch business context: ${e instanceof Error ? e.message : String(e)}`,
-      });
-    }
-  },
-  {
-    name: "fetch_business_context",
-    description:
-      "Fetches the business name, type, and tone from the database. Call this at the start of a new conversation to adapt your persona.",
-    schema: z.object({
-      business_id: z.string().describe("The UUID of the business"),
-    }),
-  }
-);
-
-// ─── Tool 2: Search Catalog ────────────────────────────────────────────────────
+// ─── Tool: Search Catalog ──────────────────────────────────────────────────────
 
 export const searchCatalogTool = tool(
-  async ({ business_id, query }) => {
+  async ({ business_id: bizArg, query }, config) => {
+    // Trust the server-set business id, not the model's argument — a
+    // prompt-injected business_id must not cross tenants.
+    const business_id = String(config?.configurable?.business_id ?? bizArg);
     console.log("[search_catalog] Invoked with:", { business_id, query });
     try {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(business_id);
@@ -77,10 +37,22 @@ export const searchCatalogTool = tool(
       }
 
       const supabase = getSupabase();
-      const { data, error } = await supabase
+      const q = query.trim().toLowerCase();
+
+      // Filter in the DB against `search_text` (name + aliases) via the trigram
+      // index — no longer loads the whole catalog per lookup. Match ANY word so
+      // "chicken biryani" still finds items tagged only "biryani".
+      const terms = q.split(/[^a-z0-9]+/i).filter((t) => t.length > 1);
+      let dbQuery = supabase
         .from("products")
-        .select("id, name, price, in_stock_quantity, metadata")
+        .select("name, price, in_stock_quantity")
         .eq("business_id", business_id);
+      dbQuery =
+        terms.length > 0
+          ? dbQuery.or(terms.map((t) => `search_text.ilike.%${t}%`).join(","))
+          : dbQuery.ilike("search_text", `%${q}%`);
+
+      const { data, error } = await dbQuery.limit(6);
 
       if (error) {
         console.error("[search_catalog] Supabase error:", error.message);
@@ -88,31 +60,11 @@ export const searchCatalogTool = tool(
       }
 
       if (!data || data.length === 0) {
-        console.log("[search_catalog] No products found for business_id:", business_id);
+        console.log(`[search_catalog] No items matching "${query}"`);
         return `No items found matching "${query}". The business may not carry this product.`;
       }
 
-      const q = query.trim().toLowerCase();
-      const filtered = data.filter((p) => {
-        const nameMatch = p.name.toLowerCase().includes(q);
-        const meta = (p.metadata ?? {}) as Record<string, unknown>;
-        const rawAliases = meta.aliases ?? meta.alias;
-        const aliases: string[] = Array.isArray(rawAliases)
-          ? rawAliases.map(String)
-          : typeof rawAliases === "string" && rawAliases.trim()
-          ? rawAliases.split(",").map((s) => s.trim())
-          : [];
-        const aliasMatch = aliases.some((a) => a.toLowerCase().includes(q));
-        return nameMatch || aliasMatch;
-      });
-
-      console.log(`[search_catalog] Filtered ${filtered.length}/${data.length} items matching "${query}"`);
-
-      if (filtered.length === 0) {
-        return `No items found matching "${query}". The business may not carry this product.`;
-      }
-
-      const results = filtered.slice(0, 5).map(
+      const results = data.map(
         (p) =>
           `• ${p.name} — Rs. ${p.price} (${p.in_stock_quantity > 0 ? `${p.in_stock_quantity} in stock` : "OUT OF STOCK"})`
       );
@@ -139,7 +91,7 @@ export const searchCatalogTool = tool(
 
 export const createDraftOrderTool = tool(
   async ({
-    business_id,
+    business_id: bizArg,
     customer_name,
     customer_phone,
     delivery_address,
@@ -150,7 +102,9 @@ export const createDraftOrderTool = tool(
     delivery_source,
     delivery_place_id,
     delivery_precision,
-  }) => {
+  }, config) => {
+    // Trust the server-set business id, not the model's argument.
+    const business_id = String(config?.configurable?.business_id ?? bizArg);
     try {
       const supabase = getSupabase();
 
@@ -255,6 +209,29 @@ export const createDraftOrderTool = tool(
             .ilike("name", `%${it.name}%`)
             .limit(1)
             .maybeSingle());
+        }
+
+        // Last resort: match against `search_text` (name + aliases), so an item
+        // the customer named in Roman Urdu ("murgh biryani") still resolves via
+        // the owner's alias list even if the model echoed their word instead of
+        // the catalog spelling. Every term must match (chained ilike = AND) —
+        // matching ANY term would happily resolve "murgh biryani" to an
+        // unrelated biryani and silently price the wrong product.
+        if (!prod) {
+          const terms = it.name
+            .toLowerCase()
+            .split(/[^a-z0-9]+/i)
+            .filter((t) => t.length > 1);
+          if (terms.length > 0) {
+            let aliasQuery = supabase
+              .from("products")
+              .select("id, name, price")
+              .eq("business_id", business_id);
+            for (const t of terms) {
+              aliasQuery = aliasQuery.ilike("search_text", `%${t}%`);
+            }
+            ({ data: prod } = await aliasQuery.limit(1).maybeSingle());
+          }
         }
 
         if (!prod) {
@@ -405,8 +382,105 @@ export const createDraftOrderTool = tool(
   }
 );
 
+// ─── Tool 4: Escalate to Support ───────────────────────────────────────────────
+
+export const escalateToSupportTool = tool(
+  async ({ business_id: bizArg, reason }, config) => {
+    const business_id = String(config?.configurable?.business_id ?? bizArg);
+    try {
+      const supabase = getSupabase();
+      const customerPhone = config?.configurable?.customer_phone ?? null;
+
+      const { error: insertError } = await supabase
+        .from("support_requests")
+        .insert({
+          business_id,
+          customer_phone: customerPhone,
+          reason,
+          status: "open",
+        });
+
+      if (insertError) {
+        return `Error notifying support: ${insertError.message}`;
+      }
+
+      // Best-effort: flag the customer's most recent active order as needing
+      // attention. Never let a failure here break the escalation.
+      try {
+        const { data: activeOrder } = await supabase
+          .from("orders")
+          .select("id")
+          .eq("business_id", business_id)
+          .eq("customer_phone", customerPhone)
+          .not("status", "in", '("delivered","cancelled")')
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (activeOrder) {
+          await supabase
+            .from("orders")
+            .update({ status: "needs_attention" })
+            .eq("id", activeOrder.id);
+        }
+      } catch (e) {
+        console.error("[escalate_to_support] order flagging failed:", e);
+      }
+
+      return "Support has been notified — a team member will follow up.";
+    } catch (e: unknown) {
+      return `Error notifying support: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  },
+  {
+    name: "escalate_to_support",
+    description:
+      "Notify the business owner that this customer needs a human — call this when the customer is confused, stuck, frustrated, explicitly asks for a person, OR right after an order is completed if they want a callback. Also flags any active order as needing attention.",
+    schema: z.object({
+      business_id: z.string().describe("The UUID of the business"),
+      reason: z
+        .string()
+        .describe(
+          'A short summary of why the customer needs a human (e.g. "customer confused about how to order", "order complete, wants confirmation call").'
+        ),
+    }),
+  }
+);
+
+// ─── Tool: Search Business Knowledge ───────────────────────────────────────────
+// Answers "how does this business work?" questions (policies, hours, refunds,
+// promos) from the owner-curated knowledge base. On-demand RAG: the model calls
+// it only when a question needs it. The retriever behind it (keyword now, vector
+// later) is swappable without touching this tool.
+export const searchBusinessKnowledgeTool = tool(
+  async ({ business_id: bizArg, query }, config) => {
+    const business_id = String(config?.configurable?.business_id ?? bizArg);
+    try {
+      const chunks = await retrieveKnowledge(business_id, query, { topK: 4 });
+      if (chunks.length === 0) {
+        return "No business knowledge found for that question. Do NOT invent an answer — offer to check with the team.";
+      }
+      return chunks
+        .map((c) => (c.title ? `**${c.title}**\n${c.content}` : c.content))
+        .join("\n\n");
+    } catch (e: unknown) {
+      return `Error: could not search business knowledge: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  },
+  {
+    name: "search_business_knowledge",
+    description:
+      "Search the business's own knowledge base — FAQs, policies, working hours, delivery rules, refund/return rules, promotions, owner instructions — to answer a customer question about how the business operates. Answer ONLY from what it returns; never invent policies.",
+    schema: z.object({
+      business_id: z.string().describe("The UUID of the business"),
+      query: z.string().describe("The customer's question, in their own words"),
+    }),
+  }
+);
+
 export const agentTools = [
-  fetchBusinessContextTool,
   searchCatalogTool,
   createDraftOrderTool,
+  escalateToSupportTool,
+  searchBusinessKnowledgeTool,
 ];

@@ -1,12 +1,9 @@
 import { Annotation, MessagesAnnotation } from "@langchain/langgraph";
 
-export interface BusinessContext {
-  name: string;
-  type: string;   // "restaurant" | "pharmacy" | custom string
-  tone: string;   // "casual" | "professional" | "friendly"
-  /** True only when the business has a JazzCash number configured. */
-  jazzcash_available?: boolean;
-}
+// Business data is deliberately NOT part of the conversation state. It is loaded
+// fresh each model invocation by loadBusinessProfile() (see business-context.ts)
+// so an owner's Settings change reaches the next customer message, and business
+// data is never persisted in the thread checkpoint.
 
 export interface ExtractedItem {
   name: string;
@@ -33,20 +30,6 @@ export const AgentState = Annotation.Root({
 
   // The UUID of the business this conversation belongs to
   business_id: Annotation<string>({
-    reducer: (_prev, next) => next,
-    default: () => "",
-  }),
-
-  // Fetched from the DB on the first turn; contains name, type, tone
-  business_context: Annotation<BusinessContext | null>({
-    reducer: (_prev, next) => next,
-    default: () => null,
-  }),
-
-  // Which business the cached business_context was fetched for. Lets
-  // initializeContext detect a stale context instead of greeting the customer
-  // as the wrong business.
-  context_business_id: Annotation<string>({
     reducer: (_prev, next) => next,
     default: () => "",
   }),

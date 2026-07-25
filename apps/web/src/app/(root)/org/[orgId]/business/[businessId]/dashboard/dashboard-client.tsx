@@ -433,9 +433,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
               {/* Pending Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
-                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                  <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     Pending
-                    <Badge variant="secondary" className={getStatusColorClasses("pending")}>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Badge variant="secondary" className={COLUMN_ACCENT["pending"]}>
                       {getOrdersByStatus("pending").length}
                     </Badge>
                   </span>
@@ -462,9 +464,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
               {/* Assigned Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
-                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                  <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     Assigned
-                    <Badge variant="secondary" className={getStatusColorClasses("assigned")}>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Badge variant="secondary" className={COLUMN_ACCENT["assigned"]}>
                       {getOrdersByStatus("assigned").length}
                     </Badge>
                     {(() => {
@@ -502,9 +506,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
               {/* In Transit Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
-                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                  <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     In Transit
-                    <Badge variant="secondary" className={getStatusColorClasses("in_transit")}>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Badge variant="secondary" className={COLUMN_ACCENT["in_transit"]}>
                       {getOrdersByStatus("in_transit").length}
                     </Badge>
                   </span>
@@ -532,9 +538,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
               {/* Delivered Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
-                  <span className="font-semibold text-foreground text-sm flex items-center gap-2">
+                  <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     Delivered
-                    <Badge variant="secondary" className={getStatusColorClasses("delivered")}>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Badge variant="secondary" className={COLUMN_ACCENT["delivered"]}>
                       {getOrdersByStatus("delivered").length}
                     </Badge>
                   </span>
@@ -903,6 +911,28 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   );
 }
 
+/**
+ * Board-only column accents. Deliberately NOT `getStatusColorClasses` — that
+ * helper is shared with the /orders list (where `assigned` and `in_transit`
+ * both render purple), and the board needs one distinct colour per column so
+ * the four headers read apart at a glance. Cards carry no status badge; the
+ * column itself communicates status.
+ */
+const COLUMN_ACCENT: Record<string, string> = {
+  pending: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300",
+  assigned: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+  in_transit: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
+  delivered: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
+};
+
+/** "Ali Raza" → "Ali R." — keeps the driver chip to one line on a narrow card. */
+function shortDriverName(name: string | null | undefined): string {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Driver";
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+}
+
 /* Sub-component: OrderCard */
 interface OrderCardProps {
   order: Order;
@@ -935,6 +965,14 @@ function OrderCard({
     now - new Date(order.created_at).getTime() > STALE_THRESHOLD_MS;
 
   const assignedDriver = drivers.find((d) => d.id === order.assigned_driver_id);
+
+  const itemsSummary = Array.isArray(order.items)
+    ? order.items
+        .slice(0, 2)
+        .map((item: OrderItem) => `${item.quantity}x ${item.name}`)
+        .join(", ") +
+      (order.items.length > 2 ? ` +${order.items.length - 2}` : "")
+    : "";
 
   // Use the left border for a subtle pop, but apply the background classes as requested
   const statusClasses = getStatusColorClasses(order.status);
@@ -972,15 +1010,32 @@ function OrderCard({
       </div>
 
       <div className="space-y-1.5 flex-1">
+        {/* Customer name stays on the card: tests/web-admin.spec.ts locates a
+            board card with `.border-l-amber-500:has-text("<customer>")`. */}
         <div className="text-sm font-semibold text-foreground truncate flex items-center gap-1.5">
           <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           {order.customer_name}
         </div>
 
-        {order.dropoff_address && (
-          <div className="text-xs text-muted-foreground line-clamp-2 flex items-start gap-1">
-            <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
-            <span className="truncate flex-1">{order.dropoff_address}</span>
+        {/* Items summary — drop-off, on one muted line. */}
+        <p className="text-xs text-muted-foreground line-clamp-2">
+          {itemsSummary && <span className="font-medium text-foreground">{itemsSummary}</span>}
+          {itemsSummary && order.dropoff_address ? " — " : ""}
+          {order.dropoff_address}
+        </p>
+
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Badge
+              variant="secondary"
+              className={`text-[10px] font-semibold px-1.5 py-0.5 ${
+                order.payment_method === "jazzcash"
+                  ? "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
+                  : "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+              }`}
+            >
+              {order.payment_method === "jazzcash" ? "JazzCash" : "COD"}
+            </Badge>
             <LocationTrustBadge
               showLabel={false}
               className="shrink-0"
@@ -993,31 +1048,16 @@ function OrderCard({
               label={describeLocationSource(order.dropoff_source)}
             />
           </div>
-        )}
 
-        <div className="bg-muted/40 p-2 rounded-md border text-xs text-muted-foreground mt-2">
-          <div className="font-semibold text-[10px] text-foreground uppercase tracking-wider mb-1">Items</div>
-          <ul className="space-y-0.5">
-            {Array.isArray(order.items) &&
-              order.items.slice(0, 3).map((item: OrderItem, idx: number) => (
-                <li key={idx} className="truncate">
-                  • {item.name} <span className="font-semibold text-foreground">x{item.quantity}</span>
-                </li>
-              ))}
-            {Array.isArray(order.items) && order.items.length > 3 && (
-              <li className="text-[10px] font-medium text-indigo-500 mt-0.5">
-                +{order.items.length - 3} more items
-              </li>
-            )}
-          </ul>
+          {assignedDriver ? (
+            <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-foreground">
+              <Truck className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{shortDriverName(assignedDriver.name)}</span>
+            </span>
+          ) : (
+            <span className="text-xs font-medium text-muted-foreground">Unassigned</span>
+          )}
         </div>
-
-        {assignedDriver && (
-          <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-foreground bg-slate-50 dark:bg-slate-900 border rounded px-2 py-1">
-            <Truck className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-            <span className="truncate">Driver: {assignedDriver.name}</span>
-          </div>
-        )}
       </div>
 
       {/* Touch-Friendly Action Buttons */}

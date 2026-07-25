@@ -86,7 +86,10 @@ async function handleDriverMessage(
   business: { id: string; name: string; twilio_number: string }
 ): Promise<boolean> {
   const supabase = getSupabase();
-  const phone = bareNumber(from);
+  // Strip anything that isn't a digit or '+' before interpolating into the
+  // PostgREST .or() filter — otherwise a crafted `from` (possible only when the
+  // signature bypass is on) could inject filter syntax.
+  const phone = bareNumber(from).replace(/[^+\d]/g, '');
 
   const { data: driver } = await supabase
     .from('drivers')
@@ -145,6 +148,7 @@ async function processWhatsAppMessage(
       configurable: {
         thread_id: `${business.id}:${from}`,
         business_id: business.id,
+        customer_phone: bareNumber(from),
       },
     };
 
@@ -226,12 +230,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Webhook not configured' }, { status: 500 });
       }
 
-      const isValid = twilio.validateRequest(
-        authToken,
-        req.headers.get('x-twilio-signature') || '',
-        signedUrl(req),
-        paramsObject
-      );
+      const sig = req.headers.get('x-twilio-signature') || '';
+      const urlForSig = signedUrl(req);
+
+      const isValid = twilio.validateRequest(authToken, sig, urlForSig, paramsObject);
 
       if (!isValid) {
         return NextResponse.json({ error: 'Invalid Twilio Signature' }, { status: 403 });

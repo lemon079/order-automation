@@ -51,9 +51,14 @@ export async function POST(request: NextRequest) {
     // Sanitize the input data - remove empty strings
     const sanitizedBody = sanitizeOrderData(body);
 
-    // Resolve business scope from orgId when provided
+    // Resolve business scope from orgId ONLY — never trust a client-supplied
+    // business_id. It flows into the service-role reserve_stock RPC below, so
+    // accepting it from the body would let a caller reserve another tenant's stock.
     const orgId = body.orgId as string | undefined;
-    let businessId = body.business_id as string | undefined;
+    if (!orgId) {
+      return NextResponse.json({ error: "orgId is required" }, { status: 400 });
+    }
+    let businessId: string | undefined;
 
     // The shared Zod schema is the single validator for every order write path.
     // Strip routing-only keys, then validate the location + order fields here so

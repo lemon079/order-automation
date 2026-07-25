@@ -6,11 +6,14 @@ import {
     updateBusinessSettings,
     updateBusinessLogo,
     removeBusinessLogo,
+    setBusinessPhone,
 } from '@/app/actions/settings';
+import { startBusinessPhoneVerification } from '@/app/actions/verification';
+import { normalizePhone } from '@/lib/phone';
 import { createBrowserClient } from '@repo/shared';
 import { LOGO_BUCKET } from '@/lib/constants';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast } from '@repo/ui';
-import { CreditCard, Loader2, Upload, Trash2 } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, PhoneNumberInput, Switch } from '@repo/ui';
+import { CreditCard, Loader2, Upload, Trash2, ShieldCheck, Plus, X } from 'lucide-react';
 import { BusinessLogo } from '@/components/business-logo';
 import { toSquareWebp } from '@/lib/image';
 
@@ -20,12 +23,22 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
     const [businessName, setBusinessName] = useState('');
     const [logoUrl, setLogoUrl] = useState<string | null>(null);
     const [jazzcashNumber, setJazzcashNumber] = useState('');
-    const [whatsappNumber, setWhatsappNumber] = useState('');
+    const [supportPhones, setSupportPhones] = useState<string[]>([]);
+    const [supportWhatsappEnabled, setSupportWhatsappEnabled] = useState(false);
     const [businessLoading, setBusinessLoading] = useState(true);
     const [businessSaving, setBusinessSaving] = useState(false);
     const [logoBusy, setLogoBusy] = useState(false);
     const [found, setFound] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // Business phone: the OTP-verified number from onboarding. Verified numbers
+    // are read-only here; if onboarding was completed without one, it can be
+    // added + verified once (then locked). Single source of truth = businesses.phone.
+    const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
+    const [phoneInput, setPhoneInput] = useState('');
+    const [otpSent, setOtpSent] = useState(false);
+    const [otpCode, setOtpCode] = useState('');
+    const [phoneBusy, setPhoneBusy] = useState(false);
 
     useEffect(() => {
         if (!orgId || !businessId) return;
@@ -39,10 +52,12 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                     setBusinessName(data.name);
                     setLogoUrl(data.logo_url);
                     setJazzcashNumber(data.jazzcash_number ?? '');
-                    // Placeholder values seeded at signup ("whatsapp:+pending-…")
-                    // are not real numbers — show the field empty instead.
-                    const tw = data.twilio_number ?? '';
-                    setWhatsappNumber(tw.includes('pending-') || tw.includes('test-') ? '' : tw);
+                    setSupportPhones(data.support_phones ?? []);
+                    setSupportWhatsappEnabled(Boolean(data.support_whatsapp_enabled));
+
+                    // A verified phone is locked; an unset/unverified one can be added below.
+                    setVerifiedPhone(data.phone_verified && data.phone ? data.phone : null);
+                    setPhoneInput(data.phone ?? '');
                 }
             } catch (err) {
                 console.error(err);
@@ -56,7 +71,7 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
         if (!found) { toast.error('No business found for this organization.'); return; }
         setBusinessSaving(true);
         try {
-            await updateBusinessSettings(orgId, businessId, jazzcashNumber, whatsappNumber);
+            await updateBusinessSettings(orgId, businessId, jazzcashNumber, supportPhones, supportWhatsappEnabled);
             toast.success('Settings saved.');
         } catch (error) {
             toast.error(
@@ -64,6 +79,33 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
             );
         }
         setBusinessSaving(false);
+    };
+
+    const sendPhoneOtp = async () => {
+        const e164 = normalizePhone(phoneInput);
+        if (!e164) { toast.error('Enter a valid phone number, e.g. +92 300 1234567.'); return; }
+        setPhoneBusy(true);
+        const { ok, message } = await startBusinessPhoneVerification(e164);
+        setPhoneBusy(false);
+        if (!ok) { toast.error(message ?? 'Could not send the verification code.'); return; }
+        setOtpSent(true);
+        toast.success(`We sent a 6-digit code to ${e164}.`);
+    };
+
+    const verifyBusinessPhone = async () => {
+        if (otpCode.length < 6) { toast.error('Enter the 6-digit code.'); return; }
+        setPhoneBusy(true);
+        try {
+            const { phone } = await setBusinessPhone(orgId, businessId, phoneInput, otpCode);
+            setVerifiedPhone(phone);
+            setOtpSent(false);
+            setOtpCode('');
+            toast.success('Business phone verified.');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Failed to verify the phone.');
+        } finally {
+            setPhoneBusy(false);
+        }
     };
 
     const handlePickLogo = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -182,6 +224,74 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                     />
                 </div>
                 <div className="space-y-2">
+                    <Label htmlFor="business-phone">Business Phone</Label>
+                    {verifiedPhone ? (
+                        <>
+                            <div className="flex items-center gap-2">
+                                <Input id="business-phone" value={verifiedPhone} readOnly disabled className="font-medium" />
+                                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-medium text-emerald-600">
+                                    <ShieldCheck className="h-4 w-4" /> Verified
+                                </span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                Verified during onboarding — this number can&apos;t be changed.
+                            </p>
+                        </>
+                    ) : !otpSent ? (
+                        <>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                                <div className="flex-1">
+                                    <PhoneNumberInput
+                                        value={phoneInput}
+                                        onChange={setPhoneInput}
+                                        disabled={phoneBusy || businessLoading}
+                                    />
+                                </div>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={sendPhoneOtp}
+                                    disabled={phoneBusy || businessLoading || !phoneInput}
+                                >
+                                    {phoneBusy
+                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…</>
+                                        : 'Send code'}
+                                </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                Not set during onboarding. Add and verify it once — it can&apos;t be changed afterwards.
+                            </p>
+                        </>
+                    ) : (
+                        <>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                                <Input
+                                    id="business-phone"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    placeholder="••••••"
+                                    maxLength={6}
+                                    value={otpCode}
+                                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    disabled={phoneBusy}
+                                    className="text-center font-semibold tracking-[0.4em] sm:max-w-[10rem]"
+                                />
+                                <Button type="button" onClick={verifyBusinessPhone} disabled={phoneBusy || otpCode.length < 6}>
+                                    {phoneBusy
+                                        ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying…</>
+                                        : 'Verify'}
+                                </Button>
+                                <Button type="button" variant="ghost" onClick={() => { setOtpSent(false); setOtpCode(''); }} disabled={phoneBusy}>
+                                    Change number
+                                </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                Enter the code sent to <span className="font-medium text-foreground">{normalizePhone(phoneInput)}</span>.
+                            </p>
+                        </>
+                    )}
+                </div>
+                <div className="space-y-2">
                     <Label htmlFor="jazzcash">JazzCash Number</Label>
                     <Input
                         id="jazzcash"
@@ -197,19 +307,66 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                     </p>
                 </div>
                 <div className="space-y-2">
-                    <Label htmlFor="whatsapp">WhatsApp Number</Label>
-                    <Input
-                        id="whatsapp"
-                        type="tel"
-                        placeholder="e.g. +14155238886"
-                        value={whatsappNumber}
-                        onChange={(e) => setWhatsappNumber(e.target.value)}
-                        disabled={businessLoading || businessSaving}
-                    />
+                    <Label>Support Numbers</Label>
                     <p className="text-xs text-muted-foreground">
-                        Your Twilio WhatsApp number. Incoming messages to this number are
-                        routed to this business — orders will not arrive until it is set.
+                        Up to 2 numbers customers can reach you on. Shown alongside orders.
                     </p>
+                    <div className="space-y-2" data-testid="support-numbers">
+                        {(supportPhones.length ? supportPhones : ['']).map((value, i) => (
+                            <div key={i} className="flex items-center gap-2">
+                                <div className="flex-1">
+                                    <PhoneNumberInput
+                                        value={value}
+                                        onChange={(next) =>
+                                            setSupportPhones((prev) => {
+                                                const base = prev.length ? [...prev] : [''];
+                                                base[i] = next ?? '';
+                                                return base;
+                                            })
+                                        }
+                                        disabled={businessLoading || businessSaving}
+                                    />
+                                </div>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() =>
+                                        setSupportPhones((prev) => {
+                                            const base = prev.length ? [...prev] : [''];
+                                            base.splice(i, 1);
+                                            return base;
+                                        })
+                                    }
+                                    disabled={businessLoading || businessSaving}
+                                    className="text-destructive hover:text-destructive"
+                                    aria-label="Remove support number"
+                                >
+                                    <X className="h-4 w-4" />
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                    {supportPhones.length < 2 && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSupportPhones((prev) => [...prev, ''])}
+                            disabled={businessLoading || businessSaving}
+                        >
+                            <Plus className="mr-2 h-4 w-4" /> Add another number
+                        </Button>
+                    )}
+                    <div className="flex items-center gap-2 pt-2">
+                        <Switch
+                            id="support-whatsapp"
+                            checked={supportWhatsappEnabled}
+                            onCheckedChange={setSupportWhatsappEnabled}
+                            disabled={businessLoading || businessSaving}
+                        />
+                        <Label htmlFor="support-whatsapp">Support numbers are reachable on WhatsApp</Label>
+                    </div>
                 </div>
                 <Button onClick={handleSaveBusiness} disabled={businessSaving || businessLoading || !found}>
                     {businessSaving

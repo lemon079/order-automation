@@ -155,9 +155,11 @@ setup('authenticate & seed DB', async ({ page }) => {
   await page.fill('input[type="password"]', password);
   await page.click('button[type="submit"]');
 
-  // Wait for redirect to /org/[orgId]/dashboard
+  // After sign-in the app routes to the business picker (/businesses) when the
+  // user already has a business, or /onboarding otherwise — never straight to a
+  // dashboard URL. Wait until we've left /signin onto any signed-in surface.
   try {
-    await page.waitForURL(/\/org\/[^/]+\/dashboard/, { timeout: 30000 });
+    await page.waitForURL(/\/(businesses|onboarding|org)\b/, { timeout: 30000 });
   } catch (error) {
     console.error("Timeout! Current URL:", page.url());
     console.error("Page text:", await page.locator('body').innerText());

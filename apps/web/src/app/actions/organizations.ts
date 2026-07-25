@@ -7,6 +7,8 @@ import {
 import { revalidatePath } from "next/cache";
 import { ROUTES } from "@/lib/constants";
 import { friendlyError } from "@/lib/errors";
+import { normalizePhone } from "@/lib/phone";
+import { checkPhoneVerification } from "@/lib/twilio-verify";
 import { ApiResponse } from "@repo/shared";
 
 export interface OrganizationBusiness {
@@ -62,7 +64,8 @@ export async function createOrganization(
   name: string,
   phone?: string,
   address?: string,
-  businessType?: string
+  businessType?: string,
+  verificationCode?: string
 ): Promise<ApiResponse<{ orgId: string; businessId: string }>> {
   // Verify the caller is authenticated using the cookie-based client
   const authClient = await createClient();
@@ -77,6 +80,37 @@ export async function createOrganization(
       data: null,
       message: "You must be signed in to create a business.",
     };
+  }
+
+  // The business phone is proven twice here: it must be well-formed AND the
+  // caller must present a one-time code that Twilio Verify still considers valid
+  // for that number. The check is done server-side and consumes the single-use
+  // code, so a client cannot write a "verified" number it never confirmed. A
+  // blank phone is allowed (it can be added + verified later in Settings).
+  let normalizedPhone: string | undefined;
+  let phoneVerified = false;
+  if (phone && phone.trim()) {
+    const e164 = normalizePhone(phone);
+    if (!e164) {
+      return {
+        status: 400,
+        data: null,
+        message: "That phone number doesn't look right. Use a format like +92 300 1234567.",
+      };
+    }
+
+    if (!verificationCode) {
+      return { status: 400, data: null, message: "Phone verification is required." };
+    }
+    phoneVerified = await checkPhoneVerification(e164, verificationCode);
+    if (!phoneVerified) {
+      return {
+        status: 400,
+        data: null,
+        message: "That verification code is incorrect or has expired. Please try again.",
+      };
+    }
+    normalizedPhone = e164;
   }
 
   // Use the service-role client for the actual DB writes so RLS doesn't
@@ -164,7 +198,8 @@ export async function createOrganization(
   const { data: businessData, error: businessError } = await supabase.from("businesses").insert({
     organization_id: finalOrg!.id,
     name,
-    phone,
+    phone: normalizedPhone,
+    phone_verified: phoneVerified,
     address,
     business_type: businessType || "general",
     twilio_number: `whatsapp:+pending-${finalOrg!.id.replace(/-/g, "").slice(0, 12)}`,
