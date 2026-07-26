@@ -117,9 +117,20 @@ export const validateExtraction = async (state: typeof AgentState.State) => {
           placeId: state.delivery_place_id,
           source: "whatsapp_pin",
           precision: state.delivery_precision,
+          // The PIN's own label wins over whatever the model passed.
+          //
+          // This precedence used to be the other way round, and the model does
+          // not write addresses — it writes conversation. A real order was
+          // stored with a drop-off of "(the location you shared)", which is
+          // what the dashboard and the driver then displayed. Worse, when
+          // WhatsApp does send a place name ("Liberty Market, Lahore") that
+          // genuine value was discarded in favour of the prose.
+          //
+          // The model's argument is still the fallback, for the case where a
+          // pin arrives with no label AND the webhook could not build one.
           address:
-            (args.delivery_address as string | undefined) ??
-            state.delivery_address,
+            state.delivery_address ??
+            (args.delivery_address as string | undefined),
         }),
       ],
     };

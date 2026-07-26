@@ -122,6 +122,25 @@ interface LocationShare {
 }
 
 /**
+ * The delivery address to record for a shared pin.
+ *
+ * WhatsApp sends a place name only when the customer picks a named place; a
+ * plain dropped pin arrives as bare coordinates. The old fallback for that case
+ * was the string "Shared WhatsApp location", which tells a driver nothing and
+ * reads as a system placeholder on the dashboard.
+ *
+ * Coordinates are strictly better: they are true, they identify the destination
+ * exactly, and a driver can paste them into any map application. The pin itself
+ * remains the source of truth for navigation either way — this is the text a
+ * human reads.
+ */
+function describePinnedLocation(location: LocationShare): string {
+  if (location.label?.trim()) return location.label.trim();
+  // Five decimals is a little over a metre — more digits is false precision.
+  return `Pinned location · ${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`;
+}
+
+/**
  * An attachment (voice note, photo, …) as Twilio delivers it. WhatsApp voice
  * notes arrive as `audio/ogg; codecs=opus` with an EMPTY Body; a photo may carry
  * a caption in Body.
@@ -219,8 +238,12 @@ async function processWhatsAppMessage(
     // reliable, so the safety net is here: the agent must read back what it
     // heard and get a yes before anything is ordered. For a pharmacy, silently
     // acting on a misheard medicine name is the failure that actually matters.
+    // The recorded address is handed to the agent verbatim so its confirmation
+    // summary matches what is actually stored. Left to describe the pin itself,
+    // the model writes conversation rather than an address — one order was
+    // summarised, and saved, as "(the location you shared)".
     const messageContent = location
-      ? `[The customer shared their location via WhatsApp${location.label ? `: ${location.label}` : ""}. Use it as the confirmed delivery address.]`
+      ? `[The customer shared their location via WhatsApp. The delivery address is recorded as "${describePinnedLocation(location)}". Use that exact wording when you confirm the order back to them, and do not invent your own description of where they are. Treat the delivery address as settled — do not ask for it again.]`
       : transcript
         ? `[This message arrived as a VOICE NOTE. Automatic transcription heard: "${transcript}"]\n\n` +
           `Transcription is unreliable and may have misheard or invented words. Before you search the catalog, add anything to an order, or treat any detail as settled: repeat back what you understood in the customer's own language and ask them to confirm. Do not create or update an order until they confirm. If the transcript looks like nonsense, say you could not make out the voice note and ask them to type it.`
@@ -235,7 +258,7 @@ async function processWhatsAppMessage(
             delivery_lat: location.lat,
             delivery_lng: location.lng,
             delivery_source: "whatsapp_pin" as const,
-            delivery_address: location.label ?? "Shared WhatsApp location",
+            delivery_address: describePinnedLocation(location),
           }
         : {}),
     };

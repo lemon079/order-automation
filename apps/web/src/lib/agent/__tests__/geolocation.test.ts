@@ -112,14 +112,14 @@ describe("WhatsApp location-pin ingestion sets dropoff_source", () => {
       placeId: "P1",
       source: "whatsapp_pin",
       precision: null,
-      address: "Shared WhatsApp location",
+      address: "Pinned location · 31.50000, 74.30000",
     });
 
     const args = injected.tool_calls?.[0].args as Record<string, unknown>;
     expect(args.delivery_source).toBe("whatsapp_pin");
     expect(args.delivery_lat).toBe(31.5);
     expect(args.delivery_lng).toBe(74.3);
-    expect(args.delivery_address).toBe("Shared WhatsApp location");
+    expect(args.delivery_address).toBe("Pinned location · 31.50000, 74.30000");
     // Same id ⇒ the reducer replaces the message rather than duplicating it.
     expect(injected.id).toBe("ai-1");
   });
