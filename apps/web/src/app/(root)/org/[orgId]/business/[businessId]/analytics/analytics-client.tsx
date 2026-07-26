@@ -14,6 +14,7 @@ import {
     Download, TrendingUp, Zap, Timer, Route, RefreshCw, AlertTriangle,
 } from 'lucide-react';
 import { formatDuration, formatDate } from '@repo/shared';
+import { toCsv, downloadCsv } from '@/lib/csv';
 import {
     getAnalytics, getOrdersForExport,
     type AnalyticsPayload, type StageStats,
@@ -70,31 +71,37 @@ function Metric({
 }
 
 /**
- * A stage row shows median AND p90 together on purpose. The median alone hides
- * the tail, and the tail is where a dispatch problem shows up first.
+ * Shows the median AND the 90th percentile together on purpose: the middle
+ * value alone hides the tail, and the tail is where a dispatch problem shows up
+ * first.
+ *
+ * Neither word appears in the UI. The audience is a shop owner, not a
+ * statistician, so these read as "Usually" and "On a slow day", with the card
+ * description spelling out what each one means. The numbers are unchanged —
+ * only the labels are plain.
  */
 function StageRow({ label, stats }: { label: string; stats: StageStats }) {
-    // Below ~5 samples a percentile is noise, not a measurement. Say so rather
-    // than printing a confident-looking number.
+    // Below ~5 orders a percentile is noise, not a measurement. Say so in words
+    // rather than printing a confident-looking number.
     const thin = stats.n > 0 && stats.n < 5;
     return (
         <div className="flex items-center justify-between gap-4 py-3 border-b last:border-0">
             <div className="min-w-0">
                 <p className="text-sm font-medium">{label}</p>
                 <p className="text-xs text-muted-foreground">
-                    {stats.n === 0 ? 'no data yet' : `${stats.n} order${stats.n === 1 ? '' : 's'}`}
-                    {thin && ' · too few to be reliable'}
+                    {stats.n === 0 ? 'no orders yet' : `based on ${stats.n} order${stats.n === 1 ? '' : 's'}`}
+                    {thin && ' · too few to say for sure'}
                 </p>
             </div>
             <div className="flex items-center gap-6 shrink-0 text-right">
                 <div>
-                    <p className="text-xs text-muted-foreground">median</p>
+                    <p className="text-xs text-muted-foreground">Usually</p>
                     <p className={`font-semibold tabular-nums ${thin ? 'text-muted-foreground' : ''}`}>
                         {formatDuration(stats.median)}
                     </p>
                 </div>
                 <div>
-                    <p className="text-xs text-muted-foreground">p90</p>
+                    <p className="text-xs text-muted-foreground">On a slow day</p>
                     <p className={`font-semibold tabular-nums ${thin ? 'text-muted-foreground' : ''}`}>
                         {formatDuration(stats.p90)}
                     </p>
@@ -183,23 +190,10 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                 toast.error('No orders in this range to export');
                 return;
             }
-            const headers = Object.keys(rows[0]);
-            // Quote every field and double embedded quotes — addresses contain
-            // commas, and a raw join would silently shift every later column.
-            const esc = (v: unknown) =>
-                v === null || v === undefined ? '' : `"${String(v).replace(/"/g, '""')}"`;
-            const csv = [
-                headers.join(','),
-                ...rows.map(r => headers.map(h => esc(r[h as keyof typeof r])).join(',')),
-            ].join('\r\n');
-
-            const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `orders-${dates.from.slice(0, 10)}-to-${dates.to.slice(0, 10)}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
+            downloadCsv(
+                toCsv(rows as unknown as Record<string, unknown>[]),
+                `orders-${dates.from.slice(0, 10)}-to-${dates.to.slice(0, 10)}.csv`,
+            );
             toast.success(`Exported ${rows.length} order${rows.length === 1 ? '' : 's'}`);
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Export failed');
@@ -213,7 +207,7 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
             <div>
                 <h1 className="text-3xl font-bold">Analytics</h1>
                 <p className="text-muted-foreground">
-                    How much of the ordering flow runs without you.
+                    How much of your ordering runs by itself, and where it slows down.
                 </p>
             </div>
             <div className="flex items-center gap-2">
@@ -251,8 +245,9 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                         <TrendingUp className="h-10 w-10 mx-auto text-muted-foreground/50" />
                         <p className="font-medium">No orders in this range</p>
                         <p className="text-sm text-muted-foreground">
-                            Once customers start ordering, this page shows how many of those
-                            orders complete without anyone stepping in.
+                            Once customers start ordering on WhatsApp, this page will show
+                            how many orders go through by themselves and how long each step
+                            takes.
                         </p>
                     </CardContent>
                 </Card>
@@ -269,9 +264,9 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
             {/* ── Headline metrics ────────────────────────────────────────── */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <Metric
-                    label="Straight-through rate"
+                    label="Handled without you"
                     value={`${straightThroughPct}%`}
-                    sub={`${funnel.straight_through} of ${funnel.placed} needed no intervention`}
+                    sub={`${funnel.straight_through} of ${funnel.placed} orders needed no help from you`}
                     icon={Zap}
                     tone={straightThroughPct >= 70 ? 'good' : 'warn'}
                 />
@@ -282,17 +277,17 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                     icon={TrendingUp}
                 />
                 <Metric
-                    label="Median delivery time"
+                    label="Usual delivery time"
                     value={formatDuration(timings.end_to_end.median)}
                     sub={timings.end_to_end.n > 0
-                        ? `p90 ${formatDuration(timings.end_to_end.p90)} · ${timings.end_to_end.n} delivered`
+                        ? `up to ${formatDuration(timings.end_to_end.p90)} on a slow day · ${timings.end_to_end.n} delivered`
                         : 'no completed deliveries yet'}
                     icon={Timer}
                 />
                 <Metric
                     label="Revenue"
                     value={money(volume.revenue)}
-                    sub={volume.avg_order_value ? `${money(volume.avg_order_value)} average order` : 'from delivered orders'}
+                    sub={volume.avg_order_value ? `${money(volume.avg_order_value)} per order on average` : 'from delivered orders'}
                     icon={Route}
                 />
             </div>
@@ -301,23 +296,25 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                 {/* ── ① Automation funnel ─────────────────────────────────── */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Automation funnel</CardTitle>
+                        <CardTitle>What happened to your orders</CardTitle>
                         <CardDescription>
-                            Where orders end up. Straight-through means delivered, never
-                            escalated, and taken by the first driver offered.
+                            Every order that came in, and how far it got on its own.
+                            &ldquo;Handled without you&rdquo; counts only orders that were
+                            delivered, never needed your attention, and were taken by the
+                            very first driver we asked.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <FunnelBar label="Placed" value={funnel.placed} total={funnel.placed} tone="bg-primary" />
-                        <FunnelBar label="Auto-dispatched" value={funnel.auto_dispatched} total={funnel.placed} tone="bg-primary/80" />
-                        <FunnelBar label="Accepted by a driver" value={funnel.accepted} total={funnel.placed} tone="bg-primary/60" />
+                        <FunnelBar label="Orders received" value={funnel.placed} total={funnel.placed} tone="bg-primary" />
+                        <FunnelBar label="Sent to drivers automatically" value={funnel.auto_dispatched} total={funnel.placed} tone="bg-primary/80" />
+                        <FunnelBar label="A driver took the job" value={funnel.accepted} total={funnel.placed} tone="bg-primary/60" />
                         <FunnelBar label="Delivered" value={funnel.delivered} total={funnel.placed} tone="bg-green-500" />
 
                         {(funnel.escalated > 0 || funnel.needs_attention > 0) && (
                             <div className="pt-4 border-t space-y-2">
                                 <div className="flex items-center gap-2 text-sm font-medium">
                                     <AlertTriangle className="h-4 w-4 text-orange-500" />
-                                    Needed a human ({funnel.escalated})
+                                    Needed your attention ({funnel.escalated})
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     {funnel.escalation_reasons.map(r => (
@@ -335,18 +332,20 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                 {/* ── ② Time to each stage ────────────────────────────────── */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Time to each stage</CardTitle>
+                        <CardTitle>How long each step takes</CardTitle>
                         <CardDescription>
-                            Median is the typical case; p90 is how bad the slow tail gets.
-                            Averages are not shown — one stalled order distorts them.
+                            &ldquo;Usually&rdquo; means half your orders were faster than
+                            this. &ldquo;On a slow day&rdquo; means only 1 order in 10 took
+                            longer. We don&rsquo;t show a plain average, because one order
+                            that got stuck would drag it out of shape.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="pt-2">
-                        <StageRow label="Placed → offered to a driver" stats={timings.placed_to_offered} />
-                        <StageRow label="Offered → accepted" stats={timings.offered_to_accepted} />
-                        <StageRow label="Accepted → picked up" stats={timings.accepted_to_pickup} />
-                        <StageRow label="Picked up → delivered" stats={timings.pickup_to_delivered} />
-                        <StageRow label="End to end" stats={timings.end_to_end} />
+                        <StageRow label="Order placed → sent to a driver" stats={timings.placed_to_offered} />
+                        <StageRow label="Sent to a driver → they accepted" stats={timings.offered_to_accepted} />
+                        <StageRow label="Accepted → picked up from you" stats={timings.accepted_to_pickup} />
+                        <StageRow label="Picked up → delivered to customer" stats={timings.pickup_to_delivered} />
+                        <StageRow label="Start to finish" stats={timings.end_to_end} />
                     </CardContent>
                 </Card>
             </div>
@@ -354,49 +353,50 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
             {/* ── ③ Dispatch health ───────────────────────────────────────── */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Dispatch health</CardTitle>
+                    <CardTitle>How drivers are responding</CardTitle>
                     <CardDescription>
-                        Whether the ranked-offer cascade picks the right driver first.
+                        When an order comes in we offer it to your drivers one at a time,
+                        in order. This shows how well that is working.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="grid gap-6 lg:grid-cols-2">
                         <div className="grid grid-cols-2 gap-4 content-start">
                             <div>
-                                <p className="text-sm text-muted-foreground">Acceptance rate</p>
+                                <p className="text-sm text-muted-foreground">Jobs accepted</p>
                                 <p className="text-2xl font-bold">
                                     {dispatch.acceptance_rate === null ? '—' : `${dispatch.acceptance_rate}%`}
                                 </p>
-                                <p className="text-xs text-muted-foreground">of answered offers</p>
+                                <p className="text-xs text-muted-foreground">when a driver replied</p>
                             </div>
                             <div>
-                                <p className="text-sm text-muted-foreground">Response rate</p>
+                                <p className="text-sm text-muted-foreground">Drivers replied in time</p>
                                 <p className="text-2xl font-bold">
                                     {dispatch.response_rate === null ? '—' : `${dispatch.response_rate}%`}
                                 </p>
-                                <p className="text-xs text-muted-foreground">answered before expiry</p>
+                                <p className="text-xs text-muted-foreground">before the offer ran out</p>
                             </div>
                             <div>
-                                <p className="text-sm text-muted-foreground">Median response</p>
+                                <p className="text-sm text-muted-foreground">Usual reply time</p>
                                 <p className="text-2xl font-bold">
                                     {formatDuration(dispatch.median_response_seconds)}
                                 </p>
-                                <p className="text-xs text-muted-foreground">of a 90s window</p>
+                                <p className="text-xs text-muted-foreground">they get 90 seconds</p>
                             </div>
                             <div>
-                                <p className="text-sm text-muted-foreground">Offers sent</p>
+                                <p className="text-sm text-muted-foreground">Jobs offered</p>
                                 <p className="text-2xl font-bold">{dispatch.offers_sent}</p>
                                 <p className="text-xs text-muted-foreground">
-                                    {dispatch.timed_out} timed out · {dispatch.declined} declined
+                                    {dispatch.timed_out} ran out of time · {dispatch.declined} turned down
                                 </p>
                             </div>
                         </div>
 
                         <div>
-                            <p className="text-sm font-medium mb-1">Cascade depth</p>
+                            <p className="text-sm font-medium mb-1">How many drivers we had to ask</p>
                             <p className="text-xs text-muted-foreground mb-3">
-                                Which ranked driver accepted. Mostly rank 1 means the ranking
-                                is asking the right driver first.
+                                Bars on the left are good — they mean the first driver we
+                                asked usually said yes.
                             </p>
                             {dispatch.depth_histogram.length === 0 ? (
                                 <EmptyChart message="No offers accepted in this range yet." />
@@ -404,7 +404,7 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                                 <ResponsiveContainer width="100%" height={200}>
                                     <BarChart data={dispatch.depth_histogram}>
                                         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-                                        <XAxis dataKey="rank" tickFormatter={v => `#${v}`}
+                                        <XAxis dataKey="rank" tickFormatter={v => (v === 1 ? '1st' : v === 2 ? '2nd' : v === 3 ? '3rd' : `${v}th`)}
                                             className="text-xs" tickLine={false} axisLine={false} />
                                         <YAxis allowDecimals={false} className="text-xs"
                                             tickLine={false} axisLine={false} width={28} />
@@ -415,8 +415,8 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                                                 border: '1px solid hsl(var(--border))',
                                                 borderRadius: '0.5rem', fontSize: '0.8rem',
                                             }}
-                                            formatter={(v: number) => [`${v} order${v === 1 ? '' : 's'}`, 'Accepted']}
-                                            labelFormatter={l => `Driver rank #${l}`}
+                                            formatter={(v: number) => [`${v} order${v === 1 ? '' : 's'}`, 'Taken']}
+                                            labelFormatter={l => (l === 1 ? 'Taken by the 1st driver asked' : `Taken by driver #${l} asked`)}
                                         />
                                         <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                                             {dispatch.depth_histogram.map((d, i) => (
@@ -436,7 +436,7 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
             <Card>
                 <CardHeader>
                     <CardTitle>Orders over time</CardTitle>
-                    <CardDescription>Placed against delivered, by day.</CardDescription>
+                    <CardDescription>Orders received each day, and how many reached the customer.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <ResponsiveContainer width="100%" height={260}>
@@ -454,7 +454,7 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                                 }}
                                 labelFormatter={d => formatDate(d as string)}
                             />
-                            <Line type="monotone" dataKey="orders" name="Placed"
+                            <Line type="monotone" dataKey="orders" name="Received"
                                 strokeWidth={2} dot={false} className="stroke-primary"
                                 stroke="currentColor" />
                             <Line type="monotone" dataKey="delivered" name="Delivered"
@@ -468,7 +468,7 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                 <Card>
                     <CardHeader>
                         <CardTitle>Payment method</CardTitle>
-                        <CardDescription>How customers chose to pay.</CardDescription>
+                        <CardDescription>How your customers chose to pay.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
                         {volume.payment_split.length === 0
@@ -488,7 +488,7 @@ export default function AnalyticsClient({ businessId }: { businessId: string }) 
                 <Card>
                     <CardHeader>
                         <CardTitle>Top products</CardTitle>
-                        <CardDescription>By quantity ordered in this range.</CardDescription>
+                        <CardDescription>Your best sellers over this period.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         {volume.top_products.length === 0 ? (

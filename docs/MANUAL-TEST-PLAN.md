@@ -175,11 +175,22 @@ actually saw — "didn't work" is not reportable.
 
 | # | Case | Send | Expected | Pri | Result |
 |---|---|---|---|---|---|
-| M1 | **Voice note** | send a WhatsApp voice note | bilingual "I can't listen to voice notes yet — please type your order". **Not** a confused/empty reply | 🔴 | |
-| M2 | Photo, no caption | send an image | "can't open attachments yet" message | 🟠 | |
-| M3 | Photo **with** caption | image + "2 panadol please" | the caption is processed as a normal order | 🟠 | |
-| M4 | Text after a voice note | send a voice note, then type the order | normal flow resumes; nothing stuck | 🟠 | |
-| M5 | Location still works | share a location pin | handled as a pin, **not** as an unsupported attachment | 🔴 | |
+| M1 | **Voice note is transcribed** | speak a clear order: "two panadol, house five gulberg" | the agent **reads back** what it heard and asks you to confirm — it must NOT order anything yet | 🔴 | |
+| M2 | Confirm a transcript | reply "haan" / "yes" to M1 | the order proceeds normally from there; transcription is never mentioned again | 🔴 | |
+| M3 | Correct a wrong transcript | reply "nahi, teen chahiye" to M1 | the agent takes the correction; the wrong quantity is not ordered | 🔴 | |
+| M4 | **Silent / inaudible note** | send a voice note of near-silence or pocket noise | must NOT invent an order. Either "couldn't make out that voice note" or a read-back you can reject. **Never** a confirmed order | 🔴 | |
+| M5 | Roman Urdu voice note | say "do panadol chahiye" in Urdu | transcript comes back in Roman Urdu (Latin letters), not Urdu script; read-back is in Roman Urdu | 🔴 | |
+| M6 | Long voice note | send one over ~2 minutes | either transcribes or falls back gracefully — no hang, no silence from the bot | 🟠 | |
+| M7 | Photo, no caption | send an image | "can't open attachments yet" — photos are still not readable | 🟠 | |
+| M8 | Photo **with** caption | image + "2 panadol please" | the caption is processed as a normal order | 🟠 | |
+| M9 | Text after a voice note | send a voice note, then type the order | normal flow resumes; nothing stuck | 🟠 | |
+| M10 | Location still works | share a location pin | handled as a pin, **not** as an unsupported attachment | 🔴 | |
+
+> **M4 is the one that matters.** Speech-to-text invents plausible speech when there is
+> nothing to hear — during development, two seconds of silence produced a different
+> fabricated order on every run. The read-back-and-confirm step exists specifically so a
+> fabrication cannot become a real order. If M4 ever produces a confirmed order without
+> you saying yes, stop and treat it as a serious bug.
 
 ---
 
@@ -299,7 +310,25 @@ actually saw — "didn't work" is not reportable.
 
 ---
 
-## 12. Security & tenant isolation 🔴
+## 12. Analytics
+
+| # | Case | Steps | Expected | Pri | Result |
+|---|---|---|---|---|---|
+| N1 | Page loads | open **Analytics** | four summary tiles, then sections for orders, timings, drivers, and volume | 🔴 | |
+| N2 | Empty range | pick a range with no orders | a friendly "no orders in this range" panel, not empty charts or a crash | 🟠 | |
+| N3 | Range switch | 7 → 30 → 90 days | numbers change; the daily chart always spans the full range, quiet days plotted as zero | 🟠 | |
+| N4 | Plain English | read every label | no "median", "p90", "cascade", "dispatch rate" — a shop owner must understand it unaided | 🟠 | |
+| N5 | Thin data warning | a stage with fewer than 5 orders | greyed, with "too few to say for sure" — not a confident-looking number | 🟠 | |
+| N6 | **CSV export** | click Export CSV | a file downloads; opens in Excel with correct columns | 🔴 | |
+| N7 | CSV escaping | export orders whose address contains a comma | the address stays in ONE column; later columns are not shifted | 🔴 | |
+| N8 | CSV driver column | export with at least one assigned order | the driver's name appears (this needed the `orders.assigned_driver_id` FK) | 🟠 | |
+| N9 | CSV empty range | export a range with no orders | "No orders in this range to export" — no empty file | 🟢 | |
+| N10 | Straight-through is strict | deliver one order via the 1st driver, escalate another | only the clean one counts toward "Handled without you" | 🟠 | |
+| N11 | Tenant isolation | open Analytics for another org's business id | no data (RLS) — the RPC is `security invoker` | 🔴 | |
+
+---
+
+## 13. Security & tenant isolation 🔴
 
 | # | Case | Steps | Expected | Result |
 |---|---|---|---|---|
@@ -316,7 +345,7 @@ actually saw — "didn't work" is not reportable.
 
 ---
 
-## 13. Automated scripts (run these too)
+## 14. Automated scripts (run these too)
 
 From the repo root. These are faster than manual checks and cover the DB layer.
 
@@ -387,6 +416,10 @@ Things that have broken before. Re-check these after **any** related change.
 | Products table | New products didn't appear until a full reload | P2 |
 | Dashboard badge | Rx orders were labelled "All Drivers Declined" | D13 |
 | Voice notes | Empty `Body` reached the agent → nonsense reply | M1 |
+| Voice notes | STT fabricates an order out of silence — read-back is the only guard | M4 |
+| CSV export | `orders.assigned_driver_id` had no FK → PostgREST embed failed, export threw | N6, N8 |
+| CSV export | Object URL revoked synchronously after `click()` cancelled the download | N6 |
+| Test suite | Vitest collected Playwright specs → 11 phantom failures | run `npm test` |
 | Agent tenancy | Tools trusted a model-supplied `business_id` | Z6 |
 | Offer RLS | `order_offers` was readable across tenants | Z1 |
 | Enum columns | Untrusted query params hit enum columns and errored in Postgres | Z8 |

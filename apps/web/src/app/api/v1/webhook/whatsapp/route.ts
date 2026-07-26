@@ -3,6 +3,7 @@ import twilio from 'twilio';
 import { getAppGraph } from '@/lib/agent/graph';
 import { HumanMessage } from '@langchain/core/messages';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { transcribeTwilioAudio, isSupportedAudio } from '@/lib/agent/transcribe';
 
 // Created lazily so `next build` can import this route without Twilio creds.
 let _twilioClient: ReturnType<typeof twilio> | null = null;
@@ -128,6 +129,8 @@ interface LocationShare {
 interface InboundMedia {
   count: number;
   contentType: string | null;
+  /** Twilio-hosted URL for the first attachment. Requires Basic auth to fetch. */
+  url: string | null;
 }
 
 /**
@@ -138,7 +141,9 @@ interface InboundMedia {
 function unsupportedMediaReply(contentType: string | null): string {
   const isAudio = (contentType ?? "").startsWith("audio");
   return isAudio
-    ? "Sorry, I can't listen to voice notes yet 🙏 Please type your order and I'll take it right away.\n\nMaazrat, main abhi voice note nahi sun sakta. Apna order likh kar bhej dein, main foran le leta hoon."
+    ? // Reached only when transcription itself failed — the capability exists,
+      // so this apologises for *this* message rather than denying the feature.
+      "Sorry, I couldn't make out that voice note 🙏 Please try again or type your order.\n\nMaazrat, woh voice note samajh nahi aaya. Dobara bhejein ya apna order likh dein."
     : "Sorry, I can't open attachments yet 🙏 Please type your order and I'll take it right away.\n\nMaazrat, main abhi attachment nahi khol sakta. Apna order likh kar bhej dein, main foran le leta hoon.";
 }
 
@@ -161,20 +166,31 @@ async function processWhatsAppMessage(
 
     if (await handleDriverMessage(from, business)) return;
 
-    // An attachment with no text would otherwise reach the agent as an empty
-    // message and draw a confused reply. Answer honestly instead. A captioned
-    // photo still flows through normally — the caption is a real message.
-    // Transcribing voice notes is TODO 5b in docs/TODO.md.
+    // An attachment with no text of its own. A voice note is transcribed and
+    // then treated exactly like a typed message; anything else we still cannot
+    // read, so say so rather than reaching the agent with an empty message.
+    // A captioned photo never gets here — the caption is a real message.
+    let transcript: string | null = null;
+
     if (media && media.count > 0 && !body.trim() && !location) {
-      console.log(
-        `[webhook] Unsupported inbound media (${media.contentType ?? "unknown"}) from ${from}; replying with guidance.`
-      );
-      await sendWhatsApp(
-        from,
-        unsupportedMediaReply(media.contentType),
-        process.env.TWILIO_WHATSAPP_NUMBER || business.twilio_number
-      );
-      return;
+      if (media.url && isSupportedAudio(media.contentType)) {
+        console.log(`[webhook] Transcribing voice note from ${from}…`);
+        transcript = await transcribeTwilioAudio(media.url, media.contentType);
+      }
+
+      if (!transcript) {
+        console.log(
+          `[webhook] Could not read inbound media (${media.contentType ?? "unknown"}) from ${from}; replying with guidance.`
+        );
+        await sendWhatsApp(
+          from,
+          unsupportedMediaReply(media.contentType),
+          process.env.TWILIO_WHATSAPP_NUMBER || business.twilio_number
+        );
+        return;
+      }
+
+      console.log(`[webhook] Transcript from ${from}: "${transcript}"`);
     }
 
     console.log(`Processing message from ${from} for business ${business.id}...`);
@@ -194,9 +210,21 @@ async function processWhatsAppMessage(
     // A shared location pin is authoritative: feed the coordinates straight
     // into state as a whatsapp_pin and give the agent a text cue so it knows the
     // delivery address is now settled and can move the order forward.
+    // A transcript reaches the agent through the same path as typed text, but
+    // it is NOT presented as if the customer typed it.
+    //
+    // Speech-to-text fabricates. Tested against two seconds of pure silence,
+    // the model returned a different invented order on every run and never the
+    // [NO_SPEECH] sentinel it was instructed to use. No prompt makes that
+    // reliable, so the safety net is here: the agent must read back what it
+    // heard and get a yes before anything is ordered. For a pharmacy, silently
+    // acting on a misheard medicine name is the failure that actually matters.
     const messageContent = location
       ? `[The customer shared their location via WhatsApp${location.label ? `: ${location.label}` : ""}. Use it as the confirmed delivery address.]`
-      : body;
+      : transcript
+        ? `[This message arrived as a VOICE NOTE. Automatic transcription heard: "${transcript}"]\n\n` +
+          `Transcription is unreliable and may have misheard or invented words. Before you search the catalog, add anything to an order, or treat any detail as settled: repeat back what you understood in the customer's own language and ask them to confirm. Do not create or update an order until they confirm. If the transcript looks like nonsense, say you could not make out the voice note and ask them to type it.`
+        : body;
 
     const input = {
       messages: [new HumanMessage({ content: messageContent })],
@@ -306,7 +334,11 @@ export async function POST(req: NextRequest) {
     const numMedia = Number.parseInt(paramsObject.NumMedia ?? "0", 10);
     const media =
       Number.isFinite(numMedia) && numMedia > 0
-        ? { count: numMedia, contentType: paramsObject.MediaContentType0 ?? null }
+        ? {
+            count: numMedia,
+            contentType: paramsObject.MediaContentType0 ?? null,
+            url: paramsObject.MediaUrl0 ?? null,
+          }
         : null;
 
     console.log(

@@ -1,8 +1,16 @@
 # TODO
 
-_Last updated: 2026-07-26_
+_Last updated: 2026-07-27_
 
 ## ✅ Completed Work
+
+0. **Analytics, voice notes, and cleanup (2026-07-27)**
+   - **Analytics page** (`/org/[orgId]/business/[businessId]/analytics`) — one `get_business_analytics` RPC aggregates everything in Postgres, so the payload is the same size for a week or a year. Four sections: what happened to each order (including a strict "handled without you" rate), how long each step takes, how drivers are responding, and volume/revenue. Copy is deliberately jargon-free — "Usually" and "On a slow day" rather than median and p90 — because the reader is a shop owner. Plus CSV export of the filtered orders.
+   - **Fixed the CSV export**, which never worked: `orders.assigned_driver_id` had **no foreign key**, so PostgREST could not embed the driver and the query failed with `PGRST200`. Every other driver/order reference in the schema was constrained, so this was an oversight — and it also meant an order could name a driver that did not exist. Added the FK (`ON DELETE SET NULL`, 0 orphans) plus an index. A second bug in the same button: the object URL was revoked synchronously after `click()`, which can cancel the download.
+   - **Removed the mock customers page** — it rendered four hardcoded US companies with dollar amounts. The `customers` table stays; the agent writes to it on every order.
+   - **Fixed the test suite** (`AUDIT.md` H9): `vitest.config.ts` now excludes `**/tests/**`, Playwright's directory. 11 spec files were being collected by vitest and failing on `test.use()`. **105 unit tests now pass, 0 failures.** Added a root `npm test` and a `test` turbo task.
+   - Verified WhatsApp location sharing end to end — `scratch/test-location-share.mjs`, 20 assertions covering webhook parsing, trust tiers, navigation links, the stored columns, and a live agent run.
+   - Dropped the unused `@supabase/supabase-js` dependency from the driver app, removed three stale docs (`SESSION-SUMMARY.md`, `workflow_testing_guide.md`, `manage-orders-guide.md` — the last documented a script that no longer exists), and corrected `README.md`, which still described the deleted `packages/langgraph` workspace.
 
 1. **Phase 1: Foundation**
    - Webhook foundation setup; Supabase schema via migrations; monorepo + Next.js structure.
@@ -104,18 +112,29 @@ _Last updated: 2026-07-26_
    - WhatsApp/SMS pings (out for delivery / arrived).
    - Payment: agent sets `payment_method`; optionally mark `payment_status` paid; COD/JazzCash instructions.
 
-5. **Voice notes → text → the ordering agent** _(replaces the old "Phase 13: Voice Call Intake". The batch call-intake prototype — `packages/langgraph`, `/api/process-calls`, the Drafts page, and the `call_transcripts` / `order_drafts` / `order_items` tables — was **removed** on 2026-07-26: it produced review drafts on a batch endpoint the live WhatsApp webhook never touched, and nothing ever populated the transcript table, so it was unreachable. Nothing voice-related exists in the codebase now.)_
+5. ✅ **Voice notes → text → the ordering agent — COMPLETE (5a + 5b both shipped).** _(Replaced the old "Phase 13: Voice Call Intake". That batch call-intake prototype — `packages/langgraph`, `/api/process-calls`, the Drafts page, and the `call_transcripts` / `order_drafts` / `order_items` tables — was **removed** on 2026-07-26: it produced review drafts on a batch endpoint the live WhatsApp webhook never touched, and nothing ever populated the transcript table, so it was unreachable. Voice was then rebuilt from scratch on the live conversational webhook — no draft table, no batch endpoint.)_
 
    **5a.** ~~Bug — a voice note gets a confused reply~~ ✅ **Done (2026-07-26)** — the webhook now reads `NumMedia` / `MediaContentType0`. An attachment with no caption and no location is answered with a bilingual "I can't listen to voice notes / open attachments yet, please type your order" instead of reaching the agent as an empty message. A **captioned** photo still flows through normally (the caption is a real order), and text/location messages are never intercepted. Covered by `src/app/api/v1/webhook/whatsapp/__tests__/inbound-media.test.ts` (9 cases).
 
-   **5b. Feature — actually accept voice notes.**
-   `voice note → download audio from Twilio → transcribe → feed the text into the existing LangGraph agent`, so a spoken order is handled exactly like a typed one. Design decisions already made (see the discussion on 2026-07-26):
-   - **Transcribe-then-text, not multimodal.** Keeps audio out of the LangGraph checkpoint, preserves the Ollama provider fallback, and leaves a readable transcript for the dashboard/audit.
-   - **Use Gemini for STT, not Whisper.** `GOOGLE_API_KEY` already exists and Gemini accepts `audio/ogg`, which is exactly what WhatsApp voice notes are (`audio/ogg; codecs=opus`). Whisper would mean a new vendor and bill for no gain.
-   - **Transcribe to Roman Urdu in Latin script**, not Urdu script — otherwise it fights the Roman-Urdu prompt work in item 1.
-   - Route it through the **conversational** webhook path, never a batch/draft path.
-   - Gotchas: Twilio media URLs need HTTP Basic auth (Account SID + token, server-side only); cap duration (~60–120s) since inline audio has request-size limits; on empty/failed transcription ask the customer to type instead.
-   - The FYP report already specifies this in Future Work (Chapter 10) and states plainly that voice is **not implemented** — keep that honest until 5b actually ships.
+   **5b.** ~~Feature — actually accept voice notes~~ ✅ **Done (2026-07-27)** — `apps/web/src/lib/agent/transcribe.ts`.
+   `voice note → download from Twilio (Basic auth) → Gemini STT → transcript → the same LangGraph agent`.
+   A spoken order now reaches the agent through exactly the same path as a typed one.
+   - **Transcribe-then-text, not multimodal** — audio never enters the LangGraph checkpoint, the Ollama fallback keeps working, and the transcript stays readable for audit.
+   - **Gemini for STT** (`GOOGLE_API_KEY` already existed; it accepts `audio/ogg`, which is what WhatsApp sends). No new vendor.
+   - **Roman Urdu in Latin script**, so it does not fight the Roman-Urdu prompt work.
+   - The Twilio media URL is fetched server-side only, and the host is checked against `*.twilio.com` before the Basic auth header is attached — otherwise a forged webhook would turn this into an SSRF that also leaks the token.
+   - Audio is capped at 8 MB with download/transcribe timeouts, so a huge or hanging fetch cannot pin the webhook's background task open.
+
+   ⚠️ **The important finding: speech-to-text fabricates, and no prompt fixes it.**
+   Tested against two seconds of pure silence, the model returned a *different invented order every time* — "Bhai ek Panadol drop send kar dein H-40 sector H-13/2 Islamabad", "Ye lo", "standard method" — and returned the `[NO_SPEECH]` sentinel it was instructed to use **0 times out of 5**. An early prompt containing the example `"do panadol chahiye"` made it worse: the example primed the model to invent *pharmacy* orders specifically. That example has been removed.
+
+   Because the model cannot be trusted to refuse, the guarantee is placed downstream instead:
+   - The transcript is handed to the agent **marked as a voice note**, never as if the customer typed it.
+   - Prompt Rule 5 requires the agent to read back what it heard and get a clear yes **before** searching the catalog or recording anything. A bare "acha" does not count (same carve-out as Rule 4).
+   - Obvious junk is dropped before it ever reaches the agent: `[NO_SPEECH]`, literal "undefined"/"null", and anything under 4 characters.
+   - If transcription fails, the customer is asked to type — an unusable transcript must never become a guessed order. For a pharmacy, silently acting on a misheard medicine name is the failure that actually matters.
+
+   Covered by `__tests__/inbound-media.test.ts` (15 cases). Verified end to end with real synthesized speech: "I need two panadol tablets delivered to house five gulberg lahore" transcribed correctly in ~4.8s.
 
 6. **Production Readiness (Phase B) — Testing**
    - Setup Vitest, React Testing Library, and Playwright.

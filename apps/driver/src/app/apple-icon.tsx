@@ -1,4 +1,8 @@
 import { ImageResponse } from 'next/og';
+// `output: 'export'` (Capacitor needs a static bundle) cannot run a route at
+// request time, so this generated image must be baked at build time.
+// Without it `next build` fails with "Failed to collect page data".
+export const dynamic = 'force-static';
 export const runtime = 'edge';
 export const size = { width: 180, height: 180 };
 export const contentType = 'image/png';

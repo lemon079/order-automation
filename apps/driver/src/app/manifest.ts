@@ -1,4 +1,7 @@
 import { MetadataRoute } from 'next';
+
+// Baked at build time — `output: 'export'` has no server to generate it on.
+export const dynamic = 'force-static';
  
 export default function manifest(): MetadataRoute.Manifest {
   return {

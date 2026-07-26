@@ -3,9 +3,18 @@
 Full audit of the web app (`apps/web`), shared packages, and Supabase schema.
 **30 findings — 4 CRITICAL, 9 HIGH, 17 MEDIUM/LOW.**
 
-> **Remediation status (2026-07-21):** all 4 CRITICAL and H1–H4 are fixed —
+> **Remediation status (2026-07-27):** all 4 CRITICAL and H1–H9 are now closed —
 > see commits `e2cba6c` (C1, C2), `f08108c` (C3, C4, H4), `c2df063` (H1–H3).
-> Fixed items are marked ✅ below. H5–H9 and the MEDIUM/LOW list are open.
+> Fixed items are marked ✅ below.
+>
+> H5 and H6 are **moot**: the voice-call draft prototype they describe
+> (`/api/process-calls`, `actions/drafts.ts`, the `order_drafts` /
+> `call_transcripts` tables) was removed entirely on 2026-07-26. The code paths
+> no longer exist. Voice ordering was later rebuilt on the live WhatsApp webhook
+> instead — see `lib/agent/transcribe.ts` — with no draft table involved.
+>
+> The MEDIUM/LOW list has not been re-audited since 2026-07-18 and should be
+> assumed open.
 
 Verified good: `.env.local` is gitignored and untracked; `next.config.ts` has no
 `ignoreBuildErrors` / `ignoreDuringBuilds` escapes.
@@ -75,35 +84,47 @@ A typo'd item name misses both the exact and `%ilike%` lookup → `price = 0` an
 order is confirmed to the customer as "Total: Rs. 0".
 **Fix:** abort `create_draft_order` and return a tool error naming the unresolved item.
 
-### H5. Voice-call drafts inserted without `business_id` → invisible forever
+### H5. ✅ MOOT — Voice-call drafts inserted without `business_id` → invisible forever
 `apps/web/src/app/api/process-calls/route.ts:102-118` vs `actions/drafts.ts:41`
 The draft gets `business_id = NULL` (never matches the drafts query) and the transcript
 is then marked `processed = true`, so it can never be reprocessed.
 **Fix:** include `business_id: transcript.business_id`; backfill NULL rows.
 
-### H6. `rejectDraft` has no org verification
+### H6. ✅ MOOT — `rejectDraft` has no org verification
 `apps/web/src/app/actions/drafts.ts:194-200` — relies solely on RLS, unlike
 `approveDraft` which correctly compares `business_id` (`:109`).
 **Fix:** add `orgId`, `requireOrgMembership`, `.eq("business_id", businessId)`.
 
-### H7. Twilio signature validation skipped outside production
+### H7. ✅ FIXED — Twilio signature validation skipped outside production
 `apps/web/src/app/api/v1/webhook/whatsapp/route.ts:99-108`
 Any preview/staging deploy accepts unsigned webhooks driving the order agent.
 `TWILIO_AUTH_TOKEN || ''` would also validate against an empty secret.
 **Fix:** always validate; gate the bypass behind an explicit dev flag; fail closed.
+**Done:** signature validation now runs unconditionally; the only bypass is
+`TWILIO_SKIP_SIGNATURE_VALIDATION=true`, which is ignored when
+`NODE_ENV=production`. A missing `TWILIO_AUTH_TOKEN` rejects rather than
+validating against an empty secret.
 
-### H8. Driver PIN login has no rate limiting or lockout
+### H8. ✅ FIXED — Driver PIN login has no rate limiting or lockout
 `apps/web/src/app/api/driver/auth/login/route.ts:6-70`
 Public (middleware allowlist) 4-digit PIN = 10k keyspace, brute-forceable in seconds,
 yielding a 30-day token. Distinct 404 vs 401 also enumerates driver phone numbers.
 **Fix:** per-phone/IP rate limit + lockout; uniform error response.
+**Done:** `lib/auth/driver-auth.ts` applies scoped throttles (pin 10,
+otp-send 3, otp-check 6) with lockout, and login returns a uniform error so
+driver numbers can no longer be enumerated.
 
-### H9. Test suite cannot run; no CI
+### H9. ✅ MOSTLY FIXED — Test suite cannot run; no CI
 `apps/web/vitest.config.ts` (no `include`/`exclude`) collects the Playwright
 `tests/*.spec.ts` files and throws. Root `package.json` has no `test` script and
 `turbo.json` no `test` task, so the 2 real unit test files never run. No
 `.github/workflows` exists.
 **Fix:** scope vitest to `src/**/*.test.ts`; add root `test` + turbo task + CI.
+**Done (2026-07-27):** `apps/web/vitest.config.ts` now excludes `**/tests/**`
+(Playwright's directory), so the suite runs clean — 105 unit tests passing
+where 11 spec files previously threw. Root `npm test` and a `test` turbo task
+were added. **Still open:** no `.github/workflows` — nothing runs the suite
+automatically on push.
 
 ---
 

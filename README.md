@@ -9,9 +9,15 @@ A multi-workspace Turborepo coordinating AI-driven phone intake, live organizati
 This repository is structured as a monorepo consisting of backend libraries, shared packages, and two principal apps:
 - **`apps/web`**: Next.js 16 organization dashboard (Kanban view, manual assign, agent log views) and public webhooks.
 - **`apps/driver`**: Capacitor-wrapped Next.js 16 mobile-optimized driver delivery app with offline actions queue and realtime updates.
-- **`packages/shared`**: Core database schema types (`Order`), client/server Supabase SSR wrappers, and standard hooks.
+- **`packages/shared`**: Core database schema types (`Order`), client/server Supabase SSR wrappers, phone/date formatting, geolocation trust helpers, and standard hooks.
 - **`packages/ui`**: Shared UI component library built on shadcn/ui primitives and styled with Tailwind CSS v4.
-- **`packages/langgraph`**: LangGraph agent workflow utilizing Gemini 2.5 Flash for phone call transcripts validation & order drafting.
+
+The WhatsApp ordering agent lives in **`apps/web/src/lib/agent`** — a LangGraph
+state machine on Gemini, with a Postgres checkpointer keyed per
+business-and-customer. It handles English and Roman Urdu, searches the catalog,
+reserves stock, and escalates to a human when asked. (An earlier
+`packages/langgraph` workspace held a separate batch call-transcript prototype;
+it was removed on 2026-07-26 because nothing reached it.)
 
 ---
 
@@ -21,14 +27,16 @@ This repository is structured as a monorepo consisting of backend libraries, sha
 order-automation/
 ├── apps/
 │   ├── web/               # Next.js web application & webhooks
+│   │   └── src/lib/agent/ # LangGraph ordering agent (prompts, tools, STT)
 │   └── driver/            # Next.js mobile app wrapped with Capacitor
 ├── packages/
-│   ├── shared/            # Shared DB utilities, schemas, and api hooks
-│   ├── ui/                # Shared shadcn/ui components (Tailwind v4)
-│   └── langgraph/         # AI agent state graph & tool definitions
+│   ├── shared/            # Shared DB utilities, schemas, phone/date/geo helpers
+│   └── ui/                # Shared shadcn/ui components (Tailwind v4)
 ├── supabase/
 │   ├── migrations/        # SQL migration files
 │   └── config.toml        # Local Supabase settings
+├── scratch/               # Standalone verification scripts (not part of a build)
+├── docs/                  # Test plan, TODO, audit, setup guides
 ├── package.json           # Monorepo workspaces definition
 └── turbo.json             # Turborepo task pipeline configuration
 ```
