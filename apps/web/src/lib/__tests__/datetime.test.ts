@@ -3,6 +3,7 @@ import {
   formatTime,
   formatDate,
   formatDateTime,
+  formatDuration,
   formatRelativeTime,
   formatTimelineTime,
 } from "@repo/shared/datetime";
@@ -65,6 +66,33 @@ describe("formatRelativeTime", () => {
     const soon = new Date(AT + 5 * 60_000).toISOString();
     expect(formatRelativeTime(soon, "—", AT)).toBe("in 5 mins");
     expect(formatRelativeTime(new Date(AT + 10_000).toISOString(), "—", AT)).toBe("in a moment");
+  });
+});
+
+describe("formatDuration", () => {
+  it("keeps short spans in seconds — analytics medians are often under a minute", () => {
+    expect(formatDuration(0)).toBe("0s");
+    expect(formatDuration(45)).toBe("45s");
+    expect(formatDuration(14.77)).toBe("15s"); // percentile_cont returns fractions
+  });
+
+  it("adds minutes, then hours, then days, dropping units that read as noise", () => {
+    expect(formatDuration(150)).toBe("2m 30s");
+    expect(formatDuration(120)).toBe("2m");
+    expect(formatDuration(4800)).toBe("1h 20m");
+    expect(formatDuration(3600)).toBe("1h");
+    // Past a day the trailing minutes stop being useful.
+    expect(formatDuration(2 * 86400 + 3 * 3600 + 25 * 60)).toBe("2d 3h");
+    expect(formatDuration(2 * 86400)).toBe("2d");
+  });
+
+  it("falls back instead of rendering a stage that has no samples", () => {
+    // stage_stats returns null median/p90 when n = 0.
+    expect(formatDuration(null)).toBe("—");
+    expect(formatDuration(undefined)).toBe("—");
+    expect(formatDuration(Number.NaN)).toBe("—");
+    expect(formatDuration(-5)).toBe("—");
+    expect(formatDuration(null, "no data")).toBe("no data");
   });
 });
 

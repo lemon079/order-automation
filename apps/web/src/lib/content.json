@@ -235,22 +235,6 @@
     },
     "deliveriesLabel": "deliveries"
   },
-  "customers": {
-    "title": "Customers",
-    "subtitle": "Manage your customer database",
-    "addCustomerLabel": "Add Customer",
-    "stats": {
-      "total": "Total Customers",
-      "active": "Active",
-      "orders": "Total Orders",
-      "revenue": "Total Revenue"
-    },
-    "list": {
-      "title": "All Customers",
-      "description": "Manage customer information and history"
-    },
-    "spentLabel": "Total spent"
-  },
   "settings": {
     "title": "Settings",
     "subtitle": "Manage your account and application preferences",

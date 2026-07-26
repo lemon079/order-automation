@@ -673,6 +673,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      get_business_analytics: {
+        Args: {
+          p_business_id: string
+          p_from: string
+          p_to: string
+        }
+        Returns: Json
+      }
       match_business_knowledge: {
         Args: {
           p_business_id: string
@@ -707,6 +715,12 @@ export type Database = {
           p_allocation: Json
         }
         Returns: undefined
+      }
+      stage_stats: {
+        Args: {
+          vals: number
+        }
+        Returns: Json
       }
     }
     Enums: {

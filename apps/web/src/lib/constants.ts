@@ -2,7 +2,6 @@ import {
   LayoutDashboard,
   Package,
   Truck,
-  Users,
   Settings,
   MapPin,
   BarChart,
@@ -33,9 +32,9 @@ export const ROUTES = {
   orders: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders`,
   newOrder: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders/new`,
   drivers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drivers`,
-  // customers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/customers`,
   products: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/products`,
   support: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/support`,
+  analytics: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/analytics`,
   settings: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/settings`,
   agentTest: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/agent-test`,
   signin: "/signin",
@@ -62,8 +61,8 @@ export const getNavItems = (orgId: string, businessId: string) => [
   { name: "Orders", href: ROUTES.orders(orgId, businessId), icon: Package },
   { name: "Drivers", href: ROUTES.drivers(orgId, businessId), icon: Truck },
   { name: "Support", href: ROUTES.support(orgId, businessId), icon: LifeBuoy },
-  // { name: "Customers", href: ROUTES.customers(orgId, businessId), icon: Users },
   { name: "Products", href: ROUTES.products(orgId, businessId), icon: Archive },
+  { name: "Analytics", href: ROUTES.analytics(orgId, businessId), icon: BarChart },
   { name: "Agent Test", href: ROUTES.agentTest(orgId, businessId), icon: Bot },
 ];
 
@@ -177,10 +176,4 @@ export const DRIVER_STATUS_CONFIG: Record<string, string> = {
   active: "bg-green-500/10 text-green-600 border-green-500/20",
   busy: "bg-orange-500/10 text-orange-600 border-orange-500/20",
   offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
-} as const;
-
-// ─── Customer Status Config ───────────────────────────────────────────────────
-export const CUSTOMER_STATUS_CONFIG: Record<string, string> = {
-  active: "bg-green-500/10 text-green-600 border-green-500/20",
-  inactive: "bg-gray-500/10 text-gray-600 border-gray-500/20",
 } as const;

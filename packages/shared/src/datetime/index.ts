@@ -114,6 +114,44 @@ export function formatRelativeTime(
 }
 
 /**
+ * A *duration* in words: "45s", "2m 30s", "1h 20m", "2d 3h".
+ *
+ * Distinct from {@link formatRelativeTime}, which describes distance from now.
+ * This describes a span — how long a delivery took, how long a driver sat on an
+ * offer — so it takes seconds rather than a timestamp and never says "ago".
+ *
+ * Kept short because it appears inside metric tiles where a full sentence would
+ * wrap. Precision degrades as the span grows: nobody reading "2d 3h" wants the
+ * trailing minutes.
+ */
+export function formatDuration(
+  seconds: number | null | undefined,
+  fallback = "—",
+): string {
+  if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return fallback;
+  if (seconds < 0) return fallback;
+
+  const s = Math.round(seconds);
+  if (s < 60) return `${s}s`;
+
+  const m = Math.floor(s / 60);
+  if (m < 60) {
+    const rem = s % 60;
+    return rem ? `${m}m ${rem}s` : `${m}m`;
+  }
+
+  const h = Math.floor(m / 60);
+  if (h < 24) {
+    const rem = m % 60;
+    return rem ? `${h}h ${rem}m` : `${h}h`;
+  }
+
+  const d = Math.floor(h / 24);
+  const rem = h % 24;
+  return rem ? `${d}d ${rem}h` : `${d}d`;
+}
+
+/**
  * The standard for timeline / audit rows: the exact moment, plus how long ago
  * it was — "26 Jul 2026, 6:40 pm · 2 hours ago".
  *
