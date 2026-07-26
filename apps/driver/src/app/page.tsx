@@ -9,7 +9,9 @@ import { initQueueDrain, readQueue } from '@/lib/queue';
 import { apiRequest } from '@/lib/api';
 
 import { LoginScreen } from '@/features/auth/components/login-screen';
+import { ResetPinScreen } from '@/features/auth/components/reset-pin-screen';
 import { DeliveriesList } from '@/features/orders/components/deliveries-list';
+import { IncomingOffers, type DriverOffer } from '@/features/orders/components/incoming-offers';
 import { OrderDetail } from '@/features/orders/components/order-detail';
 
 export default function DriverPage() {
@@ -20,6 +22,8 @@ export default function DriverPage() {
   const [filter, setFilter] = useState<'active' | 'completed'>('active');
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  const [resettingPin, setResettingPin] = useState(false);
+  const [offers, setOffers] = useState<DriverOffer[]>([]);
   const drainInitRef = useRef(false);
 
   // Load persisted auth on mount
@@ -61,10 +65,56 @@ export default function DriverPage() {
     }
   }, [token, filter]);
 
+  // Offers expire in 90 seconds, so they are fetched on their own faster cadence
+  // rather than riding the 20s order poll — a driver should not lose a third of
+  // the window waiting for the next tick.
+  const fetchOffers = useCallback(async () => {
+    if (!token) return;
+    try {
+      const data = await apiRequest<DriverOffer[]>('/api/driver/offers', {}, token);
+      setOffers(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.error('[Driver] Failed to fetch offers:', e);
+    }
+  }, [token]);
+
+  const respondToOffer = useCallback(async (offer: DriverOffer, action: 'accept' | 'decline') => {
+    if (!token) return;
+    try {
+      await apiRequest(`/api/driver/orders/${offer.order_id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action }),
+      }, token);
+    } catch (e) {
+      console.error(`[Driver] Failed to ${action} offer:`, e);
+    } finally {
+      // Either way the offer is no longer open; accepting also puts the order in
+      // the deliveries list, so refresh both.
+      setOffers((prev) => prev.filter((o) => o.id !== offer.id));
+      await Promise.all([fetchOffers(), fetchOrders()]);
+    }
+  }, [token, fetchOffers, fetchOrders]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (token) fetchOrders();
   }, [token, fetchOrders]);
+
+  useEffect(() => {
+    if (!token) return;
+    void fetchOffers();
+    const OFFER_POLL_MS = 8000;
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void fetchOffers();
+    }, OFFER_POLL_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') void fetchOffers(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [token, fetchOffers]);
 
   // Poll for new/updated orders.
   //
@@ -120,7 +170,14 @@ export default function DriverPage() {
   }
 
   if (!token || !driver) {
-    return <LoginScreen onLogin={(t, d) => { setToken(t); setDriver(d); }} />;
+    return resettingPin ? (
+      <ResetPinScreen onBack={() => setResettingPin(false)} />
+    ) : (
+      <LoginScreen
+        onLogin={(t, d) => { setToken(t); setDriver(d); }}
+        onForgotPin={() => setResettingPin(true)}
+      />
+    );
   }
 
   if (selectedOrder) {
@@ -142,8 +199,9 @@ export default function DriverPage() {
       filter={filter}
       onFilterChange={setFilter}
       onSelect={setSelectedOrder}
-      onRefresh={fetchOrders}
+      onRefresh={() => { fetchOrders(); void fetchOffers(); }}
       refreshing={refreshing}
+      offersSlot={<IncomingOffers offers={offers} onRespond={respondToOffer} />}
       onLogout={async () => {
         await clearToken();
         await clearDriverData();

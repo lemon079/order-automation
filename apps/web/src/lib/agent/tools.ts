@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { geocodeAddress, type LocationSource } from "@repo/shared";
 import { retrieveKnowledge } from "./knowledge";
+import { normalizePhone } from "@/lib/phone";
 
 // Lazily initialized Supabase service-role client.
 // Not created at module load so that `next build` can import without env vars.
@@ -160,13 +161,20 @@ export const createDraftOrderTool = tool(
       const pickupLng = biz?.address_lng ?? null;
       const pickupSource = pickupLat != null && pickupLng != null ? "geocoded" : "text_only";
 
+      // Canonicalise the number the model extracted BEFORE it touches the
+      // database. The customer says "0300 1234567"; the webhook knows them as
+      // "+923001234567". Storing the spoken form made the same person look like
+      // two customers, and made escalate_to_support's order lookup — which
+      // matches on the E.164 sender — silently find nothing.
+      const customerPhoneE164 = normalizePhone(customer_phone) ?? customer_phone.trim();
+
       // 1. Upsert customer
       let customerId: string;
       const { data: existingCustomer } = await supabase
         .from("customers")
         .select("id")
         .eq("business_id", business_id)
-        .eq("phone_number", customer_phone)
+        .eq("phone_number", customerPhoneE164)
         .single();
 
       if (existingCustomer) {
@@ -177,7 +185,7 @@ export const createDraftOrderTool = tool(
           .insert({
             business_id,
             name: customer_name,
-            phone_number: customer_phone,
+            phone_number: customerPhoneE164,
           })
           .select("id")
           .single();
@@ -313,7 +321,7 @@ export const createDraftOrderTool = tool(
           business_id,
           customer_id: customerId,
           customer_name,
-          customer_phone,
+          customer_phone: customerPhoneE164,
           pickup_address: pickupAddress,
           pickup_lat: pickupLat,
           pickup_lng: pickupLng,
@@ -432,17 +440,31 @@ export const createDraftOrderTool = tool(
 // ─── Tool 4: Escalate to Support ───────────────────────────────────────────────
 
 export const escalateToSupportTool = tool(
-  async ({ business_id: bizArg, reason }, config) => {
+  async ({ business_id: bizArg, reason, callback_number }, config) => {
     const business_id = String(config?.configurable?.business_id ?? bizArg);
     try {
       const supabase = getSupabase();
       const customerPhone = config?.configurable?.customer_phone ?? null;
+
+      // A callback number is REQUIRED and validated here, not just asked for in
+      // the prompt: an escalation with no reachable number is a ticket nobody
+      // can action. Rejecting it tells the model to go back and ask.
+      const callback = normalizePhone(callback_number);
+      if (!callback) {
+        return (
+          "Error: a valid callback number is required before escalating. " +
+          "Ask the customer which number support should call them back on " +
+          "(they may say to use the one they are messaging from), then call " +
+          "this tool again with that number. No support request was created."
+        );
+      }
 
       const { error: insertError } = await supabase
         .from("support_requests")
         .insert({
           business_id,
           customer_phone: customerPhone,
+          callback_phone: callback,
           reason,
           status: "open",
         });
@@ -474,7 +496,7 @@ export const escalateToSupportTool = tool(
         console.error("[escalate_to_support] order flagging failed:", e);
       }
 
-      return "Support has been notified — a team member will follow up.";
+      return `Support has been notified — a team member will call ${callback}.`;
     } catch (e: unknown) {
       return `Error notifying support: ${e instanceof Error ? e.message : String(e)}`;
     }
@@ -482,13 +504,18 @@ export const escalateToSupportTool = tool(
   {
     name: "escalate_to_support",
     description:
-      "Notify the business owner that this customer needs a human — call this when the customer is confused, stuck, frustrated, explicitly asks for a person, OR right after an order is completed if they want a callback. Also flags any active order as needing attention.",
+      "Notify the business owner that this customer needs a human — call this when the customer is confused, stuck, frustrated, explicitly asks for a person, OR right after an order is completed if they want a callback. REQUIRES a callback number: ask the customer for it first. Also flags any active order as needing attention.",
     schema: z.object({
       business_id: z.string().describe("The UUID of the business"),
       reason: z
         .string()
         .describe(
           'A short summary of why the customer needs a human (e.g. "customer confused about how to order", "order complete, wants confirmation call").'
+        ),
+      callback_number: z
+        .string()
+        .describe(
+          "REQUIRED. The phone number the customer asked support to call them back on. Ask them for it before calling this tool; if they say to use the number they are messaging from, pass that. Must be a real phone number."
         ),
     }),
   }

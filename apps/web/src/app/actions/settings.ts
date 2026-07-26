@@ -154,9 +154,11 @@ export async function updateBusinessSettings(
     throw new Error('That JazzCash number is not a valid Pakistani mobile number.');
   }
 
-  // Support numbers are optional extra contact lines shown to customers. Drop
-  // blank rows the form leaves behind, then canonicalize each to E.164 so they
-  // are stored the same way everywhere. Cap at 2.
+  // At least one support number is REQUIRED: it is the only escape hatch the
+  // ordering agent has when a customer is stuck, and `support_whatsapp_enabled`
+  // is meaningless without one. Enforced here as well as in the form so the
+  // requirement cannot be skipped by calling the action directly. Drop blank
+  // rows the form leaves behind, canonicalize to E.164, cap at 2.
   const normalizedSupport = supportPhones
     .filter((p) => p && p.trim())
     .map((p) => {
@@ -166,6 +168,9 @@ export async function updateBusinessSettings(
       }
       return e164;
     });
+  if (normalizedSupport.length === 0) {
+    throw new Error('At least one support number is required so customers can reach a human.');
+  }
   if (normalizedSupport.length > 2) {
     throw new Error('You can add at most 2 support numbers.');
   }

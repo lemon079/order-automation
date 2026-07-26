@@ -1,326 +1,292 @@
 {
-    "app": {
-        "name": "OrderAuto",
-        "tagline": "Streamline Your Order Workflow",
-        "description": "A comprehensive automation system for modern logistics."
+  "app": {
+    "name": "OrderAuto",
+    "tagline": "Streamline Your Order Workflow",
+    "description": "A comprehensive automation system for modern logistics."
+  },
+  "landing": {
+    "nav": {
+      "features": "Features",
+      "portals": "Portals",
+      "admin": "Admin",
+      "cta": "Get Started"
     },
-    "landing": {
-        "nav": {
-            "features": "Features",
-            "portals": "Portals",
-            "admin": "Admin",
-            "cta": "Get Started"
+    "hero": {
+      "badge": "Next-Gen Logistics Management",
+      "title": "Streamline Your",
+      "titleHighlight": "Order Workflow",
+      "subtitle": "A comprehensive automation system for modern logistics. Manage sales, warehouse, dispatch, and delivery in one unified platform.",
+      "primaryCta": "Get Started",
+      "secondaryCta": "View Demo"
+    },
+    "features": {
+      "sectionId": "features",
+      "items": {
+        "realtime": {
+          "title": "Real-time Sync",
+          "desc": "Instant updates across all dashboards."
         },
-        "hero": {
-            "badge": "Next-Gen Logistics Management",
-            "title": "Streamline Your",
-            "titleHighlight": "Order Workflow",
-            "subtitle": "A comprehensive automation system for modern logistics. Manage sales, warehouse, dispatch, and delivery in one unified platform.",
-            "primaryCta": "Get Started",
-            "secondaryCta": "View Demo"
+        "secure": {
+          "title": "Secure Access",
+          "desc": "Role-based security via Supabase Auth."
         },
-        "features": {
-            "sectionId": "features",
-            "items": {
-                "realtime": {
-                    "title": "Real-time Sync",
-                    "desc": "Instant updates across all dashboards."
-                },
-                "secure": {
-                    "title": "Secure Access",
-                    "desc": "Role-based security via Supabase Auth."
-                },
-                "tracking": {
-                    "title": "End-to-End Tracking",
-                    "desc": "Full visibility from order to delivery."
-                }
-            }
-        },
-        "portals": {
-            "sectionId": "roles",
-            "title": "Portal Access",
-            "subtitle": "Choose your role to access the specialized dashboard built for your workflow.",
-            "enterLabel": "Enter Dashboard",
-            "items": {
-                "sales": {
-                    "title": "Sales Portal",
-                    "description": "Create orders, manage customers, and track revenue in real-time."
-                },
-                "warehouse": {
-                    "title": "Warehouse Ops",
-                    "description": "Streamline picking, packing, and inventory management."
-                },
-                "dispatch": {
-                    "title": "Dispatch Hub",
-                    "description": "Intelligent driver assignment and route optimization."
-                },
-                "driver": {
-                    "title": "Driver App",
-                    "description": "Turn-by-turn navigation and proof of delivery."
-                },
-                "admin": {
-                    "title": "Admin Console",
-                    "description": "Global system overview, analytics, and user management."
-                }
-            }
-        },
-        "footer": {
-            "brand": "OrderAuto System",
-            "copyright": "Order Automation Inc. All rights reserved.",
-            "links": [
-                {
-                    "label": "Privacy",
-                    "href": "#"
-                },
-                {
-                    "label": "Terms",
-                    "href": "#"
-                },
-                {
-                    "label": "Support",
-                    "href": "#"
-                }
-            ]
+        "tracking": {
+          "title": "End-to-End Tracking",
+          "desc": "Full visibility from order to delivery."
         }
+      }
     },
-    "auth": {
-        "signin": {
-            "title": "Welcome Back",
-            "subtitle": "Sign in to your account",
-            "emailLabel": "Email",
-            "emailPlaceholder": "you@example.com",
-            "passwordLabel": "Password",
-            "passwordPlaceholder": "••••••••",
-            "submitLabel": "Sign In",
-            "loadingLabel": "Signing in...",
-            "orDivider": "Or",
-            "magicLinkLabel": "Send Magic Link",
-            "magicLinkLoading": "Sending...",
-            "noAccount": "Don't have an account?",
-            "signupLink": "Sign up",
-            "toasts": {
-                "emailNotConfirmed": "Please verify your email address before signing in.",
-                "success": "Welcome back!",
-                "missingEmail": "Please enter your email first",
-                "magicLinkSent": "Check your email for the magic link!"
-            }
+    "portals": {
+      "sectionId": "roles",
+      "title": "Portal Access",
+      "subtitle": "Choose your role to access the specialized dashboard built for your workflow.",
+      "enterLabel": "Enter Dashboard",
+      "items": {
+        "sales": {
+          "title": "Sales Portal",
+          "description": "Create orders, manage customers, and track revenue in real-time."
         },
-        "signup": {
-            "title": "Create Account",
-            "subtitle": "Sign up to get started",
-            "emailLabel": "Email",
-            "emailPlaceholder": "you@example.com",
-            "passwordLabel": "Password",
-            "passwordPlaceholder": "••••••••",
-            "confirmPasswordLabel": "Confirm Password",
-            "submitLabel": "Sign Up",
-            "loadingLabel": "Creating account...",
-            "hasAccount": "Already have an account?",
-            "signinLink": "Sign in",
-            "toasts": {
-                "success": "Account created! Please check your email to verify."
-            }
+        "warehouse": {
+          "title": "Warehouse Ops",
+          "description": "Streamline picking, packing, and inventory management."
         },
-        "forgotPassword": {
-            "title": "Reset your password",
-            "subtitle": "Enter your email address and we will send you a link to reset your password.",
-            "emailLabel": "Email",
-            "emailPlaceholder": "you@example.com",
-            "submitLabel": "Send Reset Link",
-            "loadingLabel": "Sending...",
-            "backLink": "Back to sign in",
-            "toasts": {
-                "success": "Check your email for a password reset link."
-            }
+        "dispatch": {
+          "title": "Dispatch Hub",
+          "description": "Intelligent driver assignment and route optimization."
         },
-        "resetPassword": {
-            "title": "Set new password",
-            "subtitle": "Please enter your new password below.",
-            "passwordLabel": "New Password",
-            "passwordPlaceholder": "••••••••",
-            "confirmPasswordLabel": "Confirm New Password",
-            "submitLabel": "Update Password",
-            "loadingLabel": "Updating...",
-            "toasts": {
-                "success": "Your password has been reset successfully."
-            }
+        "driver": {
+          "title": "Driver App",
+          "description": "Turn-by-turn navigation and proof of delivery."
+        },
+        "admin": {
+          "title": "Admin Console",
+          "description": "Global system overview, analytics, and user management."
         }
+      }
     },
-    "sidebar": {
-        "menuLabel": "Menu",
-        "systemLabel": "System",
-        "signOut": "Sign Out",
-        "toggleMenuSr": "Toggle menu",
-        "navigationMenuSr": "Navigation Menu"
-    },
-    "dashboard": {
-        "title": "Dashboard",
-        "subtitle": "Welcome back",
-        "stats": {
-            "totalOrders": {
-                "label": "Total Orders",
-                "trend": "+2 from yesterday"
-            },
-            "totalSales": {
-                "label": "Total Sales",
-                "trend": "+15% from last week"
-            },
-            "activeDrivers": {
-                "label": "Active Drivers",
-                "trendPrefix": "Out of",
-                "trendSuffix": "total"
-            },
-            "customers": {
-                "label": "Customers",
-                "trend": "+3 new this month"
-            }
+    "footer": {
+      "brand": "OrderAuto System",
+      "copyright": "Order Automation Inc. All rights reserved.",
+      "links": [
+        {
+          "label": "Privacy",
+          "href": "#"
         },
-        "recentOrders": {
-            "title": "Recent Orders",
-            "description": "Latest orders from your customers"
+        {
+          "label": "Terms",
+          "href": "#"
         },
-        "activeDrivers": {
-            "title": "Active Drivers",
-            "description": "Manage your delivery drivers",
-            "deliveriesLabel": "deliveries",
-            "deliveriesPeriod": "This month"
+        {
+          "label": "Support",
+          "href": "#"
         }
-    },
-    "orders": {
-        "title": "Orders",
-        "subtitle": "Manage and track your delivery orders",
-        "newOrderLabel": "New Order",
-        "detailsLabel": "Details",
-        "addressLabels": {
-            "pickup": "Pickup",
-            "dropoff": "Dropoff"
-        },
-        "metaLabels": {
-            "items": "Items"
-        },
-        "empty": {
-            "title": "No orders found",
-            "subtitle": "You haven't created any orders yet. Start by creating a new delivery order to track it here.",
-            "cta": "Create your first order"
-        }
-    },
-    "drafts": {
-        "title": "Order Drafts",
-        "subtitlePrefix": "Review and approve",
-        "subtitleSuffix": "pending AI-extracted orders",
-        "addressLabels": {
-            "pickup": "Pickup",
-            "dropoff": "Dropoff"
-        },
-        "requiredLabel": "Required",
-        "reviewLabel": "Review Order",
-        "empty": {
-            "title": "No pending drafts",
-            "subtitle": "Incoming voice calls and messages will appear here."
-        }
-    },
-    "drivers": {
-        "title": "Drivers",
-        "subtitle": "Manage your delivery fleet",
-        "addDriverLabel": "Add Driver",
-        "stats": {
-            "total": "Total Drivers",
-            "active": "Active",
-            "onDelivery": "On Delivery",
-            "deliveries": "Total Deliveries"
-        },
-        "list": {
-            "title": "All Drivers",
-            "description": "Manage and track driver performance"
-        },
-        "deliveriesLabel": "deliveries"
-    },
-    "customers": {
-        "title": "Customers",
-        "subtitle": "Manage your customer database",
-        "addCustomerLabel": "Add Customer",
-        "stats": {
-            "total": "Total Customers",
-            "active": "Active",
-            "orders": "Total Orders",
-            "revenue": "Total Revenue"
-        },
-        "list": {
-            "title": "All Customers",
-            "description": "Manage customer information and history"
-        },
-        "spentLabel": "Total spent"
-    },
-    "settings": {
-        "title": "Settings",
-        "subtitle": "Manage your account and application preferences",
-        "profile": {
-            "title": "Profile Information",
-            "description": "Update your personal details",
-            "emailLabel": "Email",
-            "emailHint": "Email cannot be changed",
-            "fullNameLabel": "Full Name",
-            "fullNamePlaceholder": "Enter your name",
-            "phoneLabel": "Phone Number",
-            "phonePlaceholder": "+1 (555) 000-0000",
-            "saveLabel": "Save Changes"
-        },
-        "security": {
-            "title": "Security",
-            "description": "Manage your password and security preferences",
-            "currentPasswordLabel": "Current Password",
-            "newPasswordLabel": "New Password",
-            "confirmPasswordLabel": "Confirm New Password",
-            "passwordPlaceholder": "••••••••",
-            "updatePasswordLabel": "Update Password"
-        },
-        "notifications": {
-            "title": "Notifications",
-            "description": "Configure how you receive notifications",
-            "items": [
-                {
-                    "id": "email-notifications",
-                    "label": "Email Notifications",
-                    "description": "Receive updates via email",
-                    "defaultChecked": true
-                },
-                {
-                    "id": "order-updates",
-                    "label": "Order Updates",
-                    "description": "Get notified about order status changes",
-                    "defaultChecked": true
-                },
-                {
-                    "id": "driver-updates",
-                    "label": "Driver Updates",
-                    "description": "Get notified about driver availability",
-                    "defaultChecked": false
-                },
-                {
-                    "id": "marketing",
-                    "label": "Marketing Emails",
-                    "description": "Receive promotional content",
-                    "defaultChecked": false
-                }
-            ]
-        },
-        "appearance": {
-            "title": "Appearance",
-            "description": "Customize how the app looks",
-            "darkMode": {
-                "label": "Dark Mode",
-                "description": "Use dark theme"
-            },
-            "compactView": {
-                "label": "Compact View",
-                "description": "Show more items per page"
-            }
-        },
-        "dangerZone": {
-            "title": "Danger Zone",
-            "description": "Irreversible actions",
-            "deleteAccount": "Delete Account",
-            "deleteAccountSubtitle": "Permanently delete your account and all data"
-        }
+      ]
     }
+  },
+  "auth": {
+    "signin": {
+      "title": "Welcome Back",
+      "subtitle": "Sign in to your account",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "passwordLabel": "Password",
+      "passwordPlaceholder": "••••••••",
+      "submitLabel": "Sign In",
+      "loadingLabel": "Signing in...",
+      "orDivider": "Or",
+      "magicLinkLabel": "Send Magic Link",
+      "magicLinkLoading": "Sending...",
+      "noAccount": "Don't have an account?",
+      "signupLink": "Sign up",
+      "toasts": {
+        "emailNotConfirmed": "Please verify your email address before signing in.",
+        "success": "Welcome back!",
+        "missingEmail": "Please enter your email first",
+        "magicLinkSent": "Check your email for the magic link!"
+      }
+    },
+    "signup": {
+      "title": "Create Account",
+      "subtitle": "Sign up to get started",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "passwordLabel": "Password",
+      "passwordPlaceholder": "••••••••",
+      "confirmPasswordLabel": "Confirm Password",
+      "submitLabel": "Sign Up",
+      "loadingLabel": "Creating account...",
+      "hasAccount": "Already have an account?",
+      "signinLink": "Sign in",
+      "toasts": {
+        "success": "Account created! Please check your email to verify."
+      }
+    },
+    "forgotPassword": {
+      "title": "Reset your password",
+      "subtitle": "Enter your email address and we will send you a link to reset your password.",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "submitLabel": "Send Reset Link",
+      "loadingLabel": "Sending...",
+      "backLink": "Back to sign in",
+      "toasts": {
+        "success": "Check your email for a password reset link."
+      }
+    },
+    "resetPassword": {
+      "title": "Set new password",
+      "subtitle": "Please enter your new password below.",
+      "passwordLabel": "New Password",
+      "passwordPlaceholder": "••••••••",
+      "confirmPasswordLabel": "Confirm New Password",
+      "submitLabel": "Update Password",
+      "loadingLabel": "Updating...",
+      "toasts": {
+        "success": "Your password has been reset successfully."
+      }
+    }
+  },
+  "sidebar": {
+    "menuLabel": "Menu",
+    "systemLabel": "System",
+    "signOut": "Sign Out",
+    "toggleMenuSr": "Toggle menu",
+    "navigationMenuSr": "Navigation Menu"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Welcome back",
+    "stats": {
+      "totalOrders": {
+        "label": "Total Orders",
+        "trend": "+2 from yesterday"
+      },
+      "totalSales": {
+        "label": "Total Sales",
+        "trend": "+15% from last week"
+      },
+      "activeDrivers": {
+        "label": "Active Drivers",
+        "trendPrefix": "Out of",
+        "trendSuffix": "total"
+      },
+      "customers": {
+        "label": "Customers",
+        "trend": "+3 new this month"
+      }
+    },
+    "recentOrders": {
+      "title": "Recent Orders",
+      "description": "Latest orders from your customers"
+    },
+    "activeDrivers": {
+      "title": "Active Drivers",
+      "description": "Manage your delivery drivers",
+      "deliveriesLabel": "deliveries",
+      "deliveriesPeriod": "This month"
+    }
+  },
+  "orders": {
+    "title": "Orders",
+    "subtitle": "Manage and track your delivery orders",
+    "newOrderLabel": "New Order",
+    "detailsLabel": "Details",
+    "addressLabels": {
+      "pickup": "Pickup",
+      "dropoff": "Dropoff"
+    },
+    "metaLabels": {
+      "items": "Items"
+    },
+    "empty": {
+      "title": "No orders found",
+      "subtitle": "You haven't created any orders yet. Start by creating a new delivery order to track it here.",
+      "cta": "Create your first order"
+    }
+  },
+  "drafts": {
+    "title": "Order Drafts",
+    "subtitlePrefix": "Review and approve",
+    "subtitleSuffix": "pending AI-extracted orders",
+    "addressLabels": {
+      "pickup": "Pickup",
+      "dropoff": "Dropoff"
+    },
+    "requiredLabel": "Required",
+    "reviewLabel": "Review Order",
+    "empty": {
+      "title": "No pending drafts",
+      "subtitle": "Incoming voice calls and messages will appear here."
+    }
+  },
+  "drivers": {
+    "title": "Drivers",
+    "subtitle": "Manage your delivery fleet",
+    "addDriverLabel": "Add Driver",
+    "stats": {
+      "total": "Total Drivers",
+      "active": "Active",
+      "onDelivery": "On Delivery",
+      "deliveries": "Total Deliveries"
+    },
+    "list": {
+      "title": "All Drivers",
+      "description": "Manage and track driver performance"
+    },
+    "deliveriesLabel": "deliveries"
+  },
+  "customers": {
+    "title": "Customers",
+    "subtitle": "Manage your customer database",
+    "addCustomerLabel": "Add Customer",
+    "stats": {
+      "total": "Total Customers",
+      "active": "Active",
+      "orders": "Total Orders",
+      "revenue": "Total Revenue"
+    },
+    "list": {
+      "title": "All Customers",
+      "description": "Manage customer information and history"
+    },
+    "spentLabel": "Total spent"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your account and application preferences",
+    "profile": {
+      "title": "Profile Information",
+      "description": "Update your personal details",
+      "emailLabel": "Email",
+      "emailHint": "Email cannot be changed",
+      "fullNameLabel": "Full Name",
+      "fullNamePlaceholder": "Enter your name",
+      "phoneLabel": "Phone Number",
+      "phonePlaceholder": "+1 (555) 000-0000",
+      "saveLabel": "Save Changes"
+    },
+    "security": {
+      "title": "Security",
+      "description": "Manage your password and security preferences",
+      "currentPasswordLabel": "Current Password",
+      "newPasswordLabel": "New Password",
+      "confirmPasswordLabel": "Confirm New Password",
+      "passwordPlaceholder": "••••••••",
+      "updatePasswordLabel": "Update Password"
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Customize how the app looks",
+      "darkMode": {
+        "label": "Dark Mode",
+        "description": "Use dark theme"
+      }
+    },
+    "dangerZone": {
+      "title": "Danger Zone",
+      "description": "Irreversible actions",
+      "deleteAccount": "Delete Account",
+      "deleteAccountSubtitle": "Permanently delete your account and all data"
+    }
+  }
 }

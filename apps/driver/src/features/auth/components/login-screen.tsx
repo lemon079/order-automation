@@ -6,7 +6,13 @@ import { saveToken, saveDriverData, DriverData } from '@/lib/token';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { FieldLabel } from '@/components/ui/field-label';
 
-export function LoginScreen({ onLogin }: { onLogin: (token: string, driver: DriverData) => void }) {
+export function LoginScreen({
+  onLogin,
+  onForgotPin,
+}: {
+  onLogin: (token: string, driver: DriverData) => void;
+  onForgotPin: () => void;
+}) {
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -99,6 +105,14 @@ export function LoginScreen({ onLogin }: { onLogin: (token: string, driver: Driv
               </>
             ) : 'Log In'}
           </Button>
+
+          <button
+            type="button"
+            onClick={onForgotPin}
+            className="mx-auto text-sm font-semibold text-primary underline-offset-4 hover:underline"
+          >
+            Forgot your PIN?
+          </button>
         </form>
       </div>
     </div>

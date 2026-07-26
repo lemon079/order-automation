@@ -55,12 +55,16 @@ yarn-error.log*
 # env files (security - never commit)
 .env
 .env.*
+# ...except the committed template. Without this negation `.env.example` was
+# ignored too, so a fresh clone had no reference for which variables to set.
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 **/.env
 **/.env.*
+!**/.env.example
 
 # vercel
 .vercel

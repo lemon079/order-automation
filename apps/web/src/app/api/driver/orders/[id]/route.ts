@@ -5,6 +5,61 @@ import { canTransitionTo, type OrderStatus } from "@repo/shared";
 import { verifyDriverToken } from "@/lib/auth/driver-jwt";
 import { sendOrderStatusWhatsAppNotification } from "@/lib/notifications/whatsapp-order-status";
 
+/**
+ * What a driver's "report a problem" reason means for the order.
+ *
+ * The reason says WHERE the problem is. A driver-side problem (bike broke,
+ * shift over) is solved by another driver, so the order goes back to `pending`
+ * and re-enters the offer cascade. An order-side problem is NOT: re-offering a
+ * wrong address just sends the next driver to the same wrong place, and an
+ * unreachable customer is unreachable for everyone too. Those park on
+ * `needs_attention` with the cause recorded, for a human to sort out.
+ */
+const REPORT_REASONS = {
+  driver_unavailable: {
+    label: "Cannot deliver today",
+    redispatch: true,
+    escalation: null,
+    support: false,
+  },
+  wrong_address: {
+    label: "Wrong address",
+    redispatch: false,
+    escalation: "wrong_address",
+    support: true,
+  },
+  customer_unreachable: {
+    label: "Customer unreachable",
+    redispatch: false,
+    escalation: "customer_unreachable",
+    support: true,
+  },
+  customer_refused: {
+    label: "Customer refused",
+    redispatch: false,
+    escalation: "customer_refused",
+    // The customer does not want it; the owner decides whether to cancel
+    // (which restores stock). Nobody needs chasing.
+    support: false,
+  },
+} as const;
+
+type ReportReasonCode = keyof typeof REPORT_REASONS;
+
+/** Older driver builds sent only the button label. */
+const LEGACY_REASON_LABELS: Record<string, ReportReasonCode> = {
+  "cannot deliver today": "driver_unavailable",
+  "wrong address": "wrong_address",
+  "customer unreachable": "customer_unreachable",
+  "customer refused": "customer_refused",
+};
+
+function resolveReasonCode(code: unknown, freeText: string): ReportReasonCode | null {
+  if (typeof code === "string" && code in REPORT_REASONS) return code as ReportReasonCode;
+  const head = freeText.split("—")[0].trim().toLowerCase();
+  return LEGACY_REASON_LABELS[head] ?? null;
+}
+
 // GET /api/driver/orders/[id] - Get details for an assigned order
 export async function GET(
   request: NextRequest,
@@ -69,7 +124,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const { status, action, reason, payment_collected } = body;
+    const { status, action, reason, reason_code, payment_collected } = body;
 
     const isReport = action === "report_problem";
     const isOfferResponse = action === "accept" || action === "decline";
@@ -128,7 +183,7 @@ export async function PATCH(
 
       const { data: current, error: loadErr } = await supabase
         .from("orders")
-        .select("id, status, internal_notes, order_number")
+        .select("id, status, internal_notes, order_number, business_id, customer_phone, customer_name")
         .eq("id", id)
         .eq("assigned_driver_id", driverToken.driverId)
         .maybeSingle();
@@ -147,6 +202,11 @@ export async function PATCH(
         );
       }
 
+      // Branch on WHAT went wrong. Only a driver-side problem is fixed by
+      // handing the order to a different driver.
+      const reasonCode = resolveReasonCode(reason_code, trimmedReason);
+      const outcome = reasonCode ? REPORT_REASONS[reasonCode] : REPORT_REASONS.driver_unavailable;
+
       const stamp = new Date().toISOString();
       const note = `[${stamp}] Delivery problem reported by ${driverToken.name}: ${trimmedReason}`;
       const notes = current.internal_notes ? `${current.internal_notes}\n${note}` : note;
@@ -154,7 +214,8 @@ export async function PATCH(
       const { data: updated, error: reportErr } = await supabase
         .from("orders")
         .update({
-          status: "pending",
+          status: outcome.redispatch ? "pending" : "needs_attention",
+          escalation_reason: outcome.escalation,
           assigned_driver_id: null,
           internal_notes: notes,
         })
@@ -171,14 +232,34 @@ export async function PATCH(
       // The assignments row is left in place on purpose: it is the audit trail
       // of the attempt that failed.
 
-      // Re-dispatch the order via the automated cascade
-      const { error: cascadeErr } = await supabase.rpc("offer_next_driver", {
-        p_order_id: id,
-      });
+      if (outcome.redispatch) {
+        // Driver-side problem: another driver genuinely solves it.
+        const { error: cascadeErr } = await supabase.rpc("offer_next_driver", {
+          p_order_id: id,
+        });
 
-      if (cascadeErr) {
-        console.error(`[Driver Order Update API] Failed to re-dispatch order ${id} after report_problem:`, cascadeErr);
-        // We log but don't fail the request; it will sit pending and can be manually assigned
+        if (cascadeErr) {
+          console.error(`[Driver Order Update API] Failed to re-offer order ${id} after report_problem:`, cascadeErr);
+          // Logged, not fatal: it sits pending and can be assigned by hand.
+        }
+      }
+
+      // business_id is nullable on orders; without it there is no tenant to file
+      // the request against, so skip rather than write an orphan row.
+      if (outcome.support && current.business_id) {
+        // Someone has to ring the customer to fix the address or reach them.
+        // Best-effort: a failure here must not lose the driver's report.
+        const { error: supportErr } = await supabase.from("support_requests").insert({
+          business_id: current.business_id,
+          customer_phone: current.customer_phone,
+          callback_phone: current.customer_phone,
+          customer_name: current.customer_name,
+          reason: `Order #${current.order_number}: ${trimmedReason}`,
+          status: "open",
+        });
+        if (supportErr) {
+          console.error(`[Driver Order Update API] Failed to raise support request for ${id}:`, supportErr.message);
+        }
       }
 
       return NextResponse.json(updated);

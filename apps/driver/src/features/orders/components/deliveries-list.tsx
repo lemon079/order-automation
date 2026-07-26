@@ -38,6 +38,7 @@ function statusAccent(status: string): { rail: string; pill: string } {
 
 export function DeliveriesList({
   orders, driver, pendingIds, filter, onFilterChange, onSelect, onRefresh, onLogout, refreshing = false,
+  offersSlot,
 }: {
   orders: Order[];
   driver: DriverData;
@@ -48,6 +49,9 @@ export function DeliveriesList({
   onRefresh: () => void;
   onLogout: () => void;
   refreshing?: boolean;
+  /** Incoming dispatch offers, rendered above the list — time-critical, so they
+   *  sit under the header where they cannot be scrolled past. */
+  offersSlot?: React.ReactNode;
 }) {
   return (
     <div className="min-h-dvh bg-background">
@@ -101,6 +105,8 @@ export function DeliveriesList({
           ))}
         </div>
       </div>
+
+      {offersSlot}
 
       {/* ── Offline sync banner ── */}
       {pendingIds.size > 0 && (

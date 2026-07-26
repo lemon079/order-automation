@@ -138,7 +138,10 @@ actually saw — "didn't work" is not reportable.
 | W16 | COD-only business | no JazzCash number | states COD; does **not** ask to choose | 🟠 | |
 | W17 | Never invents a JazzCash number | choose JazzCash | says the driver will share the number; no invented digits | 🔴 | |
 | W18 | Business question | "what time do you close?" | answers from Business Knowledge, or says it will check — **never invents a policy** | 🔴 | |
-| W19 | Escalation | "I'm confused, get me a human" | empathetic reply + support number; a Support request appears | 🟠 | |
+| W19 | Escalation asks for a callback number | "I'm confused, get me a human" | empathetic reply **and asks what number to call back on** — does NOT escalate yet | 🔴 | |
+| W19b | Escalation completes | give a number | Support request appears with that number; agent confirms a team member will call | 🔴 | |
+| W19c | "use this number" | reply "just call me on this one" | accepted — the WhatsApp number is used as the callback | 🟠 | |
+| W19d | Invalid callback rejected | reply "12345" | agent asks again; **no** support request is created | 🔴 | |
 | W20 | Location pin | share a WhatsApp location | uses it as the delivery address; order shows "Verified pin" | 🟠 | |
 | W21 | Price is catalog price | compare the quoted total to the catalog | matches exactly; the model cannot discount | 🔴 | |
 | W22 | Two businesses, one customer | message business A then B | histories stay separate; B never greets as A | 🔴 | |
@@ -194,7 +197,8 @@ actually saw — "didn't work" is not reportable.
 | D8 | Mark Delivered | In Transit card | moves to Delivered | 🔴 | |
 | D9 | Cancel | cancel an order | leaves the board; **stock is returned** | 🔴 | |
 | D10 | Detail sheet | click a card | full detail: items, totals, address, map link, timeline | 🟠 | |
-| D11 | Manual reassign | reassign an assigned order | driver changes; old open offers superseded | 🟠 | |
+| D11 | Manual reassign | reassign an assigned order | driver changes; old open offers superseded — **check the server log is clean**, a "permission denied for table order_offers" there means the grant regressed | 🔴 | |
+| D11b | No phantom offer after assigning | assign from the dashboard while the driver app is open | the offer card **disappears** from the driver app; it must not linger as acceptable | 🔴 | |
 | D12 | Needs-attention badge | order with no available drivers | 🚨 badge with the correct reason | 🟠 | |
 | D13 | **Prescription badge** | Rx order | 💊 **Prescription Review** — *not* "All Drivers Declined" | 🟠 | |
 | D14 | Stale warning | leave an assigned order 15+ min | ⚠ needs-attention indicator | 🟡 | |
@@ -207,12 +211,19 @@ actually saw — "didn't work" is not reportable.
 | # | Case | Steps | Expected | Pri | Result |
 |---|---|---|---|---|---|
 | X1 | Auto-offer on order | place an order, 2+ active drivers | offered to the **least-loaded** driver first | 🔴 | |
-| X2 | Accept | driver accepts | order → Assigned; other open offers superseded | 🔴 | |
+| X2 | **Offer appears in the driver app** | place an order with the driver app open | a "New delivery offer" card appears above the deliveries list within ~8s, with a live countdown | 🔴 | |
+| X2b | Countdown turns urgent | watch it below 20s | timer turns red; card disappears at 0 without needing a refresh | 🟠 | |
+| X2c | Accept | tap Accept | order → Assigned, appears in the deliveries list, driver's active count +1 | 🔴 | |
+| X2d | Decline | tap Decline | offer marked declined; cascades to the next driver, or → needs_attention / all_declined with only one driver | 🔴 | |
 | X3 | Decline cascades | driver declines | next-ranked driver is offered | 🔴 | |
-| X4 | Timeout cascades | ignore an offer ~90s | times out and moves on (pg_cron sweep) | 🟠 | |
+| X4 | Timeout cascades | ignore an offer ~90s | within a minute the pg_cron sweep marks it `timed_out` and re-offers. **Check `select * from cron.job` if this never happens — the job was previously not scheduled at all** | 🔴 | |
 | X5 | All declined | every driver declines | order → needs_attention, reason **all_declined** | 🔴 | |
 | X6 | No active drivers | deactivate all drivers, place an order | needs_attention, reason **no_active_drivers** | 🔴 | |
-| X7 | Report a problem | driver reports a problem | order returns to Pending, un-assigned, and is re-dispatched | 🔴 | |
+| X7 | Report — "Cannot deliver today" | driver reports it | order → **Pending**, un-assigned, **re-offered** to another driver (driver-side problem) | 🔴 | |
+| X7b | Report — "Wrong address" | driver reports it | order → **needs_attention** (📍 Wrong Address), **NOT re-offered**, a support request is raised | 🔴 | |
+| X7c | Report — "Customer unreachable" | driver reports it | → needs_attention (📞 Customer Unreachable), not re-offered, support request raised | 🔴 | |
+| X7d | Report — "Customer refused" | driver reports it | → needs_attention (🚫 Customer Refused), not re-offered, **no** support request (owner decides whether to cancel) | 🟠 | |
+| X7e | Reason is recorded | any report | the reason + note is appended to the order's internal notes with a timestamp and the driver's name | 🟠 | |
 | X8 | Driver load count | assign then deliver | `active_order_count` goes up then down | 🟠 | |
 | X9 | Rx not dispatched | Rx order | **no offer is created** until a human assigns | 🔴 | |
 
@@ -231,8 +242,10 @@ actually saw — "didn't work" is not reportable.
 | V7 | Order detail | tap a card | address, items, payment card, actions | 🔴 | |
 | V8 | Maps link | tap "Open in Google Maps" | opens with the right destination | 🟠 | |
 | V9 | Call customer | tap the phone number | dialer opens | 🟡 | |
-| V10 | Mark Picked Up | on an assigned order | → In Transit; admin board updates live | 🔴 | |
-| V11 | Mark Delivered | on an in-transit order | asks whether money was collected; sets payment status | 🔴 | |
+| V10 | Mark Picked Up | on an **assigned** order | → In Transit; admin board updates live | 🔴 | |
+| V10b | **Deliver is not offered before pickup** | open an **assigned** order | only "Mark Picked Up" and "Report a problem" — **no** "Mark Delivered" | 🔴 | |
+| V11 | Mark Delivered | on an **in-transit** order | button now present; asks whether money was collected; sets payment status | 🔴 | |
+| V11b | Server rejects skipping pickup | PATCH an assigned order straight to `delivered` | **409** — the state machine forbids it, not just the UI | 🔴 | |
 | V12 | COD display | COD order | "Collect Rs X in cash" | 🟠 | |
 | V13 | JazzCash display | JazzCash order | shows the business's JazzCash number to ask for | 🟠 | |
 | V14 | Already paid | paid order | says collect nothing | 🟡 | |
@@ -240,6 +253,19 @@ actually saw — "didn't work" is not reportable.
 | V16 | Offline queue | turn off wi-fi, mark delivered, reconnect | "pending sync" banner, then syncs | 🟠 | |
 | V17 | Sees only own orders | 2 drivers | driver A never sees B's deliveries | 🔴 | |
 | V18 | Logout | log out | back to login; session cleared | 🟠 | |
+| V19 | Forgot PIN — link | login screen | "Forgot your PIN?" is visible | 🟠 | |
+| V20 | Forgot PIN — send code | enter a registered driver number → Send Code | moves to the code step with a non-committal message | 🔴 | |
+| V21 | **No account enumeration** | enter an UNREGISTERED number | **same** message and same next step as V20 — never "no such driver" | 🔴 | |
+| V22 | Reset completes | correct code + new PIN twice | success screen; sign in with the **new** PIN works | 🔴 | |
+| V23 | Old PIN dies | after V22, try the old PIN | rejected | 🔴 | |
+| V24 | Mismatched PINs | type two different new PINs | blocked before any request | 🟠 | |
+| V25 | Bad PIN format | enter 3 digits | cannot submit | 🟠 | |
+| V26 | Wrong code | enter `000000` (with a real Verify service) | generic "code is not valid"; PIN unchanged | 🔴 | |
+| V27 | Code is single-use | reuse a code that already worked | rejected | 🟠 | |
+| V28 | OTP send throttle | request a code 4× quickly | 4th returns "Too many codes requested" | 🟠 | |
+| V29 | **Reset clears a lockout** | fail login 10× (locked out), then reset the PIN | can sign in immediately with the new PIN — not still locked | 🔴 | |
+| V30 | Inactive driver | deactivate a driver, request a reset | generic response; PIN not changed | 🟠 | |
+| V31 | Back navigation | "Back to login" from either step | returns to login, no state stuck | 🟡 | |
 
 ---
 
@@ -250,15 +276,26 @@ actually saw — "didn't work" is not reportable.
 | S1 | Settings renders | open Settings | profile + business sections | 🟠 | |
 | S2 | JazzCash — valid | `03001234567` | saved; agent starts offering JazzCash | 🟠 | |
 | S3 | JazzCash — invalid | `12345` | rejected | 🟠 | |
-| S4 | Support numbers | add 1–2 numbers | saved; agent shares them after an order | 🟠 | |
-| S5 | Support limit | try to add 3 | blocked at 2 | 🟡 | |
-| S6 | Logo upload | upload an image | appears in the sidebar | 🟡 | |
-| S7 | Knowledge — add | add "Delivery time — 45 minutes" | saved | 🟠 | |
-| S8 | Knowledge — agent uses it | ask "how long is delivery?" | answers 45 minutes | 🔴 | |
-| S9 | Knowledge — edit | change to 30 minutes, re-ask | new answer within a minute | 🟠 | |
-| S10 | Knowledge — delete | delete it, re-ask | agent says it will check; **does not invent** | 🔴 | |
-| S11 | Support page | after W19 | request listed; mark resolved removes it | 🟠 | |
-| S12 | Settings are business-scoped | 2 businesses | editing B does not change A | 🔴 | |
+| S4 | Support number is mandatory | business with none | red `*`, "A support number is required before you can save", **Save disabled** | 🔴 | |
+| S5 | WhatsApp question unlocks | type one complete number | "reachable on WhatsApp too" appears; Save enables | 🟠 | |
+| S6 | Partial number stays locked | type only `300` | WhatsApp question hidden, Save still disabled | 🟠 | |
+| S7 | Save persists | 1–2 numbers + WhatsApp on → Save | persisted; agent shares them after an order | 🟠 | |
+| S8 | Clearing the number revokes WhatsApp | delete the last valid number | WhatsApp question disappears **and** is not saved as on; Save disables | 🔴 | |
+| S9 | Server enforces it too | call `updateBusinessSettings` with an empty list | rejected — not only a UI rule | 🟠 | |
+| S10 | Support limit | try to add 3 | blocked at 2 | 🟡 | |
+| S11 | **Support alert** | trigger an escalation (W19), watch the sidebar from another page | within ~60s Support gets a **red** ring + red text + pulsing red dot — same treatment as the amber Settings nudge; tooltip reads "N customers waiting for a callback" | 🟠 | |
+| S12 | Ping clears | mark the request resolved | dot and count disappear | 🟠 | |
+| S13 | Resolved never counted | resolve one of two | count shows 1, not 2 | 🟠 | |
+| S14 | Alert vs Settings nudge | have both an open escalation and an incomplete setup | Support is **red**, Settings is **amber** — visually distinct, same shape | 🟡 | |
+| S15 | Logo upload | upload an image | appears in the sidebar | 🟡 | |
+| S16 | Knowledge — add | add "Delivery time — 45 minutes" | saved | 🟠 | |
+| S17 | Knowledge — agent uses it | ask "how long is delivery?" | answers 45 minutes | 🔴 | |
+| S18 | Knowledge — edit | change to 30 minutes, re-ask | new answer within a minute | 🟠 | |
+| S19 | Knowledge — delete | delete it, re-ask | agent says it will check; **does not invent** | 🔴 | |
+| S20 | Support page shows the callback number | after W19b | the **callback** number is shown first, labelled "call back" | 🟠 | |
+| S20b | Origin shown when different | callback differs from the WhatsApp number | "messaged from …" line appears beneath | 🟡 | |
+| S20c | Resolve | mark resolved | removed from the open list | 🟠 | |
+| S21 | Settings are business-scoped | 2 businesses | editing B does not change A | 🔴 | |
 
 ---
 
@@ -267,6 +304,7 @@ actually saw — "didn't work" is not reportable.
 | # | Case | Steps | Expected | Result |
 |---|---|---|---|---|
 | Z1 | Cross-tenant order | user of org A opens org B's order URL | 404 / forbidden | |
+| Z1b | **RLS policies are actually reachable** | for each table with policies, confirm `authenticated` holds a matching GRANT | no table has policies with no grant — RLS is only consulted after table privileges pass, so a missing grant silently disables the policy | |
 | Z2 | Cross-tenant product | same for a product | not visible | |
 | Z3 | Driver token scope | driver A's token on driver B's order id | rejected | |
 | Z4 | PIN never exposed | inspect driver API responses | **no `pin_hash`** anywhere | |

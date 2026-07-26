@@ -15,6 +15,10 @@ import {
   getNavigationUrlFor,
   getLocationTrust,
   describeLocationSource,
+  PhoneNumber,
+  formatDateTime,
+  formatRelativeTime,
+  formatTimelineTime,
 } from "@repo/shared";
 import {
   Card,
@@ -50,7 +54,6 @@ import {
   canTransitionTo,
   getConnectionStatusColor,
 } from "./dashboard-helpers";
-import { formatDistanceToNow } from "date-fns";
 import { getStatusColorClasses } from "@/lib/order-status";
 import Link from "next/link";
 import { ORDER_STATUS_CONFIG, ROUTES } from "@/lib/constants";
@@ -471,16 +474,6 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                     <Badge variant="secondary" className={COLUMN_ACCENT["assigned"]}>
                       {getOrdersByStatus("assigned").length}
                     </Badge>
-                    {(() => {
-                      const staleCount = getOrdersByStatus("assigned").filter(
-                        (o: Order) => now - new Date(o.created_at).getTime() > 15 * 60 * 1000
-                      ).length;
-                      return staleCount > 0 ? (
-                        <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] animate-pulse">
-                          {staleCount} stale
-                        </Badge>
-                      ) : null;
-                    })()}
                   </span>
                 </div>
                 <div
@@ -594,7 +587,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                   Order Details
                 </SheetTitle>
                 <SheetDescription className="text-sm">
-                  Created {formatDistanceToNow(new Date(selectedOrder.created_at), { addSuffix: true })}
+                  Created {formatRelativeTime(selectedOrder.created_at)}
                 </SheetDescription>
               </SheetHeader>
 
@@ -620,7 +613,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                       className="font-medium text-indigo-600 hover:underline inline-flex items-center gap-1.5 min-w-0"
                     >
                       <Phone className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{selectedOrder.customer_phone}</span>
+                      <span className="truncate"><PhoneNumber value={selectedOrder.customer_phone} /></span>
                     </a>
                   </div>
                 </div>
@@ -770,75 +763,32 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                 </div>
               </div>
 
-              {/* Driver & Transition UI */}
-              <div className="space-y-4 bg-muted/30 p-4 rounded-xl border">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-foreground">Driver Assignment</span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" disabled={selectedOrder.status === "delivered" || selectedOrder.status === "cancelled"}>
-                        {selectedOrder.assigned_driver_id
-                          ? drivers.find((d) => d.id === selectedOrder.assigned_driver_id)?.name || "Assigned"
-                          : "Unassigned"}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    {!isTerminal && (
-                      <DropdownMenuContent align="end">
-                        {drivers.length === 0 ? (
-                          businessId ? (
-                            <DropdownMenuItem asChild>
-                              <Link href={ROUTES.drivers(orgId, businessId)}>
-                                No drivers yet — add one
-                              </Link>
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem disabled>No drivers yet</DropdownMenuItem>
-                          )
-                        ) : (
-                          drivers.map((driver) => (
-                            <DropdownMenuItem
-                              key={driver.id}
-                              onClick={() => handleAssignDriver(selectedOrder.id, driver.id)}
-                            >
-                              {driver.name} ({driver.active_order_count} active)
-                            </DropdownMenuItem>
-                          ))
-                        )}
-                      </DropdownMenuContent>
-                    )}
-                  </DropdownMenu>
-                </div>
-
-                {!isTerminal && (
-                  <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t">
-                    {nextStatus && (
-                      <Button
-                        className="flex-1"
-                        onClick={() =>
-                          handleTransitionStatus(
-                            selectedOrder.id,
-                            selectedOrder.status,
-                            nextStatus
-                          )
-                        }
-                        disabled={
-                          selectedOrder.status === "pending" &&
-                          !selectedOrder.assigned_driver_id
-                        }
-                      >
-                        {NEXT_STATUS_LABEL[selectedOrder.status] ?? "Advance Order"}
-                      </Button>
-                    )}
+              {/* Transition UI */}
+              {!isTerminal && (
+                <div className="bg-muted/30 p-4 rounded-xl border flex flex-col sm:flex-row gap-2">
+                  {nextStatus && (
                     <Button
-                      variant="outline"
-                      className="sm:flex-none border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                      onClick={() => handleCancelOrder(selectedOrder.id)}
+                      className="flex-1"
+                      onClick={() =>
+                        handleTransitionStatus(
+                          selectedOrder.id,
+                          selectedOrder.status,
+                          nextStatus
+                        )
+                      }
                     >
-                      Cancel Order
+                      {NEXT_STATUS_LABEL[selectedOrder.status] ?? "Advance Order"}
                     </Button>
-                  </div>
-                )}
-              </div>
+                  )}
+                  <Button
+                    variant="outline"
+                    className="sm:flex-none border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                    onClick={() => handleCancelOrder(selectedOrder.id)}
+                  >
+                    Cancel Order
+                  </Button>
+                </div>
+              )}
 
               {/* Status history timeline */}
               <div className="space-y-4">
@@ -852,7 +802,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                     <div className="absolute -left-[21px] mt-1.5 size-2.5 rounded-full bg-slate-300 border border-card" />
                     <div className="text-xs font-semibold text-foreground">Order Received</div>
                     <div className="text-[10px] text-muted-foreground">
-                      {new Date(selectedOrder.created_at).toLocaleString()}
+                      {formatTimelineTime(selectedOrder.created_at)}
                     </div>
                   </div>
 
@@ -865,7 +815,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                           Assigned to {asg.drivers?.name || "Driver"}
                         </div>
                         <div className="text-[10px] text-muted-foreground">
-                          {new Date(asg.assigned_at).toLocaleString()}
+                          {formatTimelineTime(asg.assigned_at)}
                         </div>
                       </div>
 
@@ -874,7 +824,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                           <div className="absolute -left-[21px] mt-1.5 size-2.5 rounded-full bg-indigo-600 border border-card" />
                           <div className="text-xs font-semibold text-foreground">Driver Picked Up</div>
                           <div className="text-[10px] text-muted-foreground">
-                            {new Date(asg.picked_up_at).toLocaleString()}
+                            {formatTimelineTime(asg.picked_up_at)}
                           </div>
                         </div>
                       )}
@@ -884,7 +834,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                           <div className="absolute -left-[21px] mt-1.5 size-2.5 rounded-full bg-emerald-500 border border-card" />
                           <div className="text-xs font-semibold text-foreground">Delivered successfully</div>
                           <div className="text-[10px] text-muted-foreground">
-                            {new Date(asg.delivered_at).toLocaleString()}
+                            {formatTimelineTime(asg.delivered_at)}
                           </div>
                         </div>
                       )}
@@ -897,7 +847,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                       <div className="absolute -left-[21px] mt-1.5 size-2.5 rounded-full bg-emerald-500 border border-card" />
                       <div className="text-xs font-semibold text-foreground">Order Delivered</div>
                       <div className="text-[10px] text-muted-foreground">
-                        {new Date(selectedOrder.updated_at).toLocaleString()}
+                        {formatTimelineTime(selectedOrder.updated_at)}
                       </div>
                     </div>
                   )}
@@ -933,6 +883,20 @@ function shortDriverName(name: string | null | undefined): string {
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
+/**
+ * Why an order is parked. A driver's report now distinguishes a driver-side
+ * problem (re-offered automatically) from an order-side one, which lands here
+ * for a human — so the badge has to say which.
+ */
+const ESCALATION_LABELS: Record<string, string> = {
+  prescription_review: '💊 Prescription Review',
+  no_active_drivers: '🚨 No Active Drivers',
+  all_declined: '🚨 All Drivers Declined',
+  wrong_address: '📍 Wrong Address',
+  customer_unreachable: '📞 Customer Unreachable',
+  customer_refused: '🚫 Customer Refused',
+};
+
 /* Sub-component: OrderCard */
 interface OrderCardProps {
   order: Order;
@@ -955,14 +919,9 @@ function OrderCard({
   onNextStatus,
   onCancel,
 }: OrderCardProps) {
-  const STALE_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes
-
   const getElapsedTime = (dateString: string) => {
-    return formatDistanceToNow(new Date(dateString), { addSuffix: false });
+    return formatRelativeTime(dateString);
   };
-
-  const isStale = order.status === 'assigned' &&
-    now - new Date(order.created_at).getTime() > STALE_THRESHOLD_MS;
 
   const assignedDriver = drivers.find((d) => d.id === order.assigned_driver_id);
 
@@ -984,55 +943,46 @@ function OrderCard({
 
   return (
     <Card
-      className={`border-l-4 ${borderClass} ${statusClasses} shadow-sm hover:shadow-md transition duration-200 cursor-pointer flex flex-col p-4 select-none`}
+      className={`border-l-4 ${borderClass} ${statusClasses} shadow-sm hover:shadow-md transition duration-200 cursor-pointer flex flex-col p-4 select-none w-full`}
       onClick={onClick}
     >
-      <div className="flex items-center justify-between border-b pb-2 mb-2.5">
-        <span className="font-extrabold text-sm text-foreground tracking-tight">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 mb-2.5">
+        <span className="font-extrabold text-sm text-foreground tracking-tight shrink-0">
           #{order.order_number}
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {order.status === 'needs_attention' && (
-            <Badge className="bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 text-[10px] font-bold px-1.5 py-0.5 animate-pulse">
-              {order.escalation_reason === 'prescription_review'
-                ? '💊 Prescription Review'
-                : order.escalation_reason === 'no_active_drivers'
-                  ? '🚨 No Active Drivers'
-                  : '🚨 All Drivers Declined'}
+            <Badge className="bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 text-[10px] font-bold px-1.5 py-0.5 animate-pulse shrink-0">
+              {ESCALATION_LABELS[order.escalation_reason ?? ''] ?? '🚨 Needs Attention'}
             </Badge>
           )}
-          {isStale && order.status !== 'needs_attention' && (
-            <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-[10px] font-semibold px-1.5 py-0.5 animate-pulse">
-              ⚠ Needs attention
-            </Badge>
-          )}
-          <span className="text-[10px] text-muted-foreground font-medium flex items-center gap-1">
-            <Clock className="h-3 w-3" />
+          <span className="text-[10px] text-muted-foreground font-medium flex items-center gap-1 shrink-0">
+            <Clock className="h-3 w-3 shrink-0" />
             {getElapsedTime(order.created_at)}
           </span>
         </div>
       </div>
 
-      <div className="space-y-1.5 flex-1">
+      <div className="space-y-1.5 flex-1 min-w-0">
         {/* Customer name stays on the card: tests/web-admin.spec.ts locates a
             board card with `.border-l-amber-500:has-text("<customer>")`. */}
         <div className="text-sm font-semibold text-foreground truncate flex items-center gap-1.5">
           <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          {order.customer_name}
+          <span className="truncate">{order.customer_name}</span>
         </div>
 
         {/* Items summary — drop-off, on one muted line. */}
-        <p className="text-xs text-muted-foreground line-clamp-2">
+        <p className="text-xs text-muted-foreground break-words line-clamp-2">
           {itemsSummary && <span className="font-medium text-foreground">{itemsSummary}</span>}
           {itemsSummary && order.dropoff_address ? " — " : ""}
           {order.dropoff_address}
         </p>
 
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <Badge
               variant="secondary"
-              className={`text-[10px] font-semibold px-1.5 py-0.5 ${
+              className={`text-[10px] font-semibold px-1.5 py-0.5 shrink-0 ${
                 order.payment_method === "jazzcash"
                   ? "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
                   : "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
@@ -1054,12 +1004,12 @@ function OrderCard({
           </div>
 
           {assignedDriver ? (
-            <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-foreground">
+            <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-foreground shrink-0">
               <Truck className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{shortDriverName(assignedDriver.name)}</span>
             </span>
           ) : (
-            <span className="text-xs font-medium text-muted-foreground">Unassigned</span>
+            <span className="text-xs font-medium text-muted-foreground shrink-0">Unassigned</span>
           )}
         </div>
       </div>

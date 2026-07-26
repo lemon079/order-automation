@@ -14,6 +14,12 @@ export interface BusinessProfile {
   tone: string;
   /** True only when a JazzCash number is actually configured. */
   jazzcash_available: boolean;
+  /**
+   * The actual JazzCash number, so the agent can give it to the customer during
+   * the chat instead of making them wait for the driver to read it out. Null
+   * whenever `jazzcash_available` is false — the prompt must never invent one.
+   */
+  jazzcash_number: string | null;
   support_phones: string[];
   support_whatsapp_enabled: boolean;
   address: string | null;
@@ -91,6 +97,7 @@ export async function loadBusinessProfile(
     type: data.business_type || "general",
     tone,
     jazzcash_available: Boolean(data.jazzcash_number),
+    jazzcash_number: data.jazzcash_number || null,
     support_phones: data.support_phones ?? [],
     support_whatsapp_enabled: Boolean(data.support_whatsapp_enabled),
     address: data.address || null,

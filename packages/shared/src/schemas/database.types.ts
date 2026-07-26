@@ -621,6 +621,7 @@ export type Database = {
           status: Database["public"]["Enums"]["support_request_status"]
           created_at: string
           resolved_at: string | null
+          callback_phone: string | null
         }
         Insert: {
           id?: string
@@ -631,6 +632,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["support_request_status"]
           created_at?: string
           resolved_at?: string | null
+          callback_phone?: string | null
         }
         Update: {
           id?: string
@@ -641,6 +643,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["support_request_status"]
           created_at?: string
           resolved_at?: string | null
+          callback_phone?: string | null
         }
         Relationships: [
           {
@@ -708,7 +711,7 @@ export type Database = {
     }
     Enums: {
       drug_schedule: "G" | "narcotic" | "psychotropic"
-      escalation_reason: "no_active_drivers" | "all_declined" | "prescription_review"
+      escalation_reason: "no_active_drivers" | "all_declined" | "prescription_review" | "wrong_address" | "customer_unreachable" | "customer_refused"
       location_source: "whatsapp_pin" | "geocoded" | "manual_pin" | "text_only"
       offer_response: "accepted" | "declined" | "timed_out" | "superseded"
       order_status: "pending" | "confirmed" | "assigned" | "picked_up" | "in_transit" | "delivered" | "cancelled" | "needs_attention"
@@ -844,7 +847,7 @@ export const Constants = {
   public: {
     Enums: {
       drug_schedule: ["G", "narcotic", "psychotropic"],
-      escalation_reason: ["no_active_drivers", "all_declined", "prescription_review"],
+      escalation_reason: ["no_active_drivers", "all_declined", "prescription_review", "wrong_address", "customer_unreachable", "customer_refused"],
       location_source: ["whatsapp_pin", "geocoded", "manual_pin", "text_only"],
       offer_response: ["accepted", "declined", "timed_out", "superseded"],
       order_status: ["pending", "confirmed", "assigned", "picked_up", "in_transit", "delivered", "cancelled", "needs_attention"],

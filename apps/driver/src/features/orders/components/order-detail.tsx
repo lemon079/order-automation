@@ -2,11 +2,23 @@ import { useState, useEffect } from 'react';
 import { Button, Input, Card, CardContent, Badge, LocationTrustBadge } from '@repo/ui';
 import { MapPin, Navigation, Wallet, CircleCheckBig, Smartphone, TriangleAlert, Banknote, User, Phone, Package, ArrowLeft, LoaderCircle, Truck } from 'lucide-react';
 import type { Order } from '@repo/shared';
-import { getNavigationUrl, getLocationTrust } from '@repo/shared';
+import { getNavigationUrl, getLocationTrust, PhoneNumber } from '@repo/shared';
 import { apiRequest } from '@/lib/api';
 import { formatPKR, STATUS_LABEL } from '@/utils/formatters';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { FieldLabel } from '@/components/ui/field-label';
+
+/**
+ * Why the delivery failed. The code — not the label — decides what happens to
+ * the order: only a driver-side problem is worth handing to another driver.
+ * See REPORT_REASONS in the driver orders API.
+ */
+const REPORT_REASONS = [
+  { code: 'customer_unreachable', label: 'Customer unreachable' },
+  { code: 'wrong_address', label: 'Wrong address' },
+  { code: 'customer_refused', label: 'Customer refused' },
+  { code: 'driver_unavailable', label: 'Cannot deliver today' },
+] as const;
 
 /** Status pill colours, matching the delivery list's semantic accents. */
 function statusPillClass(status: string): string {
@@ -52,6 +64,7 @@ export function OrderDetail({
   const [confirmingDelivery, setConfirmingDelivery] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState('');
   const [reasonNote, setReasonNote] = useState('');
 
   // Reporting a problem is not queued offline: it hands the order back to the
@@ -68,6 +81,7 @@ export function OrderDetail({
           method: 'PATCH',
           body: JSON.stringify({
             action: 'report_problem',
+            reason_code: reasonCode,
             reason: reasonNote.trim() ? `${reason} — ${reasonNote.trim()}` : reason,
           }),
         },
@@ -230,8 +244,8 @@ export function OrderDetail({
                 </div>
                 {order.jazzcash_number ? (
                   <div className="mt-1.5 font-medium">
-                    Ask them to send <strong className="font-extrabold">{formatPKR(order.total_amount)}</strong> to{' '}
-                    <strong className="font-extrabold tabular-nums">{order.jazzcash_number}</strong>
+                    Jazzcash:{" "}
+                    <strong className="font-extrabold"><PhoneNumber value={order.jazzcash_number} /></strong>
                   </div>
                 ) : (
                   <div className="mt-1.5 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-surface p-2.5 font-bold text-destructive">
@@ -263,7 +277,8 @@ export function OrderDetail({
               asChild
             >
               <a href={`tel:${order.customer_phone}`}>
-                <Phone className="size-6 text-primary" aria-hidden /> {order.customer_phone}
+                <Phone className="size-6 text-primary" aria-hidden />{' '}
+                <PhoneNumber value={order.customer_phone} />
               </a>
             </Button>
           </CardContent>
@@ -353,16 +368,15 @@ export function OrderDetail({
                 What went wrong?
               </label>
               <div className="flex flex-wrap gap-2">
-                {['Customer unreachable', 'Wrong address', 'Customer refused', 'Cannot deliver today'].map(r => (
+                {REPORT_REASONS.map(({ code, label: r }) => (
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setReason(r)}
-                    className={`h-11 rounded-full px-4 text-sm font-bold transition active:scale-95 ${
-                      reason === r
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'border border-border bg-card text-foreground'
-                    }`}
+                    onClick={() => { setReason(r); setReasonCode(code); }}
+                    className={`h-11 rounded-full px-4 text-sm font-bold transition active:scale-95 ${reason === r
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'border border-border bg-card text-foreground'
+                      }`}
                   >
                     {r}
                   </button>
@@ -386,7 +400,7 @@ export function OrderDetail({
                 <Button
                   variant="outline"
                   className="h-14 rounded-xl border border-border bg-card px-5 text-base font-bold text-foreground transition active:scale-[0.98] hover:bg-accent"
-                  onClick={() => { setReporting(false); setReason(''); setReasonNote(''); }}
+                  onClick={() => { setReporting(false); setReason(''); setReasonCode(''); setReasonNote(''); }}
                 >
                   Cancel
                 </Button>
@@ -409,13 +423,18 @@ export function OrderDetail({
                 </Button>
               )}
 
-              <Button
-                className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
-                onClick={() => setConfirmingDelivery(true)}
-                disabled={acting}
-              >
-                <CircleCheckBig className="size-6" aria-hidden /> Mark Delivered
-              </Button>
+              {/* Only once the goods are actually in hand. Offering this on an
+                  `assigned` order let a driver close a delivery they had never
+                  picked up, skipping in_transit entirely. */}
+              {order.status === 'in_transit' && (
+                <Button
+                  className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
+                  onClick={() => setConfirmingDelivery(true)}
+                  disabled={acting}
+                >
+                  <CircleCheckBig className="size-6" aria-hidden /> Mark Delivered
+                </Button>
+              )}
 
               <Button
                 variant="outline"

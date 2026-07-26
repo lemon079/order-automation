@@ -7,25 +7,13 @@ import {
     Badge, Button, toast,
 } from '@repo/ui';
 import { LifeBuoy, Phone, Clock, CheckCircle2, Loader2 } from 'lucide-react';
+import { PhoneNumber, formatRelativeTime, formatDateTime } from '@repo/shared';
 import { resolveSupportRequest, type SupportRequest } from '@/app/actions/support';
 
 interface SupportClientProps {
     initialRequests: SupportRequest[];
     orgId: string;
     businessId: string;
-}
-
-function formatWhen(iso: string): string {
-    const then = new Date(iso).getTime();
-    const diffMs = Date.now() - then;
-    const mins = Math.round(diffMs / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hours = Math.round(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.round(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(iso).toLocaleDateString();
 }
 
 export default function SupportClient({ initialRequests, orgId, businessId }: SupportClientProps) {
@@ -65,18 +53,34 @@ export default function SupportClient({ initialRequests, orgId, businessId }: Su
                         <Phone className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
+                        {/* The callback number is what staff actually ring — show it
+                            first. The WhatsApp number is only the conversation's
+                            origin and is often a different phone. */}
                         <div className="font-semibold">
-                            {req.customer_phone || 'Unknown number'}
+                            <PhoneNumber value={req.callback_phone || req.customer_phone} fallback="Unknown number" link />
+                            {req.callback_phone && (
+                                <span className="ml-2 text-xs font-normal text-muted-foreground">call back</span>
+                            )}
                         </div>
+                        {req.callback_phone && req.customer_phone && req.callback_phone !== req.customer_phone && (
+                            <div className="text-xs text-muted-foreground">
+                                messaged from <PhoneNumber value={req.customer_phone} />
+                            </div>
+                        )}
                         {req.customer_name && (
                             <div className="text-sm text-muted-foreground">{req.customer_name}</div>
                         )}
                         <div className="text-sm text-muted-foreground break-words">
                             {req.reason || 'No reason provided'}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
+                        {/* Relative time reads fastest; the exact moment is on
+                            hover for anyone reconciling against a call log. */}
+                        <div
+                            className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1"
+                            title={formatDateTime(req.created_at)}
+                        >
                             <Clock className="h-3.5 w-3.5" />
-                            {formatWhen(req.created_at)}
+                            {formatRelativeTime(req.created_at)}
                         </div>
                     </div>
                 </div>

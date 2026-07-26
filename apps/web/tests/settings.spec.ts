@@ -19,6 +19,14 @@ test.afterAll(async () => {
 });
 
 test.describe('Settings', () => {
+  // A support number is mandatory now — Save is disabled without one, so any
+  // test that saves for an unrelated reason (JazzCash, etc.) needs one present.
+  test.beforeEach(async () => {
+    await admin().from('businesses')
+      .update({ support_phones: ['+923009990000'] })
+      .eq('id', ctx.businessId);
+  });
+
   test('settings page renders business + profile sections', async ({ page }) => {
     await page.goto(routes.settings(ctx.orgId, ctx.businessId));
     await expect(page.getByRole('heading', { name: /settings/i }).first()).toBeVisible({ timeout: 15000 });
@@ -71,9 +79,41 @@ test.describe('Settings', () => {
   });
 
   test('support numbers section renders', async ({ page }) => {
+    // The section is gated behind a master toggle, and the WhatsApp question only
+    // appears once a number is complete — so seed one rather than expecting the
+    // whole block unconditionally.
+    await admin().from('businesses')
+      .update({ support_phones: ['+923009990002'], support_whatsapp_enabled: false })
+      .eq('id', ctx.businessId);
+
     await page.goto(routes.settings(ctx.orgId, ctx.businessId));
     await expect(page.locator('#jazzcash')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('support-numbers')).toBeVisible();
     await expect(page.getByText(/reachable on WhatsApp/i)).toBeVisible();
+  });
+
+  test('WhatsApp toggle is hidden until a support number exists', async ({ page }) => {
+    await admin().from('businesses')
+      .update({ support_phones: [], support_whatsapp_enabled: false })
+      .eq('id', ctx.businessId);
+
+    await page.goto(routes.settings(ctx.orgId, ctx.businessId));
+    await expect(page.locator('#jazzcash')).toBeVisible({ timeout: 15000 });
+
+    // A support number is mandatory, so the input is always shown — but with no
+    // number typed there is nothing to be "reachable on WhatsApp", and Save is
+    // blocked until one exists.
+    await expect(page.getByTestId('support-numbers')).toBeVisible();
+    await expect(page.getByText(/reachable on WhatsApp/i)).toBeHidden();
+    await expect(page.getByText(/support number is required/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /save settings/i })).toBeDisabled();
+
+    // Only a complete number unlocks both.
+    const input = page.getByTestId('support-numbers').locator('input[type="tel"]').first();
+    await input.click();
+    await input.pressSequentially('3009990003', { delay: 20 });
+    await expect(page.getByText(/reachable on WhatsApp/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /save settings/i })).toBeEnabled();
   });
 
   test('save support numbers persists them', async ({ page }) => {

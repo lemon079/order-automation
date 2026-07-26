@@ -65,6 +65,7 @@ try {
 const fullCtx = {
   name: 'Test Mart', type: 'restaurant', tone: 'casual',
   jazzcash_available: true,
+  jazzcash_number: '+923009998877',
   support_phones: ['+923001112222', '+923004445555'],
   support_whatsapp_enabled: true,
 };
@@ -77,10 +78,27 @@ ok('prompt says call or WhatsApp (toggle on)', /call or WhatsApp/.test(p));
 ok('prompt shares support numbers after order', /After an order is created/.test(p));
 ok('prompt has recap-on-demand rule', /Recap request/.test(p) && /what do you have so far/i.test(p));
 ok('prompt routes business questions to knowledge tool', /search_business_knowledge/.test(p) && /never invent a policy/i.test(p));
+// Structured business facts (JazzCash / support numbers) live in columns and are
+// injected above; a knowledge chunk could hold a stale copy of the same number,
+// so the prompt must state which source wins.
+ok('prompt asks for a callback number before escalating',
+   /call you back on/i.test(p) && /callback_number/.test(p));
+ok('prompt carries the JazzCash number for when it is chosen', /\+923009998877/.test(p));
+// The number must not be volunteered: offering the choice and revealing the
+// account are two different moments.
+ok('prompt withholds the JazzCash number until it is chosen',
+   /Do NOT reveal the JazzCash number until/i.test(p)
+   && /only once — they have picked JazzCash/i.test(p));
+ok('prompt keeps the number out of a COD conversation',
+   /If they chose COD, the number must appear nowhere/i.test(p));
+ok('prompt forbids reading phone numbers out of knowledge results',
+   /Phone numbers are NOT taken from knowledge/i.test(p)
+   && /Never read a phone number out of a knowledge result/i.test(p));
 
 // Empty-config fallbacks.
-const bare = { name: 'Bare Shop', type: 'general', tone: 'friendly', jazzcash_available: false, support_phones: [], support_whatsapp_enabled: false };
+const bare = { name: 'Bare Shop', type: 'general', tone: 'friendly', jazzcash_available: false, jazzcash_number: null, support_phones: [], support_whatsapp_enabled: false };
 const pb = buildSystemPrompt(bare, 'greeting', 'biz-0');
+ok('COD-only config never shows a JazzCash number', !/\+92300/.test(pb));
 ok('empty config → COD only', /accepts \*\*Cash on Delivery \(COD\)\*\* only/.test(pb));
 ok('empty config → "we\'ll get back to you in a minute!"', /We'll get back to you in a minute!/.test(pb));
 ok('empty config → never invent a support number', /never invent one/i.test(pb));

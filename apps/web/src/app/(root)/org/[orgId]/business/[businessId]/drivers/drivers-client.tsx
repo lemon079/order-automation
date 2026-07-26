@@ -8,6 +8,7 @@ import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose
 } from '@repo/ui';
 import { Truck, MapPin, Clock, Plus, Trash2, ShieldAlert, KeyRound, Loader2, Phone, MessageCircle, CalendarDays } from 'lucide-react';
+import { PhoneNumber, formatPhoneForDisplay, formatDate } from '@repo/shared';
 import { DRIVER_STATUS_CONFIG } from '@/lib/constants';
 import { createDriverAction, deleteDriverAction, type Driver } from '@/app/actions/drivers';
 import content from '@/lib/content.json';
@@ -224,7 +225,7 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                                             </div>
                                             <div>
                                                 <div className="font-semibold">{driver.name}</div>
-                                                <div className="text-sm text-muted-foreground">{driver.phone_number}</div>
+                                                <div className="text-sm text-muted-foreground"><PhoneNumber value={driver.phone_number} /></div>
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-6">
@@ -263,10 +264,10 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                                 ? 'busy'
                                 : 'active';
                         const rows = [
-                            { icon: Phone, label: 'Phone number', value: selectedDriver.phone_number },
-                            { icon: MessageCircle, label: 'WhatsApp number', value: selectedDriver.whatsapp_number || '—' },
+                            { icon: Phone, label: 'Phone number', value: formatPhoneForDisplay(selectedDriver.phone_number) },
+                            { icon: MessageCircle, label: 'WhatsApp number', value: formatPhoneForDisplay(selectedDriver.whatsapp_number, '—') },
                             { icon: MapPin, label: 'Active deliveries', value: String(selectedDriver.active_order_count) },
-                            { icon: CalendarDays, label: 'Driver since', value: new Date(selectedDriver.created_at).toLocaleDateString() },
+                            { icon: CalendarDays, label: 'Driver since', value: formatDate(selectedDriver.created_at) },
                         ];
                         return (
                             <>

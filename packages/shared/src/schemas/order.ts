@@ -110,7 +110,11 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   pending: ["assigned", "needs_attention", "cancelled"],
   confirmed: [], // Deprecated legacy status
-  assigned: ["pending", "in_transit", "delivered", "cancelled"],
+  // No `delivered` here on purpose: a delivery that was never picked up cannot
+  // have been delivered. The driver app used to offer "Mark Delivered" on an
+  // assigned order, which skipped in_transit and left the pickup timestamp
+  // unset. `pending` remains for the driver's "Report a problem" hand-back.
+  assigned: ["pending", "in_transit", "cancelled"],
   picked_up: [], // Deprecated legacy status
   needs_attention: ["assigned", "cancelled"],
   in_transit: ["delivered", "cancelled"],
@@ -133,7 +137,14 @@ export interface Order extends CreateOrderInput {
   id: string;
   order_number: number;
   status: OrderStatus;
-  escalation_reason?: "no_active_drivers" | "all_declined" | "prescription_review" | null;
+  escalation_reason?:
+    | "no_active_drivers"
+    | "all_declined"
+    | "prescription_review"
+    | "wrong_address"
+    | "customer_unreachable"
+    | "customer_refused"
+    | null;
   created_at: string;
   updated_at: string;
   // Location fields (pickup_lat/lng, dropoff_lat/lng, *_place_id, *_source,

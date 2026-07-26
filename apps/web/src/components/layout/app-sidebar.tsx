@@ -20,10 +20,12 @@ import {
     SidebarRail,
     useSidebar,
 } from '@repo/ui';
+import { createBrowserClient } from '@repo/shared/supabase';
 import { useAuth } from '@/contexts/auth-context';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { getNavItems, getSystemNavItems } from '@/lib/constants';
 import { getBusinessSetupStatus } from '@/app/actions/settings';
+import { getOpenSupportCount } from '@/app/actions/support';
 import { useOrganization } from '@/contexts/organization-context';
 import { BusinessLogo } from '@/components/business-logo';
 import type { Organization } from '@/app/actions/organizations';
@@ -158,6 +160,60 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         return () => { active = false; };
     }, [activeOrgId, activeBusinessId, pathname]);
 
+    // Open escalations, shown as the red alert on the Support item.
+    //
+    // The agent files these while the owner is on another page, so waiting for a
+    // navigation (or a slow poll) made the alert look like it only appeared on
+    // refresh. Realtime is the primary trigger — support_requests is in the
+    // supabase_realtime publication alongside orders/drivers/assignments. The
+    // poll and the visibility handler stay as backstops for a dropped socket or
+    // a laptop resumed from sleep.
+    const [openSupport, setOpenSupport] = React.useState(0);
+    React.useEffect(() => {
+        if (!activeOrgId || !activeBusinessId) return;
+        let active = true;
+
+        const check = async () => {
+            try {
+                const count = await getOpenSupportCount(activeOrgId, activeBusinessId);
+                if (active) setOpenSupport(count);
+            } catch {
+                /* a failed count must never break the sidebar */
+            }
+        };
+
+        void check();
+
+        // Any insert/update on this business's requests changes the open count:
+        // a new escalation raises it, resolving one lowers it.
+        const supabase = createBrowserClient();
+        const channel = supabase
+            .channel(`support-alert-${activeBusinessId}`)
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'support_requests',
+                    filter: `business_id=eq.${activeBusinessId}`,
+                },
+                () => { void check(); },
+            )
+            .subscribe();
+
+        const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
+        document.addEventListener('visibilitychange', onVisible);
+
+        const id = setInterval(check, 60_000);
+
+        return () => {
+            active = false;
+            clearInterval(id);
+            document.removeEventListener('visibilitychange', onVisible);
+            void supabase.removeChannel(channel);
+        };
+    }, [activeOrgId, activeBusinessId, pathname]);
+
     const navItems = (activeOrgId && activeBusinessId) ? getNavItems(activeOrgId, activeBusinessId) : [];
     const systemNavItems = (activeOrgId && activeBusinessId) ? getSystemNavItems(activeOrgId, activeBusinessId) : [];
 
@@ -193,16 +249,38 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <SidebarGroupLabel>{c.menuLabel}</SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
-                            {navItems.map((item) => (
-                                <SidebarMenuItem key={item.href}>
-                                    <SidebarMenuButton asChild isActive={pathname === item.href} tooltip={item.name}>
-                                        <Link href={item.href}>
-                                            <item.icon />
-                                            <span>{item.name}</span>
-                                        </Link>
-                                    </SidebarMenuButton>
-                                </SidebarMenuItem>
-                            ))}
+                            {navItems.map((item) => {
+                                // Same treatment as the Settings setup nudge below, in
+                                // red: waiting escalations are a person kept waiting, not
+                                // a configuration reminder. The count lives in the tooltip
+                                // so the item itself stays as quiet as its amber sibling.
+                                const alert = item.name === 'Support' && openSupport > 0;
+                                return (
+                                    <SidebarMenuItem key={item.href}>
+                                        <SidebarMenuButton
+                                            asChild
+                                            isActive={pathname === item.href}
+                                            tooltip={alert
+                                                ? `${openSupport} customer${openSupport > 1 ? 's' : ''} waiting for a callback`
+                                                : item.name}
+                                            className={alert ? 'ring-1 ring-inset ring-red-500/70 text-red-700 dark:text-red-400' : ''}
+                                        >
+                                            <Link href={item.href}>
+                                                <item.icon />
+                                                <span>{item.name}</span>
+                                                {alert && (
+                                                    <>
+                                                        <span className="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-red-500" />
+                                                        <span className="sr-only">
+                                                            {openSupport} support request{openSupport > 1 ? 's' : ''} waiting
+                                                        </span>
+                                                    </>
+                                                )}
+                                            </Link>
+                                        </SidebarMenuButton>
+                                    </SidebarMenuItem>
+                                );
+                            })}
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>

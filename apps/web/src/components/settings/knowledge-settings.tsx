@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-    Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast,
+    Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, Skeleton,
 } from '@repo/ui';
 import { MessagesSquare, Loader2, Plus, Trash2, Pencil, Sparkles } from 'lucide-react';
 import {
@@ -37,7 +37,7 @@ function buildReadyMade(settings: Awaited<ReturnType<typeof getBusinessSettings>
         key: 'payment',
         title: 'What payment methods do you accept?',
         content: settings.jazzcash_number
-            ? 'We accept Cash on Delivery (COD) and JazzCash. For JazzCash, the rider shares the number on delivery.'
+            ? 'We accept Cash on Delivery (COD) and JazzCash'
             : 'We accept Cash on Delivery (COD).',
     });
 
@@ -139,6 +139,15 @@ export function KnowledgeSettings({ orgId, businessId }: { orgId: string; busine
     const existingTitles = new Set(items.map((i) => (i.title ?? '').trim().toLowerCase()));
     const openReadyMade = readyMade.filter((r) => !existingTitles.has(r.title.toLowerCase()));
 
+    if (loading) {
+        return (
+            <Card className="flex min-h-[280px] items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </Card>
+        );
+    }
+
+
     return (
         <Card>
             <CardHeader>
@@ -237,9 +246,7 @@ export function KnowledgeSettings({ orgId, businessId }: { orgId: string; busine
                 </div>
 
                 {/* Saved list */}
-                {loading ? (
-                    <p className="text-sm text-muted-foreground">Loading…</p>
-                ) : items.length === 0 ? (
+                {items.length === 0 ? (
                     <div className="py-6 text-center text-sm text-muted-foreground">
                         No questions added yet. Tap a suggestion above, or write your own.
                     </div>

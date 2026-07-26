@@ -12,7 +12,7 @@ import { startBusinessPhoneVerification } from '@/app/actions/verification';
 import { normalizePhone } from '@/lib/phone';
 import { createBrowserClient } from '@repo/shared';
 import { LOGO_BUCKET } from '@/lib/constants';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, PhoneNumberInput, Switch } from '@repo/ui';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, PhoneNumberInput, Switch, Skeleton } from '@repo/ui';
 import { CreditCard, Loader2, Upload, Trash2, ShieldCheck, Plus, X } from 'lucide-react';
 import { BusinessLogo } from '@/components/business-logo';
 import { toSquareWebp } from '@/lib/image';
@@ -67,8 +67,26 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
         return () => { active = false; };
     }, [orgId, businessId]);
 
+    // "Complete" means it normalises to E.164 — a half-typed number must not
+    // unlock the WhatsApp question.
+    const hasValidSupportNumber = supportPhones.some((p) => Boolean(normalizePhone(p)));
+
+    // `support_whatsapp_enabled` claims "you can also WhatsApp these numbers",
+    // which is nonsense with no number behind it — and the agent reads that flag
+    // to decide whether to say "call or WhatsApp". Drop it the moment the last
+    // valid number goes away.
+    useEffect(() => {
+        if (!hasValidSupportNumber && supportWhatsappEnabled) setSupportWhatsappEnabled(false);
+    }, [hasValidSupportNumber, supportWhatsappEnabled]);
+
     const handleSaveBusiness = async () => {
         if (!found) { toast.error('No business found for this organization.'); return; }
+        // At least one reachable human is required: without it the agent can only
+        // tell a stuck customer "we'll get back to you", with no way to follow up.
+        if (!hasValidSupportNumber) {
+            toast.error('Add at least one support number — customers need a way to reach a human.');
+            return;
+        }
         setBusinessSaving(true);
         try {
             await updateBusinessSettings(orgId, businessId, jazzcashNumber, supportPhones, supportWhatsappEnabled);
@@ -161,6 +179,18 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
         setLogoBusy(false);
     };
 
+    // Until the fetch lands, every field would render at its initial empty value —
+    // a blank business name, no logo, no JazzCash number — which reads as "you
+    // have configured nothing" rather than "still loading". Show the shape of the
+    // card instead.
+    if (businessLoading) {
+        return (
+            <Card className="flex min-h-[280px] items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </Card>
+        );
+    }
+
     return (
         <Card>
             <CardHeader>
@@ -169,8 +199,8 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                     <CardTitle>Business & Payment</CardTitle>
                 </div>
                 <CardDescription>
-                    Your JazzCash number. Drivers see this on their app and read it out to
-                    customers who want to pay online. Cash on delivery needs no setup.
+                    Your JazzCash number. The ordering agent shares it with customers in chat,
+                    and drivers also see it on their app. Cash on delivery needs no setup.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -274,7 +304,7 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                                     value={otpCode}
                                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                     disabled={phoneBusy}
-                                    className="text-center font-semibold tracking-[0.4em] sm:max-w-[10rem]"
+                                    className="text-center font-semibold tracking-[0.4em] sm:max-w-40"
                                 />
                                 <Button type="button" onClick={verifyBusinessPhone} disabled={phoneBusy || otpCode.length < 6}>
                                     {phoneBusy
@@ -307,68 +337,95 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                     </p>
                 </div>
                 <div className="space-y-2">
-                    <Label>Support Numbers</Label>
-                    <p className="text-xs text-muted-foreground">
-                        Up to 2 numbers customers can reach you on. Shown alongside orders.
-                    </p>
-                    <div className="space-y-2" data-testid="support-numbers">
-                        {(supportPhones.length ? supportPhones : ['']).map((value, i) => (
-                            <div key={i} className="flex items-center gap-2">
-                                <div className="flex-1">
-                                    <PhoneNumberInput
-                                        value={value}
-                                        onChange={(next) =>
+                    {/* One number is required — the agent has no way to escalate a
+                        stuck customer without a human to hand them to. */}
+                    <div className="space-y-2">
+                        <Label>
+                            Support Numbers <span className="text-destructive">*</span>
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                            At least one number customers can reach a human on (up to 2). The
+                            ordering agent shares it when an order is placed and when someone
+                            asks for help.
+                        </p>
+                        <div className="space-y-2" data-testid="support-numbers">
+                            {(supportPhones.length ? supportPhones : ['']).map((value, i) => (
+                                <div key={i} className="flex items-center gap-2">
+                                    <div className="flex-1">
+                                        <PhoneNumberInput
+                                            value={value}
+                                            onChange={(next) =>
+                                                setSupportPhones((prev) => {
+                                                    const base = prev.length ? [...prev] : [''];
+                                                    base[i] = next ?? '';
+                                                    return base;
+                                                })
+                                            }
+                                            disabled={businessLoading || businessSaving}
+                                        />
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() =>
                                             setSupportPhones((prev) => {
                                                 const base = prev.length ? [...prev] : [''];
-                                                base[i] = next ?? '';
+                                                base.splice(i, 1);
                                                 return base;
                                             })
                                         }
                                         disabled={businessLoading || businessSaving}
-                                    />
+                                        className="text-destructive hover:text-destructive"
+                                        aria-label="Remove support number"
+                                    >
+                                        <X className="h-4 w-4" />
+                                    </Button>
                                 </div>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() =>
-                                        setSupportPhones((prev) => {
-                                            const base = prev.length ? [...prev] : [''];
-                                            base.splice(i, 1);
-                                            return base;
-                                        })
-                                    }
+                            ))}
+                        </div>
+                        {supportPhones.length < 2 && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setSupportPhones((prev) => [...prev, ''])}
+                                disabled={businessLoading || businessSaving}
+                            >
+                                <Plus className="mr-2 h-4 w-4" /> Add another number
+                            </Button>
+                        )}
+
+                        {/* Stage 3 — only once a number is actually complete. Asking
+                            "is it on WhatsApp?" before there is a number to answer for
+                            is a question with no subject. */}
+                        {hasValidSupportNumber && (
+                            <div className="flex items-center gap-2 pt-2">
+                                <Switch
+                                    id="support-whatsapp"
+                                    checked={supportWhatsappEnabled}
+                                    onCheckedChange={setSupportWhatsappEnabled}
                                     disabled={businessLoading || businessSaving}
-                                    className="text-destructive hover:text-destructive"
-                                    aria-label="Remove support number"
-                                >
-                                    <X className="h-4 w-4" />
-                                </Button>
+                                />
+                                <Label htmlFor="support-whatsapp">
+                                    {supportPhones.filter((p) => normalizePhone(p)).length > 1
+                                        ? 'These numbers are reachable on WhatsApp too'
+                                        : 'This number is reachable on WhatsApp too'}
+                                </Label>
                             </div>
-                        ))}
-                    </div>
-                    {supportPhones.length < 2 && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSupportPhones((prev) => [...prev, ''])}
-                            disabled={businessLoading || businessSaving}
-                        >
-                            <Plus className="mr-2 h-4 w-4" /> Add another number
-                        </Button>
-                    )}
-                    <div className="flex items-center gap-2 pt-2">
-                        <Switch
-                            id="support-whatsapp"
-                            checked={supportWhatsappEnabled}
-                            onCheckedChange={setSupportWhatsappEnabled}
-                            disabled={businessLoading || businessSaving}
-                        />
-                        <Label htmlFor="support-whatsapp">Support numbers are reachable on WhatsApp</Label>
+                        )}
+
+                        {!hasValidSupportNumber && (
+                            <p className="text-xs text-destructive">
+                                A support number is required before you can save.
+                            </p>
+                        )}
                     </div>
                 </div>
-                <Button onClick={handleSaveBusiness} disabled={businessSaving || businessLoading || !found}>
+                <Button
+                    onClick={handleSaveBusiness}
+                    disabled={businessSaving || businessLoading || !found || !hasValidSupportNumber}
+                >
                     {businessSaving
                         ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</>
                         : 'Save Settings'

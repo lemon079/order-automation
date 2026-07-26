@@ -47,6 +47,7 @@ const profile = {
   type: 'restaurant',
   tone: 'casual',
   jazzcash_available: true,
+  jazzcash_number: '+923001234567',
   support_phones: ['+923001112222'],
   support_whatsapp_enabled: true,
   address: 'Gulberg, Lahore',
@@ -67,6 +68,7 @@ ok('requires exact catalog name in create_draft_order', has('EXACTLY as `search_
 ok('lists Roman Urdu affirmations', has('theek hai') && has('kar do') && has('ji haan'));
 ok('treats bare "acha" as acknowledgement, not confirmation', has('ACKNOWLEDGEMENT, not a confirmation'));
 ok('requires English knowledge-base queries', has('Pass the query in English'));
+ok('business-profile numbers beat knowledge results', has('Phone numbers are NOT taken from knowledge'));
 ok('lists Roman Urdu escalation cues', has('samajh nahi aa raha') && has('baat karwao'));
 ok('keeps tool calls in English', has('Every tool call stays in English'));
 

@@ -8,6 +8,8 @@
         ".": "./src/index.ts",
         "./auth": "./src/auth-context.tsx",
         "./geo": "./src/geo/index.ts",
+        "./datetime": "./src/datetime/index.ts",
+        "./phone": "./src/phone/index.ts",
         "./schemas": "./src/schemas/index.ts",
         "./supabase": "./src/supabase/index.ts",
         "./supabase/server": "./src/supabase/server.ts",

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { createBrowserClient } from '@repo/shared';
+import { createBrowserClient } from '@repo/shared/supabase';
 import type { User } from '@supabase/supabase-js';
 
 interface AuthContextType {

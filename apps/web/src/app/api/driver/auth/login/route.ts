@@ -1,27 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import bcrypt from "bcryptjs";
 import { signDriverToken } from "@/lib/auth/driver-jwt";
+import {
+  findActiveDriverByPhone,
+  isThrottled,
+  recordAttempt,
+  clearAttempts,
+} from "@/lib/auth/driver-auth";
 
-// Best-effort brute-force throttle for the 4-digit PIN (only 10k combinations).
-// Keyed by phone (the attack target) with a generous threshold so a driver
-// fat-fingering their PIN is never locked out. In-process only — defense in
-// depth, not a hard guarantee across serverless instances.
-const MAX_FAILS = 10;
-const WINDOW_MS = 15 * 60 * 1000;
-const _attempts = new Map<string, { count: number; first: number }>();
-
-function isThrottled(key: string): boolean {
-  const rec = _attempts.get(key);
-  if (!rec) return false;
-  if (Date.now() - rec.first > WINDOW_MS) { _attempts.delete(key); return false; }
-  return rec.count >= MAX_FAILS;
-}
-function recordFail(key: string): void {
-  const rec = _attempts.get(key);
-  if (!rec || Date.now() - rec.first > WINDOW_MS) _attempts.set(key, { count: 1, first: Date.now() });
-  else rec.count++;
-}
+// The brute-force throttle and the driver lookup now live in lib/auth/driver-auth
+// so the PIN-reset routes share them — in particular, a successful reset must be
+// able to clear this counter, or a locked-out driver cannot use their new PIN.
 
 export async function POST(request: NextRequest) {
   try {
@@ -35,43 +24,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (isThrottled(phone_number)) {
+    if (isThrottled("pin", phone_number)) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes and try again." },
         { status: 429 },
       );
     }
 
-    const supabase = createServiceRoleClient();
-
-    // Query driver by phone number
-    let { data: driver, error } = await supabase
-      .from("drivers")
-      .select("*")
-      .eq("phone_number", phone_number)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    // Fallback: Query by WhatsApp number
-    if (!driver && !error) {
-      const { data: wsDriver, error: wsError } = await supabase
-        .from("drivers")
-        .select("*")
-        .eq("whatsapp_number", phone_number)
-        .eq("is_active", true)
-        .maybeSingle();
-      
-      driver = wsDriver;
-      error = wsError;
-    }
-
-    if (error) {
-      console.error("[Driver Login] Database error:", error);
-      return NextResponse.json(
-        { error: "Internal database error" },
-        { status: 500 },
-      );
-    }
+    const driver = await findActiveDriverByPhone(phone_number);
 
     if (!driver) {
       return NextResponse.json(
@@ -90,7 +50,7 @@ export async function POST(request: NextRequest) {
     // Verify 4-digit PIN against bcrypt hash
     const isPinValid = bcrypt.compareSync(pin, driver.pin_hash);
     if (!isPinValid) {
-      recordFail(phone_number);
+      recordAttempt("pin", phone_number);
       return NextResponse.json(
         { error: "Invalid PIN code" },
         { status: 401 },
@@ -98,7 +58,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Successful login clears the failure counter.
-    _attempts.delete(phone_number);
+    clearAttempts("pin", phone_number);
 
     // Sign the driver JWT token
     const token = await signDriverToken({
