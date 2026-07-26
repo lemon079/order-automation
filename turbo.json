@@ -6,20 +6,36 @@
         "^build"
       ],
       "env": [
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
         "SUPABASE_URL",
         "SUPABASE_SERVICE_KEY",
         "DATABASE_URL",
-        "DRIVER_JWT_SECRET",
+
+        "AGENT_MODEL_PROVIDER",
+        "GOOGLE_API_KEY",
+        "GEMINI_MODEL",
+        "OLLAMA_MODEL",
+        "OLLAMA_BASE_URL",
+
         "TWILIO_ACCOUNT_SID",
         "TWILIO_AUTH_TOKEN",
         "TWILIO_WHATSAPP_NUMBER",
         "TWILIO_WEBHOOK_URL",
-        "GOOGLE_API_KEY",
-        "SUPABASE_SMTP_USERNAME",
-        "SUPABASE_SMTP_PASSWORD",
-        "NEXT_PUBLIC_SUPABASE_URL",
-        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-        "NEXT_PUBLIC_API_URL"
+        "TWILIO_VERIFY_SERVICE_SID",
+
+        "DRIVER_JWT_SECRET",
+        "CRON_SECRET",
+
+        "GOOGLE_MAPS_API_KEY",
+        "GOOGLE_GEOCODING_API_KEY",
+        "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+
+        "NEXT_PUBLIC_API_URL",
+        "EXPO_PUBLIC_API_URL",
+
+        "SKIP_PHONE_VERIFICATION",
+        "TWILIO_SKIP_SIGNATURE_VALIDATION"
       ],
       "outputs": [
         ".next/**",
