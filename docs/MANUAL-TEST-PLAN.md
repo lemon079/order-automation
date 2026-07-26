@@ -41,8 +41,8 @@ actually saw — "didn't work" is not reportable.
 | A9 | Sign out | menu → sign out | back to `/signin`; pressing Back does **not** restore the dashboard | 🔴 | |
 | A10 | Onboarding — new user | sign up fresh, no org | forced into `/onboarding` | 🟠 | |
 | A11 | Onboarding — bad phone | `03001` then Send OTP | rejected client-side, no OTP sent | 🟠 | |
-| A12 | Onboarding — OTP | valid PK number → Send OTP | OTP panel appears (dev bypass accepts any 6 digits when `SKIP_PHONE_VERIFICATION=true`) | 🔴 | |
-| A13 | Onboarding — wrong OTP | enter `000000` with a real Verify service | rejected; org **not** created | 🔴 | |
+| A12 | Onboarding — OTP | valid PK number → Send OTP | OTP panel appears; **any 6 digits is accepted** — `SKIP_PHONE_VERIFICATION=true` is the standing configuration because Twilio will not deliver SMS to Pakistan on this account. A real code cannot be tested here | 🔴 | |
+| A13 | Onboarding — wrong OTP | enter `12345` (5 digits) | rejected; org **not** created. With the bypass on, only *malformed* codes are refused — a real 6-digit rejection needs live SMS, which is unavailable in this region | 🟠 | |
 | A14 | Onboarding — completes | correct code → add a driver → finish | org + business created, `phone_verified = true`, lands on dashboard | 🔴 | |
 | A15 | Business picker | user in ≥2 businesses | both listed; selecting one opens **that** business's dashboard | 🟠 | |
 
@@ -260,7 +260,7 @@ actually saw — "didn't work" is not reportable.
 | V23 | Old PIN dies | after V22, try the old PIN | rejected | 🔴 | |
 | V24 | Mismatched PINs | type two different new PINs | blocked before any request | 🟠 | |
 | V25 | Bad PIN format | enter 3 digits | cannot submit | 🟠 | |
-| V26 | Wrong code | enter `000000` (with a real Verify service) | generic "code is not valid"; PIN unchanged | 🔴 | |
+| V26 | Wrong code | enter `12345` (malformed) | generic "code is not valid"; PIN unchanged. A genuine wrong-code rejection needs live SMS (unavailable for Pakistan on this Twilio account) | 🟠 | |
 | V27 | Code is single-use | reuse a code that already worked | rejected | 🟠 | |
 | V28 | OTP send throttle | request a code 4× quickly | 4th returns "Too many codes requested" | 🟠 | |
 | V29 | **Reset clears a lockout** | fail login 10× (locked out), then reset the PIN | can sign in immediately with the new PIN — not still locked | 🔴 | |
