@@ -44,16 +44,35 @@ export async function updateSession(request: NextRequest) {
     "/forgot-password",
     "/reset-password",
   ];
+  // Routes authenticated by something other than a browser session, so the
+  // session middleware must not intercept them. Each enforces its own gate:
+  // /api/driver checks its JWT, /api/v1/webhook validates the Twilio
+  // signature, /api/cron requires a bearer CRON_SECRET, and /api/health is
+  // deliberately open.
+  //
+  // /api/cron was missing here, which redirected an unauthenticated GET to
+  // /signin with a 307 before the route's own secret check could run. An
+  // external scheduler holding a valid token was therefore turned away and
+  // CRON_SECRET gated nothing. Offer expiry did not actually stall, because
+  // the pg_cron job sweeps inside Postgres — which is exactly why this could
+  // sit unnoticed.
   const publicApiPrefixes = [
     "/api/driver",
     "/api/health",
     "/api/v1/webhook",
+    "/api/cron",
   ];
 
   const pathname = request.nextUrl.pathname;
   const isPublicPath = publicPaths.some((path) => pathname === path);
-  const isPublicApi = publicApiPrefixes.some((prefix) =>
-    pathname.startsWith(prefix),
+  // Match whole path segments, not raw string prefixes. A bare startsWith let
+  // "/api/drivers" — the session-authenticated admin route — match the
+  // "/api/driver" entry meant for the driver app, so the middleware waved it
+  // through. That route checks its own session and returned 401 regardless, but
+  // it meant the middleware was protecting nothing there, and any future
+  // /api/driver* route that forgot its own check would have been open.
+  const isPublicApi = publicApiPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 
   // 1. Redirect unauthenticated users to signin
