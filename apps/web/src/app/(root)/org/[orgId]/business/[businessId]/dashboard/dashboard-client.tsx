@@ -927,10 +927,10 @@ function OrderCard({
 
   const itemsSummary = Array.isArray(order.items)
     ? order.items
-        .slice(0, 2)
-        .map((item: OrderItem) => `${item.quantity}x ${item.name}`)
-        .join(", ") +
-      (order.items.length > 2 ? ` +${order.items.length - 2}` : "")
+      .slice(0, 2)
+      .map((item: OrderItem) => `${item.quantity}x ${item.name}`)
+      .join(", ") +
+    (order.items.length > 2 ? ` +${order.items.length - 2}` : "")
     : "";
 
   // Use the left border for a subtle pop, but apply the background classes as requested
@@ -972,7 +972,7 @@ function OrderCard({
         </div>
 
         {/* Items summary — drop-off, on one muted line. */}
-        <p className="text-xs text-muted-foreground break-words line-clamp-2">
+        <p className="text-xs text-muted-foreground wrap-break-word line-clamp-2">
           {itemsSummary && <span className="font-medium text-foreground">{itemsSummary}</span>}
           {itemsSummary && order.dropoff_address ? " — " : ""}
           {order.dropoff_address}
@@ -982,11 +982,10 @@ function OrderCard({
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <Badge
               variant="secondary"
-              className={`text-[10px] font-semibold px-1.5 py-0.5 shrink-0 ${
-                order.payment_method === "jazzcash"
+              className={`text-[10px] font-semibold px-1.5 py-0.5 shrink-0 ${order.payment_method === "jazzcash"
                   ? "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
                   : "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-              }`}
+                }`}
             >
               {order.payment_method === "jazzcash" ? "JazzCash" : "COD"}
             </Badge>
@@ -1020,7 +1019,15 @@ function OrderCard({
           className="mt-4 pt-2 border-t flex flex-wrap gap-1.5 justify-end"
           onClick={(e) => e.stopPropagation()} // Prevent card click opening sheet
         >
-          {order.status === "pending" && (
+          {/* Gated on the state machine, not on a hardcoded status. The button
+              previously required `status === "pending"`, which silently excluded
+              `needs_attention` — the status an order lands in when the offer
+              cascade runs out of drivers. Those orders sit in this very column
+              (see COLUMN_FOR_STATUS) badged "All Drivers Declined", so the owner
+              could see the problem but had no way to fix it. Asking the state
+              machine keeps the button and the API's own rule from drifting
+              apart. */}
+          {canTransitionTo(order.status as OrderStatus, "assigned") && (
             drivers.length === 0 ? (
               // Opening a dropdown onto an empty list tells the user nothing.
               // Say why the action is unavailable instead.
@@ -1036,7 +1043,14 @@ function OrderCard({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" disabled={isProcessing} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
-                    {isProcessing ? "Processing..." : "Assign Driver"}
+                    {isProcessing
+                      ? "Processing..."
+                      /* After the cascade has already failed, "Assign Driver"
+                         reads like the automatic attempt that just didn't work.
+                         Name it for what it is. */
+                      : order.status === "needs_attention"
+                        ? "Assign Manually"
+                        : "Assign Driver"}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-[220px] overflow-y-auto">
