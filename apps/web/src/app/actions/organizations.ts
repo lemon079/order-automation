@@ -7,7 +7,15 @@ import {
 import { revalidatePath } from "next/cache";
 import { ROUTES } from "@/lib/constants";
 import { friendlyError } from "@/lib/errors";
+import { normalizePhone } from "@/lib/phone";
+import { checkPhoneVerification } from "@/lib/twilio-verify";
 import { ApiResponse } from "@repo/shared";
+
+export interface OrganizationBusiness {
+  id: string;
+  name: string;
+  logo_url: string | null;
+}
 
 export interface Organization {
   id: string;
@@ -15,6 +23,7 @@ export interface Organization {
   slug: string;
   logo_url: string | null;
   created_at: string;
+  businesses?: OrganizationBusiness[] | null;
 }
 
 export interface OrganizationMember {
@@ -34,7 +43,12 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
         name,
         slug,
         logo_url,
-        created_at
+        created_at,
+        businesses (
+          id,
+          name,
+          logo_url
+        )
       )
     `);
 
@@ -48,7 +62,11 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
 
 export async function createOrganization(
   name: string,
-): Promise<ApiResponse<{ orgId: string }>> {
+  phone?: string,
+  address?: string,
+  businessType?: string,
+  verificationCode?: string
+): Promise<ApiResponse<{ orgId: string; businessId: string }>> {
   // Verify the caller is authenticated using the cookie-based client
   const authClient = await createClient();
   const {
@@ -64,6 +82,37 @@ export async function createOrganization(
     };
   }
 
+  // The business phone is proven twice here: it must be well-formed AND the
+  // caller must present a one-time code that Twilio Verify still considers valid
+  // for that number. The check is done server-side and consumes the single-use
+  // code, so a client cannot write a "verified" number it never confirmed. A
+  // blank phone is allowed (it can be added + verified later in Settings).
+  let normalizedPhone: string | undefined;
+  let phoneVerified = false;
+  if (phone && phone.trim()) {
+    const e164 = normalizePhone(phone);
+    if (!e164) {
+      return {
+        status: 400,
+        data: null,
+        message: "That phone number doesn't look right. Use a format like +92 300 1234567.",
+      };
+    }
+
+    if (!verificationCode) {
+      return { status: 400, data: null, message: "Phone verification is required." };
+    }
+    phoneVerified = await checkPhoneVerification(e164, verificationCode);
+    if (!phoneVerified) {
+      return {
+        status: 400,
+        data: null,
+        message: "That verification code is incorrect or has expired. Please try again.",
+      };
+    }
+    normalizedPhone = e164;
+  }
+
   // Use the service-role client for the actual DB writes so RLS doesn't
   // block the INSERT on `organizations` before the membership row exists.
   const supabase = createServiceRoleClient();
@@ -75,7 +124,10 @@ export async function createOrganization(
     .eq("user_id", user.id);
 
   const alreadyExists = existingOrgs?.some(
-    (m: any) => m.organizations?.name?.toLowerCase() === name.toLowerCase(),
+    (m: { organizations: { name: string } | null | { name: string }[] }) => {
+      const orgName = Array.isArray(m.organizations) ? m.organizations[0]?.name : m.organizations?.name;
+      return orgName?.toLowerCase() === name.toLowerCase();
+    }
   );
 
   if (alreadyExists) {
@@ -143,13 +195,17 @@ export async function createOrganization(
     };
   }
 
-  const { error: businessError } = await supabase.from("businesses").insert({
+  const { data: businessData, error: businessError } = await supabase.from("businesses").insert({
     organization_id: finalOrg!.id,
     name,
+    phone: normalizedPhone,
+    phone_verified: phoneVerified,
+    address,
+    business_type: businessType || "general",
     twilio_number: `whatsapp:+pending-${finalOrg!.id.replace(/-/g, "").slice(0, 12)}`,
-  });
+  }).select("id").single();
 
-  if (businessError) {
+  if (businessError || !businessData) {
     await supabase
       .from("organization_members")
       .delete()
@@ -162,10 +218,13 @@ export async function createOrganization(
     };
   }
 
-  revalidatePath(ROUTES.dashboard(finalOrg!.id));
+  revalidatePath(ROUTES.dashboard(finalOrg!.id, businessData.id));
   return {
     status: 200,
-    data: { orgId: finalOrg!.id },
-    message: "Business created successfully.",
+    data: {
+      orgId: finalOrg!.id,
+      businessId: businessData.id,
+    },
+    message: "Organization created successfully",
   };
 }

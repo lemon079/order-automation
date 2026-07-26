@@ -3,11 +3,11 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useRouter, useParams, usePathname } from 'next/navigation';
 import { getUserOrganizations, type Organization, type OrganizationMember } from '@/app/actions/organizations';
-import { ROUTES } from '@/lib/constants';
 
 interface OrganizationContextValue {
     orgs: OrganizationMember[];
     activeOrg: Organization | null;
+    activeBusinessId: string | null;
     userRole: 'owner' | 'admin' | 'member' | null;
     isLoading: boolean;
     switchOrg: (orgId: string) => void;
@@ -16,6 +16,7 @@ interface OrganizationContextValue {
 const OrganizationContext = createContext<OrganizationContextValue>({
     orgs: [],
     activeOrg: null,
+    activeBusinessId: null,
     userRole: null,
     isLoading: true,
     switchOrg: () => { },
@@ -29,6 +30,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     const [isLoading, setIsLoading] = useState(true);
 
     const activeOrgId = params?.orgId as string | undefined;
+    const activeBusinessId = params?.businessId as string | undefined;
 
     useEffect(() => {
         (async () => {
@@ -46,36 +48,70 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
                 const stored = typeof window !== 'undefined' ? localStorage.getItem('lastActiveOrg') : null;
                 const valid = stored && members.some(m => m.organization_id === stored);
                 const chosen = valid ? stored : members[0].organization_id;
-                // Redirect to the dashboard of the chosen org
-                router.replace(`/org/${chosen}/dashboard`);
-                return;
-            } else {
-                // Valid route with orgId -> store it as lastActiveOrg
-                const isMember = members.some(m => m.organization_id === activeOrgId);
-                if (!isMember) {
+                
+                const chosenMember = members.find(m => m.organization_id === chosen);
+                const businesses = chosenMember?.organizations.businesses;
+                const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : null;
+
+                if (!businessId) {
                     router.replace('/onboarding');
                     return;
                 }
 
+                // Redirect to the dashboard of the chosen org
+                if (typeof window !== 'undefined') {
+                    document.cookie = `lastActiveOrg=${chosen}; path=/; max-age=31536000; SameSite=Lax`;
+                }
+                router.replace(`/org/${chosen}/business/${businessId}/dashboard`);
+                return;
+            } else {
+                if (activeOrgId && activeBusinessId && !pathname.includes('settings')) {
+                    const isValidOrg = members.some(m => m.organization_id === activeOrgId);
+                    if (!isValidOrg) {
+                        const firstValid = members[0];
+                        const businesses = firstValid.organizations.businesses;
+                        const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : null;
+                        if (businessId) {
+                            router.replace(`/org/${firstValid.organization_id}/business/${businessId}/dashboard`);
+                        } else {
+                            router.replace('/onboarding');
+                        }
+                    }
+                }
                 if (typeof window !== 'undefined') {
                     localStorage.setItem('lastActiveOrg', activeOrgId);
+                    document.cookie = `lastActiveOrg=${activeOrgId}; path=/; max-age=31536000; SameSite=Lax`;
                 }
             }
 
             setIsLoading(false);
         })();
-    }, [router, activeOrgId]);
+    }, [router, activeOrgId, activeBusinessId, pathname]);
 
     const switchOrg = (orgId: string) => {
-        if (typeof window !== 'undefined') localStorage.setItem('lastActiveOrg', orgId);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('lastActiveOrg', orgId);
+            document.cookie = `lastActiveOrg=${orgId}; path=/; max-age=31536000; SameSite=Lax`;
+        }
 
-        // Swap out the current orgId in the path for the new one
-        if (activeOrgId && pathname) {
-            const newPath = pathname.replace(`/org/${activeOrgId}`, `/org/${orgId}`);
+        const chosenMember = orgs.find(m => m.organization_id === orgId);
+        const businesses = chosenMember?.organizations.businesses;
+        const businessId = Array.isArray(businesses) && businesses.length > 0 ? businesses[0].id : null;
+
+        if (!businessId) {
+            router.push('/onboarding');
+            return;
+        }
+
+        // Swap out the current orgId and businessId in the path for the new ones
+        if (activeOrgId && activeBusinessId && pathname) {
+            const newPath = pathname
+                .replace(`/org/${activeOrgId}`, `/org/${orgId}`)
+                .replace(`/business/${activeBusinessId}`, `/business/${businessId}`);
             router.push(newPath);
             router.refresh(); // Ensure server components re-fetch for the new org
         } else {
-            router.push(`/org/${orgId}/dashboard`);
+            router.push(`/org/${orgId}/business/${businessId}/dashboard`);
             router.refresh();
         }
     };
@@ -85,7 +121,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     const userRole = activeMember?.role ?? null;
 
     return (
-        <OrganizationContext.Provider value={{ orgs, activeOrg, userRole, isLoading, switchOrg }}>
+        <OrganizationContext.Provider value={{ orgs, activeOrg, activeBusinessId: activeBusinessId || null, userRole, isLoading, switchOrg }}>
             {children}
         </OrganizationContext.Provider>
     );

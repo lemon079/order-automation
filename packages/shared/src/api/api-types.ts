@@ -17,6 +17,7 @@ import type {
 export interface GetOrdersParams {
   orgId?: string;
   status?: OrderStatus;
+  date?: string;
   limit?: number;
   offset?: number;
 }
@@ -28,7 +29,10 @@ export interface GetOrdersResponse {
   offset: number;
 }
 
-export interface CreateOrderRequest extends CreateOrderInput {}
+export interface CreateOrderRequest extends CreateOrderInput {
+  orgId?: string;
+  business_id?: string;
+}
 
 export interface CreateOrderResponse extends Order {}
 

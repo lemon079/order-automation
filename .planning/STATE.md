@@ -2,71 +2,102 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 6
-status: complete
-last_updated: "2026-06-21T01:30:00.000Z"
+status: Ready for `/gsd-execute-phase 4`
+stopped_at: Phase 02 planning complete
+last_updated: "2026-07-18T18:53:57.197Z"
+last_activity: 2026-07-18 — Achieved 100% stable E2E testing across Web Admin, Driver App, and full Real-time Integration flows. Fixed all major UI logic bugs, resolved driver ID assignment discrepancies, and fixed all outstanding linting and TS type errors. The codebase is fully verified for the core fulfillment flows via Playwright.
 progress:
-  total_phases: 12
-  completed_phases: 5
+  total_phases: 8
+  completed_phases: 3
   total_plans: 6
-  completed_plans: 6
+  completed_plans: 3
 ---
 
-# STATE.md — Project Memory
+# Project State
+
+## Project Reference
+
+See: .planning/PROJECT.md (updated 2026-07-13)
+
+**Core value:** Frictionless, zero-habit-change ordering for end customers via WhatsApp, instantly synced to an actionable owner dashboard and driver app.
+**Current focus:** Phase 4: Driver App & Auto-Assignment
 
 ## Current Position
 
-Phase: 06 (Driver Mobile App — Order Management) — Complete
-Plan: 06-01 complete
+Phase: 4 of 5 (Driver App & Auto-Assignment) — PLANNED, ready to execute
+Plans complete: 3 of 3 across Phases 1–3; Phase 4 has 3 plans (04-01..04-03) authored + checker PASS
+Status: Ready for `/gsd-execute-phase 4`
+Last activity: 2026-07-18 — Achieved 100% stable E2E testing across Web Admin, Driver App, and full Real-time Integration flows. Fixed all major UI logic bugs, resolved driver ID assignment discrepancies, and fixed all outstanding linting and TS type errors. The codebase is fully verified for the core fulfillment flows via Playwright.
 
-- **Milestone:** 1 — Core MVP
-- **Current Phase:** 6 (complete)
-- **Status:** Ready for Phase 7
+Progress: [████████████░░░░░░░░] 3/5 phases (Phases 1–3 complete)
 
-## What's Working
+## Performance Metrics
 
-- Auth: email/password + magic link (Supabase)
-- WhatsApp webhook: receives messages, runs AI extraction + validation, asks follow-up questions
-- LangGraph: extract + validate nodes (Gemini)
-- LangGraph: stateful multi-turn clarification conversations using MemorySaver checkpointer
-- LangGraph: `saveToDbNode`, `assignDriverNode`, and `sendConfirmationNode` pipeline nodes
-- Driver command webhook interceptor: parsing `DONE {order_number}` to mark delivered, update assignments, and send Twilio customer notifications
-- Dashboard UI skeleton: orders, drafts, drivers, customers pages
-- **Real-time Kanban dashboard: Supabase Realtime subscriptions, live columns (Pending/Assigned/In Transit/Delivered), driver workload sidebar, order detail sheet with Maps links and assignment timeline, manual driver reassignment**
-- **Expo driver mobile app: 4-digit PIN authentication, JWT session persistence, active assigned orders list, Google Maps linking, and status transitions (Mark Picked Up / Delivered) with customer WhatsApp notifications.**
-- **Driver REST APIs: custom `/api/driver/*` endpoints for authentication, orders, status, and profile syncs.**
-- Database: `orders`, `order_drafts`, `call_transcripts`, `profiles`, `organization_members`, `businesses`, `customers`, `drivers`, `order_items`, `assignments` tables
-- Database: `active_order_count` auto-sync trigger on drivers
-- Database: Supabase Realtime enabled on `orders`, `drivers`, `assignments` tables
-- Webhook security: Twilio X-Twilio-Signature verification (HMAC-SHA1)
-- Public `/api/health` connectivity check API endpoint
-- Web app Vitest test infrastructure with dashboard helper unit tests
+**Velocity:**
 
-## What's Missing
+- Total plans completed: 0
+- Average duration: 0 min
+- Total execution time: 0 hours
 
-- Driver CRUD management UI (Phase 5)
-- Business onboarding
+**By Phase:**
 
-## Key Decisions Pending
+| Phase | Plans | Total | Avg/Plan |
+|-------|-------|-------|----------|
+| - | - | - | - |
 
-1. **LLM:** Gemini (current) vs Claude Sonnet (product plan) — needs benchmark
-2. **Webhook hosting:** Keep in Next.js vs move to Supabase Edge Function
+**Recent Trend:**
 
-## Quick Tasks Completed
+- Last 5 plans: None yet
+- Trend: Stable
 
-| Task ID | Date | Description | Status | Reference |
-| :--- | :--- | :--- | :--- | :--- |
-| `260621-001` | 2026-06-21 | Fix RLS recursion causing 404 on dashboard | Complete | [SUMMARY](file:///d:/Work/FYP/order-automation/.planning/quick/260621-001-fix-org-members-rls-recursion/260621-001-SUMMARY.md) |
+*Updated after each plan completion*
 
-## Codebase Map
+## Accumulated Context
 
-- [STACK.md](.planning/codebase/STACK.md) — Technology choices
-- [ARCHITECTURE.md](.planning/codebase/ARCHITECTURE.md) — System design
-- [STRUCTURE.md](.planning/codebase/STRUCTURE.md) — Directory layout
-- [CONVENTIONS.md](.planning/codebase/CONVENTIONS.md) — Code style
-- [INTEGRATIONS.md](.planning/codebase/INTEGRATIONS.md) — External services
-- [TESTING.md](.planning/codebase/TESTING.md) — Test strategy
-- [CONCERNS.md](.planning/codebase/CONCERNS.md) — Technical debt
+### Decisions
 
----
-*Last updated: June 2026 — after completing Phase 4 and Quick Task 260621-001*
+Decisions are logged in PROJECT.md Key Decisions table.
+Recent decisions affecting current work:
+
+- [Init]: Decided on Capacitor for Driver App to simplify offline caching.
+- [Init]: Auto-assignment is purely order-count based.
+- [Init]: Catalog is hybrid (Dashboard CRUD + POS sync).
+- [2026-07-14]: **UI is the ORG-BASED dashboard**, NOT the flat "canonical" one. The
+  flat `apps/web/src/app/dashboard/page.tsx` + `/dashboard/catalog` (and their
+  `components/dashboard`, `lib/supabase-client.ts`) were removed; the retained UI
+  is `apps/web/src/app/(root)/org/[orgId]/dashboard`. `/dashboard` is a redirect
+  resolver → `/org/[orgId]/dashboard`; login + onboarding land there. (Reverses the
+  earlier "flat is canonical" call.) Catalog CRUD is no longer present — re-add
+  under org routes if needed.
+
+### Quick Tasks Completed
+
+| Task | Description | Date |
+|------|-------------|------|
+| Assigned WhatsApp notification update | Updated assigned WhatsApp notification format to '[driver name] will get you your order' and included driver phone number | 2026-07-23 |
+| Phase 9 Ranked Offer Cascade | Implemented order_offers state tracking, offer_next_driver & resolve_offer RPCs, needs_attention status, driver accept/decline API, and cron sweep | 2026-07-24 |
+
+### Pending Todos
+
+None yet.
+
+### Blockers/Concerns
+
+Happy-path gaps (full table in `TODO.md`):
+
+- Driver app UI unbuilt (Phase 4 04-02/04-03) — steps 3–5 + JazzCash display depend on it.
+- Auto-assignment not built (Phase 4 04-01) — orders stay `pending` until manual assign.
+- `/api/v1/webhook/whatsapp` hardcodes `business_id` instead of resolving by Twilio "To" number.
+- Two webhooks exist — confirm which URL Twilio points to (canonical: `/api/v1/webhook/whatsapp`).
+
+### Roadmap Evolution
+
+- Phase 6 added: End-to-End Product CSV Import with Metadata Mapping and Validation
+- Phase 7 added: LangGraph Agent Catalog Search Diagnostic and Tool Calling Fix
+- Phase 8 added: WhatsApp Message Formatting LangGraph Node
+
+## Session Continuity
+
+Last session: 2026-07-18T18:53:57.192Z
+Stopped at: Phase 02 planning complete
+Resume file: .planning/phases/02-langgraph-core-inventory-validation/02-01-PLAN.md

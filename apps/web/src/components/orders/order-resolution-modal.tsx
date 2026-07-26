@@ -51,7 +51,6 @@ export function OrderResolutionModal({
     const [status, setStatus] = useState<WorkflowStatus>('idle');
     const [stepResults, setStepResults] = useState<StepResult[]>([]);
     const [error, setError] = useState<string | null>(null);
-    const [isProcessing, setIsProcessing] = useState(false);
 
     const progress = status === 'completed'
         ? 100
@@ -62,7 +61,6 @@ export function OrderResolutionModal({
     const startResolution = useCallback(async () => {
         if (orders.length === 0) return;
 
-        setIsProcessing(true);
         setStatus('running');
         setError(null);
         setStepResults([]);
@@ -117,7 +115,7 @@ export function OrderResolutionModal({
             setError(err instanceof Error ? err.message : 'An error occurred');
             setStatus('error');
         } finally {
-            setIsProcessing(false);
+            // Processing finished
         }
     }, [orders]);
 
@@ -126,7 +124,6 @@ export function OrderResolutionModal({
         setStatus('idle');
         setStepResults([]);
         setError(null);
-        setIsProcessing(false);
     }, []);
 
     const handleClose = useCallback(() => {
@@ -178,7 +175,7 @@ export function OrderResolutionModal({
                     {/* Error message */}
                     {error && (
                         <div className="mt-4 p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-2 text-red-700 dark:text-red-400">
-                            <XCircle className="h-5 w-5 flex-shrink-0" />
+                            <XCircle className="h-5 w-5 shrink-0" />
                             <span className="text-sm">{error}</span>
                         </div>
                     )}
@@ -186,7 +183,7 @@ export function OrderResolutionModal({
                     {/* Success message */}
                     {status === 'completed' && (
                         <div className="mt-4 p-3 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-2 text-green-700 dark:text-green-400">
-                            <CheckCircle2 className="h-5 w-5 flex-shrink-0" />
+                            <CheckCircle2 className="h-5 w-5 shrink-0" />
                             <span className="text-sm">Order successfully dispatched! Driver is on the way.</span>
                         </div>
                     )}

@@ -1,49 +1,62 @@
 {
-    "$schema": "https://turbo.build/schema.json",
-    "tasks": {
-        "build": {
-            "dependsOn": [
-                "^build"
-            ],
-            "env": [
-                "SUPABASE_URL",
-                "SUPABASE_SERVICE_KEY",
-                "DATABASE_URL",
-                "GOOGLE_API_KEY",
-                "SUPABASE_SMTP_USERNAME",
-                "SUPABASE_SMTP_PASSWORD",
-                "NEXT_PUBLIC_SUPABASE_URL",
-                "NEXT_PUBLIC_SUPABASE_ANON_KEY"
-            ],
-            "outputs": [
-                ".next/**",
-                "!.next/cache/**",
-                "dist/**",
-                "android/**",
-                "ios/**"
-            ]
-        },
-        "dev": {
-            "cache": false,
-            "persistent": true
-        },
-        "lint": {
-            "dependsOn": [
-                "^build"
-            ]
-        },
-        "android": {
-            "cache": false,
-            "persistent": true
-        },
-        "ios": {
-            "cache": false,
-            "persistent": true
-        },
-        "type-check": {
-            "dependsOn": [
-                "^build"
-            ]
-        }
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "env": [
+        "SUPABASE_URL",
+        "SUPABASE_SERVICE_KEY",
+        "DATABASE_URL",
+        "DRIVER_JWT_SECRET",
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN",
+        "TWILIO_WHATSAPP_NUMBER",
+        "TWILIO_WEBHOOK_URL",
+        "GOOGLE_API_KEY",
+        "SUPABASE_SMTP_USERNAME",
+        "SUPABASE_SMTP_PASSWORD",
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+        "NEXT_PUBLIC_API_URL"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "out/**",
+        "dist/**",
+        "android/**",
+        "ios/**"
+      ]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "android": {
+      "cache": false,
+      "persistent": true
+    },
+    "ios": {
+      "cache": false,
+      "persistent": true
+    },
+    "type-check": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": []
     }
+  }
 }

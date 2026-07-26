@@ -1,0 +1,22 @@
+-- Fix: "permission denied for table order_offers" (SQLSTATE 42501) whenever an
+-- admin assigned a driver from the dashboard.
+--
+-- 20260725210000 replaced the `USING (TRUE)` policies on order_offers with
+-- proper org-scoped ones — but never granted the table to `authenticated`. RLS
+-- is only consulted AFTER table privileges pass, so both policies were
+-- unreachable: every signed-in request was refused at the GRANT layer and the
+-- policies may as well not have existed.
+--
+-- This is the same mistake the support_requests migration called out: RLS needs
+-- table grants first. order_offers was the one table that still had a
+-- service_role-only grant while carrying member-facing policies.
+--
+-- Symptom it caused: PATCH /api/orders/[id] supersedes open offers when a driver
+-- is assigned. That call is best-effort and only logged, so the request still
+-- returned 200 while the offers stayed open — leaving phantom offers visible in
+-- the driver app for an order that was already assigned.
+--
+-- SELECT + UPDATE only, matching the two policies that exist. Offers are created
+-- by offer_next_driver() and answered through resolve_offer(), both SECURITY
+-- DEFINER and service-role invoked, so no INSERT/DELETE is needed here.
+grant select, update on public.order_offers to authenticated;

@@ -1,61 +1,74 @@
 import {
   LayoutDashboard,
   Package,
-  ListChecks,
   Truck,
-  Users,
   Settings,
   MapPin,
   BarChart,
   Zap,
   Shield,
   CheckCircle2,
+  Archive,
+  Bot,
+  LifeBuoy
 } from "lucide-react";
 
 // ─── App Identity ─────────────────────────────────────────────────────────────
 export const APP_NAME = "OrderAuto";
 export const APP_TAGLINE = "Streamline Your Order Workflow";
 
+// Supabase Storage bucket holding business logos, keyed "<business_id>/logo.webp".
+export const LOGO_BUCKET = "business-logos";
+
+// Cookie remembering which business the user last opened, so /businesses can
+// mark it and the auth redirects can land on it instead of the oldest one.
+export const LAST_ACTIVE_BUSINESS_COOKIE = "lastActiveBusiness";
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export const ROUTES = {
   home: "/",
-  dashboardRoot: "/dashboard",
-  dashboard: (orgId: string) => `/org/${orgId}/dashboard`,
-  orders: (orgId: string) => `/org/${orgId}/orders`,
-  newOrder: (orgId: string) => `/org/${orgId}/orders/new`,
-  drafts: (orgId: string) => `/org/${orgId}/drafts`,
-  drivers: (orgId: string) => `/org/${orgId}/drivers`,
-  customers: (orgId: string) => `/org/${orgId}/customers`,
-  settings: (orgId: string) => `/org/${orgId}/settings`,
+  businesses: "/businesses",
+  dashboard: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/dashboard`,
+  orders: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders`,
+  newOrder: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/orders/new`,
+  drivers: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/drivers`,
+  products: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/products`,
+  support: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/support`,
+  analytics: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/analytics`,
+  settings: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/settings`,
+  agentTest: (orgId: string, businessId: string) => `/org/${orgId}/business/${businessId}/agent-test`,
   signin: "/signin",
   signup: "/signup",
   onboarding: "/onboarding",
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
-  admin: "/admin",
-  sales: "/sales",
-  warehouse: "/warehouse",
-  dispatch: "/dispatch",
+  // These portals aren't built yet — route to sign-in so landing links don't 404.
+  admin: "/signin",
+  sales: "/signin",
+  warehouse: "/signin",
+  dispatch: "/signin",
 } as const;
 
 // ─── Onboarding Steps ─────────────────────────────────────────────────────────
 export const ONBOARDING_STEPS = [
-  { id: 1, label: "Your Details" },
-  { id: 2, label: "Business" },
-  { id: 3, label: "Team" },
-] as const;
+  { id: 1, label: "Business" },
+  { id: 2, label: "Drivers" },
+ ] as const;
 
 // ─── Sidebar Navigation ───────────────────────────────────────────────────────
-export const getNavItems = (orgId: string) => [
-  { name: "Dashboard", href: ROUTES.dashboard(orgId), icon: LayoutDashboard },
-  { name: "Order Drafts", href: ROUTES.drafts(orgId), icon: ListChecks },
-  { name: "Orders", href: ROUTES.orders(orgId), icon: Package },
-  { name: "Drivers", href: ROUTES.drivers(orgId), icon: Truck },
-  { name: "Customers", href: ROUTES.customers(orgId), icon: Users },
+export const getNavItems = (orgId: string, businessId: string) => [
+  { name: "Dashboard", href: ROUTES.dashboard(orgId, businessId), icon: LayoutDashboard },
+  { name: "Orders", href: ROUTES.orders(orgId, businessId), icon: Package },
+  { name: "Drivers", href: ROUTES.drivers(orgId, businessId), icon: Truck },
+  { name: "Support", href: ROUTES.support(orgId, businessId), icon: LifeBuoy },
+  { name: "Products", href: ROUTES.products(orgId, businessId), icon: Archive },
+  { name: "Analytics", href: ROUTES.analytics(orgId, businessId), icon: BarChart },
+  { name: "Agent Test", href: ROUTES.agentTest(orgId, businessId), icon: Bot },
 ];
 
-export const getSystemNavItems = (orgId: string) => [
-  { name: "Settings", href: ROUTES.settings(orgId), icon: Settings },
+export const getSystemNavItems = (orgId: string, businessId: string) => [
+  
+  { name: "Settings", href: ROUTES.settings(orgId, businessId), icon: Settings },
 ];
 
 // ─── Landing Page — Portals (Bento Grid) ─────────────────────────────────────
@@ -151,26 +164,16 @@ export const ORDER_STATUS_CONFIG: Record<
     className:
       "bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800",
   },
+  needs_attention: {
+    label: "Needs Attention",
+    className:
+      "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800 animate-pulse",
+  },
 } as const;
 
 // ─── Driver Status Config ─────────────────────────────────────────────────────
 export const DRIVER_STATUS_CONFIG: Record<string, string> = {
   active: "bg-green-500/10 text-green-600 border-green-500/20",
   busy: "bg-orange-500/10 text-orange-600 border-orange-500/20",
-  offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
-} as const;
-
-// ─── Customer Status Config ───────────────────────────────────────────────────
-export const CUSTOMER_STATUS_CONFIG: Record<string, string> = {
-  active: "bg-green-500/10 text-green-600 border-green-500/20",
-  inactive: "bg-gray-500/10 text-gray-600 border-gray-500/20",
-} as const;
-
-// ─── Dashboard Mock Status Colors (legacy, kept for compatibility) ────────────
-export const DASHBOARD_STATUS_COLORS: Record<string, string> = {
-  pending: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
-  processing: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  delivered: "bg-green-500/10 text-green-600 border-green-500/20",
-  active: "bg-green-500/10 text-green-600 border-green-500/20",
   offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
 } as const;

@@ -18,8 +18,13 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const orgId = searchParams.get("orgId");
+    const businessId = searchParams.get("businessId");
 
-    let query = supabase.from("drivers").select("*").eq("is_active", true);
+    // Explicit columns — never ship the bcrypt pin_hash to clients.
+    let query = supabase
+      .from("drivers")
+      .select("id, business_id, name, phone_number, whatsapp_number, is_active, active_order_count, created_at")
+      .eq("is_active", true);
 
     if (orgId) {
       const access = await requireOrgMembership(orgId);
@@ -27,17 +32,36 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
-      const { data: business } = await supabase
-        .from("businesses")
-        .select("id")
-        .eq("organization_id", orgId)
-        .maybeSingle();
+      // Prefer the caller's business. Falling back to "the org's first
+      // business" is only correct for single-business orgs — and the fallback
+      // must be ordered and limited, because .maybeSingle() over an org with
+      // two businesses raises PGRST116 and silently yields no drivers at all.
+      let scopedBusinessId: string | null = null;
 
-      if (business) {
-        query = query.eq("business_id", business.id);
+      if (businessId) {
+        const { data: business } = await supabase
+          .from("businesses")
+          .select("id")
+          .eq("id", businessId)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        scopedBusinessId = business?.id ?? null;
       } else {
+        const { data: business } = await supabase
+          .from("businesses")
+          .select("id")
+          .eq("organization_id", orgId)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        scopedBusinessId = business?.id ?? null;
+      }
+
+      if (!scopedBusinessId) {
         return NextResponse.json({ drivers: [] });
       }
+
+      query = query.eq("business_id", scopedBusinessId);
     }
 
     const { data: drivers, error } = await query;

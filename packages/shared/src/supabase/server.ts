@@ -1,10 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
+import { Database } from "../schemas/database.types";
 import { cookies } from "next/headers";
 
 export async function createClient() {
   const cookieStore = await cookies();
 
-  return createServerClient(
+  return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
@@ -33,8 +34,8 @@ export async function createClient() {
  * This bypasses RLS and should only be used for admin operations.
  */
 export function createServiceRoleClient() {
-  return createServerClient(
-    process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  return createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_KEY!,
     {
       cookies: {

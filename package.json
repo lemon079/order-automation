@@ -10,6 +10,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",
+    "test": "turbo test",
     "type-check": "turbo type-check"
   },
   "devDependencies": {
@@ -19,5 +20,9 @@
   "packageManager": "npm@10.2.4",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "framer-motion": "^12.42.2",
+    "langchain": "^1.5.3"
   }
 }
