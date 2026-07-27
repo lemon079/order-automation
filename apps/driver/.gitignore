@@ -6,3 +6,4 @@ android/
 ios/
 *.tsbuildinfo
 .env.local
+.vercel
