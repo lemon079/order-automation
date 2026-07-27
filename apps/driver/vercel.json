@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
+  "framework": null,
   "buildCommand": "cd ../.. && npx turbo build --filter=@repo/driver",
   "outputDirectory": "out"
 }
