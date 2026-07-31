@@ -3,7 +3,7 @@ import { Network } from '@capacitor/network';
 import { getToken } from './token';
 
 const QUEUE_KEY = 'driver_action_queue';
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || (typeof window !== 'undefined' ? '' : 'http://localhost:3000');
 
 export type QueuedAction = {
   orderId: string;

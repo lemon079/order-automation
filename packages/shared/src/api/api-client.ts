@@ -82,6 +82,11 @@ export function getApiBaseUrl(): string {
         return process.env.EXPO_PUBLIC_API_URL;
     }
 
+    // In browser environment without explicit API URL, use relative URL ('')
+    if (typeof window !== 'undefined') {
+        return '';
+    }
+
     // Default fallback for development
     return 'http://localhost:3000';
 }

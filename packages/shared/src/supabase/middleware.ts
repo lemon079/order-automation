@@ -43,6 +43,13 @@ export async function updateSession(request: NextRequest) {
     "/signout",
     "/forgot-password",
     "/reset-password",
+    "/manifest.webmanifest",
+    "/manifest.json",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/icon",
+    "/apple-icon",
+    "/favicon.ico",
   ];
   // Routes authenticated by something other than a browser session, so the
   // session middleware must not intercept them. Each enforces its own gate:

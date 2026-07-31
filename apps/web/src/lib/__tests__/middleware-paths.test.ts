@@ -25,6 +25,7 @@ const PUBLIC_API_PREFIXES = [
 const PUBLIC_PATHS = [
   "/", "/signin", "/signup", "/callback", "/signout",
   "/forgot-password", "/reset-password",
+  "/manifest.webmanifest", "/manifest.json", "/robots.txt", "/sitemap.xml",
 ];
 
 /**
@@ -43,14 +44,16 @@ function bypassesSessionCheck(pathname: string): boolean {
   );
 }
 
-describe("routes that authenticate themselves", () => {
-  // Each of these enforces its own gate, so a session redirect would break it.
+describe("routes that authenticate themselves or are public static files", () => {
+  // Each of these enforces its own gate or is a public manifest/asset, so a session redirect would break it.
   it.each([
     ["/api/cron/sweep-offers", "bearer CRON_SECRET"],
     ["/api/driver/orders", "driver JWT"],
     ["/api/driver/auth/login", "phone + PIN"],
     ["/api/v1/webhook/whatsapp", "Twilio signature"],
     ["/api/health", "deliberately open"],
+    ["/manifest.webmanifest", "public manifest"],
+    ["/manifest.json", "public manifest"],
   ])("%s reaches its route (%s)", (path) => {
     expect(bypassesSessionCheck(path)).toBe(true);
   });
