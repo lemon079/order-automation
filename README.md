@@ -146,3 +146,11 @@ npm run test
 # Run a specific app's tests
 npm run test --workspace=@repo/web
 ```
+
+---
+
+## Security notes
+
+- `apps/web/playwright/.auth/user.json` was committed in `b7159a7` and `01edffc` and untracked in `4d7cf18`. It held a Supabase session for the test user `test@example.com`. That user, its sessions, and its refresh tokens no longer exist in the `order-automation` Supabase project, so the token cannot be used. The file stays in old history because rewriting shared branches would force every collaborator to re-clone.
+- Playwright auth state is now ignored via `**/playwright/.auth/`. Never commit it.
+- Supabase Auth leaked password protection (HaveIBeenPwned check) should be enabled under Authentication > Providers > Email in the Supabase dashboard.
