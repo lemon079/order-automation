@@ -124,6 +124,46 @@ describe("WhatsApp location-pin ingestion sets dropoff_source", () => {
     expect(injected.id).toBe("ai-1");
   });
 
+  it("always overrides LLM placeholder delivery_address with authoritative pin address", () => {
+    const msg = new AIMessage({
+      content: "",
+      id: "ai-2",
+      tool_calls: [
+        {
+          id: "call-2",
+          name: "create_draft_order",
+          args: {
+            customer_name: "Ali",
+            delivery_address: "(the location you shared)",
+            items: [{ name: "Panadol Extra", quantity: 1 }],
+          },
+        },
+      ],
+      additional_kwargs: { thought_signature: "sig-xyz" },
+      response_metadata: { model_name: "gemini-2.5-flash" },
+      usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+    });
+
+    const injected = injectLocationIntoToolCall(msg, {
+      lat: 31.5112,
+      lng: 74.3422,
+      placeId: "P2",
+      source: "whatsapp_pin",
+      precision: null,
+      address: "Liberty Market, Lahore",
+    });
+
+    const args = injected.tool_calls?.[0].args as Record<string, unknown>;
+    expect(args.delivery_address).toBe("Liberty Market, Lahore");
+    expect(injected.additional_kwargs).toEqual({ thought_signature: "sig-xyz" });
+    expect(injected.response_metadata).toEqual({ model_name: "gemini-2.5-flash" });
+    expect(injected.usage_metadata).toEqual({
+      input_tokens: 10,
+      output_tokens: 5,
+      total_tokens: 15,
+    });
+  });
+
   it("a whatsapp_pin with coordinates reads as verified in the trust badge", () => {
     expect(
       getLocationTrust({ source: "whatsapp_pin", lat: 31.5, lng: 74.3 }),

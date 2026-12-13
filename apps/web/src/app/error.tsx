@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@repo/ui';
 import { AlertCircle } from 'lucide-react';
 
@@ -35,8 +36,8 @@ export default function Error({
                             <Button onClick={reset} className="flex-1">
                                 Try again
                             </Button>
-                            <Button variant="outline" onClick={() => window.location.href = '/'} className="flex-1">
-                                Go home
+                            <Button variant="outline" asChild className="flex-1">
+                                <Link href="/">Go home</Link>
                             </Button>
                         </div>
                     </CardContent>

@@ -1,5 +1,7 @@
+import type { NextRequest } from "next/server";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { normalizePhone } from "@/lib/phone";
+import { verifyDriverToken } from "@/lib/auth/driver-jwt";
 
 /**
  * Shared driver-authentication helpers.
@@ -12,6 +14,7 @@ import { normalizePhone } from "@/lib/phone";
  */
 
 const WINDOW_MS = 15 * 60 * 1000;
+const MAX_THROTTLE_BUCKETS = 10_000;
 
 /**
  * Counters are namespaced so unrelated actions never share a budget: failing a
@@ -30,13 +33,27 @@ const LIMITS: Record<ThrottleScope, number> = {
 
 const _attempts = new Map<string, { count: number; first: number }>();
 
-const key = (scope: ThrottleScope, id: string) => `${scope}:${id}`;
+function normalizeThrottleKey(id: string): string {
+  return normalizePhone(id) ?? id.trim();
+}
+
+const key = (scope: ThrottleScope, id: string) =>
+  `${scope}:${normalizeThrottleKey(id)}`;
+
+function pruneExpired(now: number): void {
+  for (const [k, rec] of _attempts) {
+    if (now - rec.first > WINDOW_MS) {
+      _attempts.delete(k);
+    }
+  }
+}
 
 export function isThrottled(scope: ThrottleScope, id: string): boolean {
-  const rec = _attempts.get(key(scope, id));
+  const k = key(scope, id);
+  const rec = _attempts.get(k);
   if (!rec) return false;
   if (Date.now() - rec.first > WINDOW_MS) {
-    _attempts.delete(key(scope, id));
+    _attempts.delete(k);
     return false;
   }
   return rec.count >= LIMITS[scope];
@@ -44,9 +61,19 @@ export function isThrottled(scope: ThrottleScope, id: string): boolean {
 
 export function recordAttempt(scope: ThrottleScope, id: string): void {
   const k = key(scope, id);
+  const now = Date.now();
   const rec = _attempts.get(k);
-  if (!rec || Date.now() - rec.first > WINDOW_MS) {
-    _attempts.set(k, { count: 1, first: Date.now() });
+  if (!rec || now - rec.first > WINDOW_MS) {
+    if (!rec && _attempts.size >= MAX_THROTTLE_BUCKETS) {
+      pruneExpired(now);
+      if (_attempts.size >= MAX_THROTTLE_BUCKETS) {
+        const oldest = _attempts.keys().next().value;
+        if (oldest !== undefined) {
+          _attempts.delete(oldest);
+        }
+      }
+    }
+    _attempts.set(k, { count: 1, first: now });
   } else {
     rec.count++;
   }
@@ -54,6 +81,71 @@ export function recordAttempt(scope: ThrottleScope, id: string): void {
 
 export function clearAttempts(scope: ThrottleScope, id: string): void {
   _attempts.delete(key(scope, id));
+}
+
+const WINDOW_SECONDS = Math.floor(WINDOW_MS / 1000);
+
+function hasServiceRoleEnv(): boolean {
+  return Boolean(
+    (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+      process.env.SUPABASE_SERVICE_KEY,
+  );
+}
+
+/**
+ * Shared Postgres-backed rate limit check across serverless instances,
+ * falling back to the process-local map when service credentials or RPCs are unavailable.
+ */
+export async function isThrottledShared(
+  scope: ThrottleScope,
+  id: string,
+): Promise<boolean> {
+  if (!hasServiceRoleEnv()) return isThrottled(scope, id);
+  try {
+    const supabase = createServiceRoleClient();
+    const { data, error } = await supabase.rpc("is_rate_limited", {
+      p_bucket_key: key(scope, id),
+      p_limit: LIMITS[scope],
+      p_window_seconds: WINDOW_SECONDS,
+    });
+    if (error || typeof data !== "boolean") return isThrottled(scope, id);
+    return data;
+  } catch {
+    return isThrottled(scope, id);
+  }
+}
+
+export async function recordAttemptShared(
+  scope: ThrottleScope,
+  id: string,
+): Promise<void> {
+  recordAttempt(scope, id);
+  if (!hasServiceRoleEnv()) return;
+  try {
+    const supabase = createServiceRoleClient();
+    await supabase.rpc("record_rate_limit_attempt", {
+      p_bucket_key: key(scope, id),
+      p_window_seconds: WINDOW_SECONDS,
+    });
+  } catch {
+    // Fallback already recorded in process-local map.
+  }
+}
+
+export async function clearAttemptsShared(
+  scope: ThrottleScope,
+  id: string,
+): Promise<void> {
+  clearAttempts(scope, id);
+  if (!hasServiceRoleEnv()) return;
+  try {
+    const supabase = createServiceRoleClient();
+    await supabase.rpc("clear_rate_limit", {
+      p_bucket_key: key(scope, id),
+    });
+  } catch {
+    // Process-local map already cleared.
+  }
 }
 
 /** Everything a driver-auth flow needs; `pin_hash` is server-only. */
@@ -64,44 +156,94 @@ export interface DriverAuthRecord {
   phone_number: string;
   whatsapp_number: string | null;
   pin_hash: string | null;
+  token_version: number;
 }
 
 /**
- * Find an ACTIVE driver by either of their numbers. Drivers are created with a
- * phone number and a WhatsApp number that are usually — but not always — the
- * same, and they may sign in with whichever they remember.
+ * Columns safe to expose to authenticated drivers (omits internal_notes and
+ * idempotency_key).
+ */
+export const DRIVER_ORDER_COLUMNS =
+  "id, order_number, created_at, updated_at, status, customer_name, customer_phone, pickup_address, pickup_lat, pickup_lng, pickup_contact_name, pickup_contact_phone, dropoff_address, dropoff_lat, dropoff_lng, dropoff_contact_name, dropoff_contact_phone, items, pickup_time_window_start, pickup_time_window_end, dropoff_time_window_start, dropoff_time_window_end, special_instructions, assigned_driver_id, business_id, customer_id, payment_method, payment_status, delivery_fee, total_amount, escalation_reason, dropoff_place_id, dropoff_source, dropoff_precision, pickup_place_id, pickup_source, pickup_precision";
+
+/**
+ * Find a non-disabled driver by either of their numbers in one query.
+ * Off-duty drivers (`is_active = false`) can still log in and reset their PIN;
+ * admin-disabled drivers (`is_disabled = true`) are blocked.
  */
 export async function findActiveDriverByPhone(
   phone: string,
 ): Promise<DriverAuthRecord | null> {
   const supabase = createServiceRoleClient();
-  // Match on the canonical form as well as what was typed: numbers are stored
-  // normalised, so "0300…" would otherwise miss a "+92300…" row.
-  const candidates = [phone, normalizePhone(phone)].filter(
-    (p, i, a): p is string => Boolean(p) && a.indexOf(p) === i,
-  );
+  const candidates = [normalizePhone(phone), phone.trim()]
+    .filter((p, i, a): p is string => Boolean(p) && a.indexOf(p) === i)
+    .map((p) => p.replace(/["\\\r\n]/g, ""))
+    .filter((p) => p.length > 0);
 
-  const columns = "id, business_id, name, phone_number, whatsapp_number, pin_hash";
+  if (candidates.length === 0) return null;
 
-  for (const value of candidates) {
-    const { data: byPhone } = await supabase
-      .from("drivers")
-      .select(columns)
-      .eq("phone_number", value)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (byPhone) return byPhone as DriverAuthRecord;
+  const orFilter = candidates
+    .flatMap((value) => [
+      `phone_number.eq."${value}"`,
+      `whatsapp_number.eq."${value}"`,
+    ])
+    .join(",");
 
-    const { data: byWhatsapp } = await supabase
-      .from("drivers")
-      .select(columns)
-      .eq("whatsapp_number", value)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (byWhatsapp) return byWhatsapp as DriverAuthRecord;
+  const { data } = await supabase
+    .from("drivers")
+    .select(
+      "id, business_id, name, phone_number, whatsapp_number, pin_hash, token_version",
+    )
+    .eq("is_disabled", false)
+    .or(orFilter)
+    .limit(1)
+    .maybeSingle();
+
+  return data ?? null;
+}
+
+export interface AuthenticatedDriver {
+  driverId: string;
+  businessId: string;
+  name: string;
+  isActive: boolean;
+  tokenVersion: number;
+}
+
+/**
+ * Authenticate a driver API request by verifying both the signed JWT and the
+ * driver's live database state (`is_disabled === false` and `token_version`).
+ */
+export async function verifyActiveDriverRequest(
+  request: NextRequest,
+): Promise<AuthenticatedDriver | null> {
+  const token = await verifyDriverToken(request.headers.get("Authorization"));
+  if (!token) return null;
+
+  const supabase = createServiceRoleClient();
+  const { data: driver, error } = await supabase
+    .from("drivers")
+    .select("id, business_id, name, is_active, is_disabled, token_version")
+    .eq("id", token.driverId)
+    .maybeSingle();
+
+  if (error || !driver || driver.is_disabled) {
+    return null;
   }
 
-  return null;
+  const dbTokenVersion = driver.token_version ?? 1;
+  const claimTokenVersion = token.tokenVersion ?? 1;
+  if (claimTokenVersion !== dbTokenVersion) {
+    return null;
+  }
+
+  return {
+    driverId: driver.id,
+    businessId: driver.business_id,
+    name: driver.name,
+    isActive: driver.is_active,
+    tokenVersion: dbTokenVersion,
+  };
 }
 
 /** A PIN is exactly four digits — same rule the create-driver form enforces. */

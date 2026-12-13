@@ -9,12 +9,12 @@ ON CONFLICT (id) DO NOTHING;
 -- 2. Create Business (Linked to Twilio number)
 INSERT INTO public.businesses (id, organization_id, name, twilio_number, business_type, jazzcash_number)
 VALUES (
-  'f3a8b2c4-b082-4027-874c-1794340848e4', 
-  '66dc6e42-b082-4027-874c-1794340848e4', 
-  'Tasty Pizza Co.', 
-  '+14155238886', 
+  'f3a8b2c4-b082-4027-874c-1794340848e4',
+  '66dc6e42-b082-4027-874c-1794340848e4',
+  'Tasty Pizza Co.',
+  'whatsapp:+14155238886',
   'food',
-  '03001234567'
+  '+923001234567'
 )
 ON CONFLICT (id) DO NOTHING;
 
@@ -68,6 +68,27 @@ INSERT INTO auth.users (
   '',
   ''
 ) ON CONFLICT (id) DO NOTHING;
+
+-- Link email identity so Supabase Auth password sign-in works on fresh local resets
+INSERT INTO auth.identities (
+  id,
+  provider_id,
+  user_id,
+  identity_data,
+  provider,
+  last_sign_in_at,
+  created_at,
+  updated_at
+) VALUES (
+  '99999999-9999-9999-9999-999999999999',
+  '99999999-9999-9999-9999-999999999999',
+  '99999999-9999-9999-9999-999999999999',
+  '{"sub":"99999999-9999-9999-9999-999999999999","email":"dev@tastycorp.com","email_verified":true,"phone_verified":false}'::jsonb,
+  'email',
+  now(),
+  now(),
+  now()
+) ON CONFLICT DO NOTHING;
 
 -- Link dev user to organization
 INSERT INTO public.organization_members (organization_id, user_id, role)

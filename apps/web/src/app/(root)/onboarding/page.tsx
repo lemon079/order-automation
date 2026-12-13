@@ -71,26 +71,32 @@ export default function OnboardingPage() {
         if (!e164) { toast.error('Enter a valid phone number, e.g. +92 300 1234567.'); return; }
 
         setLoading(true);
-        const sent = await sendOtp();
-        setLoading(false);
-        if (sent) {
-            setOtpSent(true);
-            toast.success(`We sent a 6-digit code to ${e164}.`);
+        try {
+            const sent = await sendOtp();
+            if (sent) {
+                setOtpSent(true);
+                toast.success(`We sent a 6-digit code to ${e164}.`);
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not send the verification code.');
+        } finally {
+            setLoading(false);
         }
     };
 
     const handleResendOtp = async () => {
         if (resendIn > 0 || loading) return;
         setLoading(true);
-        const sent = await sendOtp();
-        setLoading(false);
-        if (sent) toast.success('Code resent.');
+        try {
+            const sent = await sendOtp();
+            if (sent) toast.success('Code resent.');
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not resend the verification code.');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    // --- Step 1b: Submit the code with the org details ---
-    // createOrganization verifies the code against Twilio Verify server-side and
-    // only writes the business (with phone_verified = true) if it checks out, so
-    // there's no separate client-side verify call to spoof.
     const handleVerifyOtp = async (e: React.FormEvent) => {
         e.preventDefault();
         const e164 = normalizePhone(businessPhone);
@@ -98,34 +104,42 @@ export default function OnboardingPage() {
         if (otpCode.length < 6) { toast.error('Enter the 6-digit code.'); return; }
 
         setLoading(true);
-        const finalOrgName = orgName.trim() || 'New Business';
-        const finalBusinessType = businessType === 'other' ? (customBusinessType.trim() || 'other') : businessType;
-        const result = await createOrganization(finalOrgName, e164, businessAddress, finalBusinessType, otpCode);
-        if (result.status !== 200) {
-            toast.error(result.message ?? 'Something went wrong. Please try again.');
+        try {
+            const finalOrgName = orgName.trim() || 'New Business';
+            const finalBusinessType = businessType === 'other' ? (customBusinessType.trim() || 'other') : businessType;
+            const result = await createOrganization(finalOrgName, e164, businessAddress, finalBusinessType, otpCode);
+            if (result.status !== 200) {
+                toast.error(result.message ?? 'Something went wrong. Please try again.');
+                return;
+            }
+            if (result.data?.orgId) {
+                setCreatedOrgId(result.data.orgId);
+                if (result.data.businessId) setCreatedBusinessId(result.data.businessId);
+            }
+            setCurrentStep(2);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+        } finally {
             setLoading(false);
-            return;
         }
-        if (result.data?.orgId) {
-            setCreatedOrgId(result.data.orgId);
-            if (result.data.businessId) setCreatedBusinessId(result.data.businessId);
-        }
-        setLoading(false);
-        setCurrentStep(2);
     };
 
-    // --- Step 3: Add Drivers ---
     const addDriverToList = () => {
         if (!driverName.trim()) { toast.error('Please enter a driver name.'); return; }
         if (!driverPhone) { toast.error('Please enter a phone number.'); return; }
+        const normalizedDriverPhone = normalizePhone(driverPhone);
+        if (!normalizedDriverPhone) { toast.error('Enter a valid driver phone number.'); return; }
         if (driverPin.length < 4) { toast.error('PIN must be 4 digits.'); return; }
 
-        if (driversList.some(d => d.phone === driverPhone)) {
+        if (driversList.some((d) => normalizePhone(d.phone) === normalizedDriverPhone)) {
             toast.error('A driver with this phone number is already added.');
             return;
         }
 
-        setDriversList(prev => [...prev, { name: driverName.trim(), phone: driverPhone, pin: driverPin }]);
+        setDriversList((prev) => [
+            ...prev,
+            { name: driverName.trim(), phone: normalizedDriverPhone, pin: driverPin },
+        ]);
         setDriverName('');
         setDriverPhone('');
         setDriverPin('');
@@ -136,17 +150,21 @@ export default function OnboardingPage() {
         setDriversList(prev => prev.filter((_, i) => i !== index));
     };
 
-    const handleFinish = async (e?: React.FormEvent) => {
+    const handleFinish = async (e?: React.FormEvent, options?: { skipDrivers?: boolean }) => {
         e?.preventDefault();
         if (!createdOrgId) {
-            toast.error('Business was not created successfully. Please go back.');
+            toast.error('Business was not created successfully. Please try again.');
             return;
         }
         setLoading(true);
 
         try {
-            if (driversList.length > 0) {
-                const res = await createDriversBulkAction(createdOrgId, driversList);
+            if (!options?.skipDrivers && driversList.length > 0) {
+                const res = await createDriversBulkAction(
+                    createdOrgId,
+                    driversList,
+                    createdBusinessId ?? undefined,
+                );
                 if (res.status !== 200) {
                     toast.error(`Error saving drivers: ${res.message}`);
                     setLoading(false);
@@ -156,13 +174,9 @@ export default function OnboardingPage() {
 
             toast.success('Welcome aboard 🎉');
             if (createdBusinessId) {
-                // Mark the new business as current so the picker highlights it
-                // rather than whichever one was open before.
                 document.cookie = `${LAST_ACTIVE_BUSINESS_COOKIE}=${createdBusinessId}; path=/; max-age=31536000; SameSite=Lax`;
                 router.push(ROUTES.dashboard(createdOrgId, createdBusinessId));
             } else {
-                // No id came back — the picker can resolve it; a literal
-                // "pending" business id in the URL just 404s.
                 router.push(ROUTES.businesses);
             }
             router.refresh();
@@ -237,7 +251,7 @@ export default function OnboardingPage() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium">Business Name <span className="text-muted-foreground font-xs">(can be changed later)</span></label>
+                                    <label className="text-sm font-medium">Business Name <span className="text-muted-foreground text-xs">(can be changed later)</span></label>
                                     <Input
                                         placeholder="e.g. Acme Logistics, Swift Delivery Co."
                                         value={orgName}
@@ -247,7 +261,7 @@ export default function OnboardingPage() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium">Business Address <span className="text-muted-foreground font-xs">(can be changed later)</span></label>
+                                    <label className="text-sm font-medium">Business Address <span className="text-muted-foreground text-xs">(can be changed later)</span></label>
                                     <Input
                                         placeholder="e.g. 123 Logistics St, New York, NY"
                                         value={businessAddress}
@@ -416,6 +430,7 @@ export default function OnboardingPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => removeDriverFromList(idx)}
+                                                        aria-label={`Remove ${drv.name}`}
                                                         className="ml-2 text-muted-foreground hover:text-destructive transition-colors shrink-0"
                                                         disabled={loading}
                                                     >
@@ -429,8 +444,14 @@ export default function OnboardingPage() {
 
                                 <form onSubmit={handleFinish} className="pt-3">
                                     <div className="flex gap-3">
-                                        <Button type="button" variant="outline" className="h-11" onClick={() => setCurrentStep(1)} disabled={loading}>
-                                            <ArrowLeft className="mr-2 h-4 w-4" /> Back
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            className="h-11"
+                                            onClick={() => void handleFinish(undefined, { skipDrivers: true })}
+                                            disabled={loading}
+                                        >
+                                            Skip for now
                                         </Button>
                                         <Button type="submit" className="flex-1 h-11" disabled={loading}>
                                             {loading

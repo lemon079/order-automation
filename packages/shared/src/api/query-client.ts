@@ -24,8 +24,7 @@ export function createQueryClient(): QueryClient {
                 retryDelay: 1000,
             },
             mutations: {
-                // Retry failed mutations once
-                retry: 1,
+                retry: 0,
             },
         },
     });

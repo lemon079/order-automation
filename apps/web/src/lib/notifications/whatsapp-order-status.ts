@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { type OrderStatus } from "@repo/shared";
+import { toWhatsAppAddress } from "@repo/shared/phone";
 
 export interface SendOrderStatusNotificationParams {
   orderId: string;
@@ -9,10 +10,24 @@ export interface SendOrderStatusNotificationParams {
   driverPhone?: string;
 }
 
-/** Ensure an outbound address carries the whatsapp: channel prefix. */
-function whatsappAddr(num: string): string {
-  const n = (num || "").trim();
-  return n.toLowerCase().startsWith("whatsapp:") ? n : `whatsapp:${n}`;
+type TwilioFactory = (sid: string, token: string) => import("twilio").Twilio;
+
+let cachedTwilio: { key: string; client: import("twilio").Twilio } | null = null;
+
+async function getTwilioClient(
+  accountSid: string,
+  authToken: string,
+): Promise<import("twilio").Twilio> {
+  const key = `${accountSid}:${authToken}`;
+  if (cachedTwilio && cachedTwilio.key === key) {
+    return cachedTwilio.client;
+  }
+
+  const twilioModule = await import("twilio");
+  const factory = (twilioModule.default || twilioModule) as TwilioFactory;
+  const client = factory(accountSid, authToken);
+  cachedTwilio = { key, client };
+  return client;
 }
 
 export function formatOrderStatusMessage({
@@ -62,7 +77,6 @@ export async function sendOrderStatusWhatsAppNotification({
   driverName: explicitDriverName,
   driverPhone: explicitDriverPhone,
 }: SendOrderStatusNotificationParams): Promise<boolean> {
-  // If status did not actually change, no notification needed
   if (previousStatus && previousStatus === newStatus) {
     return false;
   }
@@ -70,7 +84,6 @@ export async function sendOrderStatusWhatsAppNotification({
   try {
     const supabase = createServiceRoleClient();
 
-    // 1. Fetch order details
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .select("id, order_number, customer_name, customer_phone, business_id, assigned_driver_id")
@@ -82,38 +95,41 @@ export async function sendOrderStatusWhatsAppNotification({
       return false;
     }
 
-    // 2. Resolve driver name & phone if assigned and not explicitly passed
+    const needsDriverLookup =
+      newStatus === "assigned" &&
+      Boolean(order.assigned_driver_id) &&
+      (!explicitDriverName || !explicitDriverPhone);
+
+    const [driverResult, businessResult] = await Promise.all([
+      needsDriverLookup
+        ? supabase
+            .from("drivers")
+            .select("name, phone_number, whatsapp_number")
+            .eq("id", order.assigned_driver_id!)
+            .single()
+        : Promise.resolve({ data: null }),
+      order.business_id
+        ? supabase
+            .from("businesses")
+            .select("name, twilio_number")
+            .eq("id", order.business_id)
+            .single()
+        : Promise.resolve({ data: null }),
+    ]);
+
     let driverName = explicitDriverName;
     let driverPhone = explicitDriverPhone;
-    if ((!driverName || !driverPhone) && order.assigned_driver_id) {
-      const { data: driver } = await supabase
-        .from("drivers")
-        .select("name, phone_number, whatsapp_number")
-        .eq("id", order.assigned_driver_id)
-        .single();
-      if (driver) {
-        if (!driverName) driverName = driver.name;
-        if (!driverPhone) driverPhone = driver.phone_number || driver.whatsapp_number;
+    if (driverResult.data) {
+      if (!driverName) driverName = driverResult.data.name;
+      if (!driverPhone) {
+        driverPhone =
+          driverResult.data.phone_number || driverResult.data.whatsapp_number;
       }
     }
 
-    // 3. Fetch business details
-    let businessName: string | null = null;
-    let businessTwilioNumber: string | null = null;
+    const businessName = businessResult.data?.name ?? null;
+    const businessTwilioNumber = businessResult.data?.twilio_number ?? null;
 
-    if (order.business_id) {
-      const { data: business } = await supabase
-        .from("businesses")
-        .select("name, twilio_number")
-        .eq("id", order.business_id)
-        .single();
-      if (business) {
-        businessName = business.name;
-        businessTwilioNumber = business.twilio_number;
-      }
-    }
-
-    // 4. Format message
     const messageBody = formatOrderStatusMessage({
       status: newStatus,
       customerName: order.customer_name,
@@ -129,31 +145,33 @@ export async function sendOrderStatusWhatsAppNotification({
 
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
     const authToken = process.env.TWILIO_AUTH_TOKEN;
-    const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER || businessTwilioNumber;
+    const fromNumber = businessTwilioNumber || process.env.TWILIO_WHATSAPP_NUMBER;
 
     if (!accountSid || !authToken || !fromNumber) {
       console.log(
-        `[whatsapp-notification] (Twilio credentials/number missing for order #${order.order_number}) Notification content:\n${messageBody}`
+        `[whatsapp-notification] Skipping (${newStatus}) for order #${order.order_number}: Twilio credentials or sender number missing.`
       );
       return false;
     }
 
-    // 5. Send Twilio message
-    const twilioModule = await import("twilio");
-    const twilioClient = (twilioModule.default || twilioModule) as (
-      sid: string,
-      token: string
-    ) => import("twilio").Twilio;
+    const fromAddress = toWhatsAppAddress(fromNumber);
+    const toAddress = toWhatsAppAddress(order.customer_phone);
+    if (!fromAddress || !toAddress) {
+      console.warn(
+        `[whatsapp-notification] Invalid WhatsApp address for order #${order.order_number}; skipping.`
+      );
+      return false;
+    }
 
-    const client = twilioClient(accountSid, authToken);
+    const client = await getTwilioClient(accountSid, authToken);
     await client.messages.create({
       body: messageBody,
-      from: whatsappAddr(fromNumber),
-      to: whatsappAddr(order.customer_phone),
+      from: fromAddress,
+      to: toAddress,
     });
 
     console.log(
-      `[whatsapp-notification] Outbound WhatsApp notification (${newStatus}) sent to ${order.customer_phone} for order #${order.order_number}`
+      `[whatsapp-notification] Outbound WhatsApp notification (${newStatus}) sent for order #${order.order_number}`
     );
     return true;
   } catch (err) {

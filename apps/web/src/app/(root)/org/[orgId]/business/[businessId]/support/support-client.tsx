@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     Card, CardHeader, CardTitle, CardContent, CardDescription,
     Badge, Button, toast,
 } from '@repo/ui';
 import { LifeBuoy, Phone, Clock, CheckCircle2, Loader2 } from 'lucide-react';
-import { PhoneNumber, formatRelativeTime, formatDateTime } from '@repo/shared';
+import { PhoneNumber, createBrowserClient, formatRelativeTime, formatDateTime } from '@repo/shared';
 import { resolveSupportRequest, type SupportRequest } from '@/app/actions/support';
 
 interface SupportClientProps {
@@ -16,10 +16,37 @@ interface SupportClientProps {
     businessId: string;
 }
 
+const emptySubscribe = () => () => {};
+
 export default function SupportClient({ initialRequests, orgId, businessId }: SupportClientProps) {
     const router = useRouter();
     const requests = initialRequests;
     const [resolvingId, setResolvingId] = useState<string | null>(null);
+    const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+    useEffect(() => {
+        if (!businessId) return;
+        const supabase = createBrowserClient();
+        const channel = supabase
+            .channel(`support-page-${businessId}`)
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'support_requests',
+                    filter: `business_id=eq.${businessId}`,
+                },
+                () => {
+                    router.refresh();
+                },
+            )
+            .subscribe();
+
+        return () => {
+            void supabase.removeChannel(channel);
+        };
+    }, [businessId, router]);
 
     const openRequests = requests.filter(r => r.status !== 'resolved');
     const resolvedRequests = requests.filter(r => r.status === 'resolved');
@@ -73,14 +100,13 @@ export default function SupportClient({ initialRequests, orgId, businessId }: Su
                         <div className="text-sm text-muted-foreground break-words">
                             {req.reason || 'No reason provided'}
                         </div>
-                        {/* Relative time reads fastest; the exact moment is on
-                            hover for anyone reconciling against a call log. */}
                         <div
                             className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1"
                             title={formatDateTime(req.created_at)}
+                            suppressHydrationWarning
                         >
                             <Clock className="h-3.5 w-3.5" />
-                            {formatRelativeTime(req.created_at)}
+                            {mounted ? formatRelativeTime(req.created_at) : formatDateTime(req.created_at)}
                         </div>
                     </div>
                 </div>

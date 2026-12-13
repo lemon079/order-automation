@@ -1,12 +1,8 @@
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { getServiceSupabase } from "./supabase-service";
 
 /**
- * Business Profile — the structured, authoritative business facts the agent
- * needs to converse (name, tone, payment options, support numbers, address).
- *
- * Add new fields here and surface them in prompts.ts. No conversation-state or
- * graph changes are needed: the profile is loaded fresh on every model
- * invocation and is never persisted in the checkpoint.
+ * Structured, authoritative business facts loaded fresh per invocation
+ * (never persisted in LangGraph checkpoints).
  */
 export interface BusinessProfile {
   name: string;
@@ -14,11 +10,7 @@ export interface BusinessProfile {
   tone: string;
   /** True only when a JazzCash number is actually configured. */
   jazzcash_available: boolean;
-  /**
-   * The actual JazzCash number, so the agent can give it to the customer during
-   * the chat instead of making them wait for the driver to read it out. Null
-   * whenever `jazzcash_available` is false — the prompt must never invent one.
-   */
+  /** Null whenever `jazzcash_available` is false. */
   jazzcash_number: string | null;
   support_phones: string[];
   support_whatsapp_enabled: boolean;
@@ -26,40 +18,32 @@ export interface BusinessProfile {
   phone: string | null;
 }
 
-// Lazily created service-role client (not at module load, so `next build` can
-// import the agent without env vars present).
-let _supabase: SupabaseClient | null = null;
-function getServiceClient(): SupabaseClient {
-  if (!_supabase) {
-    _supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_KEY!
-    );
-  }
-  return _supabase;
+const PROFILE_TTL_MS = 5_000;
+const MAX_STALE_MS = 60_000;
+const MAX_PROFILE_CACHE_ENTRIES = 500;
+
+interface CachedProfile {
+  profile: BusinessProfile;
+  fetchedAt: number;
+  expiresAt: number;
 }
 
-/**
- * Very short-lived in-memory memo. One customer message drives several LLM calls
- * (agent → tool → agent → …), each of which loads the profile; a business also
- * has several customers ordering at once. A ~5s TTL collapses those into a single
- * DB read while staying fresh enough that a Settings change still lands within
- * the window. It is process-local and never persisted in the conversation state.
- */
-const PROFILE_TTL_MS = 5_000;
-const _profileCache = new Map<string, { profile: BusinessProfile; expiresAt: number }>();
+const _profileCache = new Map<string, CachedProfile>();
 
-/**
- * The single source of truth for structured business data the agent uses.
- * Nothing else should read these columns for the agent.
- *
- * Called on every model invocation, so an owner's Settings change (a new
- * JazzCash or support number, a renamed business) reaches the customer's next
- * message — at most ~PROFILE_TTL_MS later. No thread restart, nothing to
- * invalidate.
- */
+function setCacheEntry(businessId: string, entry: CachedProfile): void {
+  if (_profileCache.has(businessId)) {
+    _profileCache.delete(businessId);
+  } else if (_profileCache.size >= MAX_PROFILE_CACHE_ENTRIES) {
+    const oldestKey = _profileCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      _profileCache.delete(oldestKey);
+    }
+  }
+  _profileCache.set(businessId, entry);
+}
+
 export async function loadBusinessProfile(
-  businessId: string
+  businessId: string,
 ): Promise<BusinessProfile | null> {
   if (!businessId) return null;
 
@@ -69,19 +53,27 @@ export async function loadBusinessProfile(
     return cached.profile;
   }
 
-  const supabase = getServiceClient();
+  const supabase = getServiceSupabase();
   const { data, error } = await supabase
     .from("businesses")
     .select(
-      "name, business_type, phone, address, jazzcash_number, support_phones, support_whatsapp_enabled"
+      "name, business_type, phone, address, jazzcash_number, support_phones, support_whatsapp_enabled",
     )
     .eq("id", businessId)
     .single();
 
   if (error || !data) {
-    // On a transient failure, serve the last known profile rather than dropping
-    // business context mid-conversation; never cache a null.
-    return cached?.profile ?? null;
+    // Deleted or missing business: evict immediately rather than serving stale data.
+    if (error?.code === "PGRST116") {
+      _profileCache.delete(businessId);
+      return null;
+    }
+    // On transient failure, serve cached profile only within MAX_STALE_MS.
+    if (cached && now - cached.fetchedAt <= MAX_STALE_MS) {
+      return cached.profile;
+    }
+    _profileCache.delete(businessId);
+    return null;
   }
 
   const bType = (data.business_type || "general").toLowerCase();
@@ -104,6 +96,10 @@ export async function loadBusinessProfile(
     phone: data.phone || null,
   };
 
-  _profileCache.set(businessId, { profile, expiresAt: now + PROFILE_TTL_MS });
+  setCacheEntry(businessId, {
+    profile,
+    fetchedAt: now,
+    expiresAt: now + PROFILE_TTL_MS,
+  });
   return profile;
 }

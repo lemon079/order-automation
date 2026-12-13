@@ -1,4 +1,4 @@
-import type { OrderLocationFields } from "./types";
+import { isValidLatLng, type OrderLocationFields } from "./types";
 
 /**
  * The single source of truth for building a Google Maps navigation URL from an
@@ -8,7 +8,7 @@ import type { OrderLocationFields } from "./types";
  * destination pin / turn-by-turn everywhere at once.
  *
  * Precedence:
- *   1. Coordinates present  → `dir` URL with an exact `lat,lng` destination.
+ *   1. Valid coordinates    → `dir` URL with an exact `lat,lng` destination.
  *   2. Usable text address  → `search` URL with the address as the query.
  *   3. Nothing usable       → "" (callers hide the button on empty string).
  *
@@ -20,7 +20,7 @@ export function getNavigationUrl(order: {
   dropoff_lng?: number | null;
   dropoff_address?: string | null;
 }): string {
-  if (order.dropoff_lat != null && order.dropoff_lng != null) {
+  if (isValidLatLng(order.dropoff_lat, order.dropoff_lng)) {
     return `https://www.google.com/maps/dir/?api=1&destination=${order.dropoff_lat},${order.dropoff_lng}`;
   }
 

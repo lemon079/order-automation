@@ -9,7 +9,6 @@ const config: CapacitorConfig = {
     // In production, the static export in ./out is used.
     url: process.env.CAP_SERVER_URL || undefined,
     cleartext: false,
-    allowNavigation: ['*'],
   },
 };
 

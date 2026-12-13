@@ -1,7 +1,9 @@
-import { Card, CardContent, Badge, LocationTrustBadge } from '@repo/ui';
+import { Card, CardContent } from '@repo/ui/components/card';
+import { Badge } from '@repo/ui/components/badge';
+import { LocationTrustBadge } from '@repo/ui/components/location-trust-badge';
 import { RefreshCw, LogOut, CloudUpload, MapPin, User, Package } from 'lucide-react';
-import type { Order } from '@repo/shared';
-import { getLocationTrust } from '@repo/shared';
+import type { Order } from '@repo/shared/schemas';
+import { getLocationTrust } from '@repo/shared/geo';
 import { DriverData } from '@/lib/token';
 import { formatPKR, STATUS_LABEL, PAYMENT_LABEL } from '@/utils/formatters';
 
@@ -38,7 +40,7 @@ function statusAccent(status: string): { rail: string; pill: string } {
 
 export function DeliveriesList({
   orders, driver, pendingIds, filter, onFilterChange, onSelect, onRefresh, onLogout, refreshing = false,
-  offersSlot,
+  offersSlot, errorSlot,
 }: {
   orders: Order[];
   driver: DriverData;
@@ -52,6 +54,7 @@ export function DeliveriesList({
   /** Incoming dispatch offers, rendered above the list — time-critical, so they
    *  sit under the header where they cannot be scrolled past. */
   offersSlot?: React.ReactNode;
+  errorSlot?: React.ReactNode;
 }) {
   return (
     <div className="min-h-dvh bg-background">
@@ -105,6 +108,8 @@ export function DeliveriesList({
           ))}
         </div>
       </div>
+
+      {errorSlot}
 
       {offersSlot}
 

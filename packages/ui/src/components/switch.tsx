@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import * as SwitchPrimitive from "@radix-ui/react-switch"
+import { Switch as SwitchPrimitive } from "radix-ui"
 
-import { cn } from "@/lib/utils"
+import { cn } from "../lib/utils"
 
 function Switch({
   className,

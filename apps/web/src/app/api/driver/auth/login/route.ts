@@ -1,30 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { signDriverToken } from "@/lib/auth/driver-jwt";
+import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
-  isThrottled,
-  recordAttempt,
-  clearAttempts,
+  isThrottledShared,
+  recordAttemptShared,
+  clearAttemptsShared,
 } from "@/lib/auth/driver-auth";
 
-// The brute-force throttle and the driver lookup now live in lib/auth/driver-auth
-// so the PIN-reset routes share them — in particular, a successful reset must be
-// able to clear this counter, or a locked-out driver cannot use their new PIN.
+const loginSchema = z.object({
+  phone_number: z.string().trim().min(1, "Phone number is required"),
+  pin: z.string().min(1, "PIN is required"),
+});
+
+// Uniform failure response prevents phone-number enumeration and PIN-presence leaks.
+const INVALID_CREDENTIALS = { error: "Invalid phone number or PIN" };
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { phone_number, pin } = body;
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON payload" },
+        { status: 400 },
+      );
+    }
 
-    if (!phone_number || !pin) {
+    const parsed = loginSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json(
         { error: "Phone number and PIN are required" },
         { status: 400 },
       );
     }
 
-    if (isThrottled("pin", phone_number)) {
+    const { phone_number, pin } = parsed.data;
+    const throttlePhone = normalizePhone(phone_number) ?? phone_number;
+
+    if (await isThrottledShared("pin", throttlePhone)) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes and try again." },
         { status: 429 },
@@ -33,38 +50,24 @@ export async function POST(request: NextRequest) {
 
     const driver = await findActiveDriverByPhone(phone_number);
 
-    if (!driver) {
-      return NextResponse.json(
-        { error: "Driver not found or is currently inactive" },
-        { status: 404 },
-      );
+    if (!driver || !driver.pin_hash) {
+      await recordAttemptShared("pin", throttlePhone);
+      return NextResponse.json(INVALID_CREDENTIALS, { status: 401 });
     }
 
-    if (!driver.pin_hash) {
-      return NextResponse.json(
-        { error: "Driver does not have a PIN configured" },
-        { status: 400 },
-      );
-    }
-
-    // Verify 4-digit PIN against bcrypt hash
-    const isPinValid = bcrypt.compareSync(pin, driver.pin_hash);
+    const isPinValid = await bcrypt.compare(pin, driver.pin_hash);
     if (!isPinValid) {
-      recordAttempt("pin", phone_number);
-      return NextResponse.json(
-        { error: "Invalid PIN code" },
-        { status: 401 },
-      );
+      await recordAttemptShared("pin", throttlePhone);
+      return NextResponse.json(INVALID_CREDENTIALS, { status: 401 });
     }
 
-    // Successful login clears the failure counter.
-    clearAttempts("pin", phone_number);
+    await clearAttemptsShared("pin", throttlePhone);
 
-    // Sign the driver JWT token
     const token = await signDriverToken({
       driverId: driver.id,
       businessId: driver.business_id,
       name: driver.name,
+      tokenVersion: driver.token_version ?? 1,
     });
 
     return NextResponse.json({

@@ -1,15 +1,7 @@
 import { Annotation, MessagesAnnotation } from "@langchain/langgraph";
 
-// Business data is deliberately NOT part of the conversation state. It is loaded
-// fresh each model invocation by loadBusinessProfile() (see business-context.ts)
-// so an owner's Settings change reaches the next customer message, and business
-// data is never persisted in the thread checkpoint.
-
-export interface ExtractedItem {
-  name: string;
-  quantity: number;
-  price: number;
-}
+// Business data is deliberately NOT part of conversation state — it is loaded
+// fresh per invocation by loadBusinessProfile() and never checkpointed.
 
 export type ConversationStage =
   | "greeting"
@@ -22,35 +14,21 @@ export type ConversationStage =
 export const AgentState = Annotation.Root({
   ...MessagesAnnotation.spec,
 
-  // The customer's WhatsApp phone number (e.g. "whatsapp:+923001234567")
   customer_phone: Annotation<string>({
     reducer: (_prev, next) => next,
     default: () => "",
   }),
 
-  // The UUID of the business this conversation belongs to
   business_id: Annotation<string>({
     reducer: (_prev, next) => next,
     default: () => "",
   }),
 
-  // Items the customer has mentioned so far (populated by the LLM)
-  extracted_items: Annotation<ExtractedItem[] | null>({
-    reducer: (_prev, next) => next,
-    default: () => null,
-  }),
-
-  // Delivery address (null until provided)
   delivery_address: Annotation<string | null>({
     reducer: (_prev, next) => next,
     default: () => null,
   }),
 
-  // Structured drop-off location. Populated either by a native WhatsApp
-  // location-share (source 'whatsapp_pin', set from the webhook) or by the
-  // geocode-and-verify step in validateExtraction (source 'geocoded'). These
-  // are injected into the create_draft_order tool call so the order carries a
-  // real point, not just free text.
   delivery_lat: Annotation<number | null>({
     reducer: (_prev, next) => next,
     default: () => null,
@@ -74,20 +52,11 @@ export const AgentState = Annotation.Root({
     default: () => null,
   }),
 
-  // Set true once we have asked the customer to share a WhatsApp location pin,
-  // so we prompt once rather than looping on every ambiguous turn.
   pin_requested: Annotation<boolean>({
     reducer: (_prev, next) => next,
     default: () => false,
   }),
 
-  // Customer's name (null until provided)
-  customer_name: Annotation<string | null>({
-    reducer: (_prev, next) => next,
-    default: () => null,
-  }),
-
-  // Current conversation stage
   stage: Annotation<ConversationStage>({
     reducer: (_prev, next) => next,
     default: () => "greeting",

@@ -8,16 +8,13 @@ export interface InjectedLocation {
   source: LocationSource;
   precision: string | null;
   address?: string | null;
+  customerPhone?: string | null;
 }
 
 /**
- * Return a copy of an AIMessage with the resolved coordinates injected into its
- * `create_draft_order` tool call, so the (stateless) tool persists a real point.
- * Reusing the same message id means the LangGraph messages reducer replaces the
- * message in place rather than appending a duplicate.
- *
- * Pure and side-effect free — extracted from the validation node so it can be
- * unit-tested without booting the LLM graph.
+ * Return a copy of an AIMessage with resolved coordinates injected into its
+ * `create_draft_order` tool call, reusing the message id so the LangGraph
+ * reducer replaces it in place.
  */
 export function injectLocationIntoToolCall(
   lastMessage: AIMessage,
@@ -29,9 +26,8 @@ export function injectLocationIntoToolCall(
           ...tc,
           args: {
             ...tc.args,
-            ...(loc.address && !tc.args.delivery_address
-              ? { delivery_address: loc.address }
-              : {}),
+            ...(loc.address ? { delivery_address: loc.address } : {}),
+            ...(loc.customerPhone ? { customer_phone: loc.customerPhone } : {}),
             delivery_lat: loc.lat ?? undefined,
             delivery_lng: loc.lng ?? undefined,
             delivery_place_id: loc.placeId ?? undefined,
@@ -46,5 +42,8 @@ export function injectLocationIntoToolCall(
     content: lastMessage.content,
     id: lastMessage.id,
     tool_calls,
+    additional_kwargs: lastMessage.additional_kwargs,
+    response_metadata: lastMessage.response_metadata,
+    usage_metadata: lastMessage.usage_metadata,
   });
 }

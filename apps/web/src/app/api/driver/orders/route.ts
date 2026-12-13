@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Database } from "@repo/shared";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
-import { verifyDriverToken } from "@/lib/auth/driver-jwt";
+import {
+  DRIVER_ORDER_COLUMNS,
+  verifyActiveDriverRequest,
+} from "@/lib/auth/driver-auth";
 
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("Authorization");
-    const driver = await verifyDriverToken(authHeader);
+    const driver = await verifyActiveDriverRequest(request);
 
     if (!driver) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -17,15 +19,15 @@ export async function GET(request: NextRequest) {
     // Read filter param (default to 'active')
     const filter = request.nextUrl.searchParams.get("filter") || "active";
     const isCompleted = filter === "completed";
-    
+
     const statuses: Database["public"]["Enums"]["order_status"][] = isCompleted
       ? ["delivered", "cancelled"]
       : ["assigned", "in_transit"];
 
-    // Fetch orders assigned to this driver
+    // Fetch orders assigned to this driver (excluding internal_notes)
     let query = supabase
       .from("orders")
-      .select("*")
+      .select(DRIVER_ORDER_COLUMNS)
       .eq("assigned_driver_id", driver.driverId)
       .in("status", statuses)
       .order("created_at", { ascending: false });

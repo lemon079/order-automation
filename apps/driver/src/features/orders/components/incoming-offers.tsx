@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Button } from '@repo/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@repo/ui/components/button';
 import { MapPin, LoaderCircle, Check, X, Timer } from 'lucide-react';
 import { formatPKR } from '@/utils/formatters';
 
@@ -34,6 +34,11 @@ function secondsLeft(expiresAt: string): number {
 
 function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
   const [left, setLeft] = useState(() => secondsLeft(expiresAt));
+  const onExpireRef = useRef(onExpire);
+
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -41,10 +46,10 @@ function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () =>
       setLeft(next);
       // Drop it from the list the moment it lapses rather than leaving a dead
       // card the driver can still tap.
-      if (next === 0) onExpire();
+      if (next === 0) onExpireRef.current();
     }, 1000);
     return () => clearInterval(id);
-  }, [expiresAt, onExpire]);
+  }, [expiresAt]);
 
   const urgent = left <= 20;
   return (

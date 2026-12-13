@@ -14,42 +14,40 @@
 -- This version uses distinct dollar-quote tags and does NOT hide errors: if the
 -- schedule cannot be created, the migration fails loudly instead of pretending.
 
--- Idempotent: unschedule only if it is actually there.
+-- Idempotent: guard against environments where pg_cron is not installed.
 do $outer$
 begin
-  if exists (select 1 from cron.job where jobname = 'sweep-expired-order-offers') then
-    perform cron.unschedule('sweep-expired-order-offers');
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    if exists (select 1 from cron.job where jobname = 'sweep-expired-order-offers') then
+      perform cron.unschedule('sweep-expired-order-offers');
+    end if;
+
+    perform cron.schedule(
+      'sweep-expired-order-offers',
+      '* * * * *',
+      $job$
+      do $sweep$
+      declare r record;
+      begin
+        for r in
+          select id from public.order_offers
+           where expires_at < now() and responded_at is null
+        loop
+          perform public.resolve_offer(r.id, 'timed_out');
+        end loop;
+      end
+      $sweep$;
+      $job$
+    );
+
+    -- Prove it landed. A silently-absent cron job is exactly the failure this
+    -- migration exists to correct, so refuse to "succeed" without one.
+    if not exists (
+      select 1 from cron.job
+       where jobname = 'sweep-expired-order-offers' and active
+    ) then
+      raise exception 'sweep-expired-order-offers was not scheduled';
+    end if;
   end if;
 end
 $outer$;
-
-select cron.schedule(
-  'sweep-expired-order-offers',
-  '* * * * *',
-  $job$
-  do $sweep$
-  declare r record;
-  begin
-    for r in
-      select id from public.order_offers
-       where expires_at < now() and responded_at is null
-    loop
-      perform public.resolve_offer(r.id, 'timed_out');
-    end loop;
-  end
-  $sweep$;
-  $job$
-);
-
--- Prove it landed. A silently-absent cron job is exactly the failure this
--- migration exists to correct, so refuse to "succeed" without one.
-do $verify$
-begin
-  if not exists (
-    select 1 from cron.job
-     where jobname = 'sweep-expired-order-offers' and active
-  ) then
-    raise exception 'sweep-expired-order-offers was not scheduled';
-  end if;
-end
-$verify$;

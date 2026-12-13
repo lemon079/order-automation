@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-    Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, Skeleton,
+    Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast,
 } from '@repo/ui';
 import { MessagesSquare, Loader2, Plus, Trash2, Pencil, Sparkles } from 'lucide-react';
 import {
@@ -53,22 +53,42 @@ function buildReadyMade(settings: Awaited<ReturnType<typeof getBusinessSettings>
     return out;
 }
 
-export function KnowledgeSettings({ orgId, businessId }: { orgId: string; businessId: string }) {
-    const [items, setItems] = useState<KnowledgeItem[]>([]);
-    const [readyMade, setReadyMade] = useState<ReadyMade[]>([]);
-    const [loading, setLoading] = useState(true);
+type BusinessSettingsData = Awaited<ReturnType<typeof getBusinessSettings>>;
+
+export function KnowledgeSettings({
+    orgId,
+    businessId,
+    initialItems,
+    initialSettings,
+}: {
+    orgId: string;
+    businessId: string;
+    initialItems?: KnowledgeItem[];
+    initialSettings?: BusinessSettingsData;
+}) {
+    const hasInitial = initialItems !== undefined && initialSettings !== undefined;
+    const [items, setItems] = useState<KnowledgeItem[]>(initialItems ?? []);
+    const [readyMade, setReadyMade] = useState<ReadyMade[]>(() =>
+        initialSettings !== undefined ? buildReadyMade(initialSettings) : [],
+    );
+    const [loading, setLoading] = useState(!hasInitial);
     const [saving, setSaving] = useState(false);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
     const answerRef = useRef<HTMLTextAreaElement>(null);
 
     const refresh = useCallback(async () => {
-        setItems(await getBusinessKnowledge(orgId, businessId));
+        try {
+            setItems(await getBusinessKnowledge(orgId, businessId));
+        } catch (err) {
+            console.error('Failed to refresh business knowledge:', err);
+        }
     }, [orgId, businessId]);
 
     useEffect(() => {
-        if (!orgId || !businessId) return;
+        if (hasInitial || !orgId || !businessId) return;
         let active = true;
         void (async () => {
             setLoading(true);
@@ -85,7 +105,7 @@ export function KnowledgeSettings({ orgId, businessId }: { orgId: string; busine
             }
         })();
         return () => { active = false; };
-    }, [orgId, businessId]);
+    }, [hasInitial, orgId, businessId]);
 
     const resetForm = () => { setEditingId(null); setTitle(''); setContent(''); };
 
@@ -97,25 +117,39 @@ export function KnowledgeSettings({ orgId, businessId }: { orgId: string; busine
     const handleSave = async () => {
         if (!content.trim()) { toast.error('Please add an answer first.'); return; }
         setSaving(true);
-        const res = await upsertBusinessKnowledge(orgId, businessId, {
-            id: editingId ?? undefined, title, content,
-        });
-        setSaving(false);
-        if (res.ok) {
-            toast.success(editingId ? 'Answer updated.' : 'Question added.');
-            resetForm();
-            refresh();
-        } else {
-            toast.error(res.message || 'Failed to save.');
+        try {
+            const res = await upsertBusinessKnowledge(orgId, businessId, {
+                id: editingId ?? undefined, title, content,
+            });
+            if (res.ok) {
+                toast.success(editingId ? 'Answer updated.' : 'Question added.');
+                resetForm();
+                await refresh();
+            } else {
+                toast.error(res.message || 'Failed to save.');
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to save.');
+        } finally {
+            setSaving(false);
         }
     };
 
     const addReadyMade = async (r: ReadyMade) => {
         setSaving(true);
-        const res = await upsertBusinessKnowledge(orgId, businessId, { title: r.title, content: r.content });
-        setSaving(false);
-        if (res.ok) { toast.success('Added.'); refresh(); }
-        else toast.error(res.message || 'Failed to add.');
+        try {
+            const res = await upsertBusinessKnowledge(orgId, businessId, { title: r.title, content: r.content });
+            if (res.ok) {
+                toast.success('Added.');
+                await refresh();
+            } else {
+                toast.error(res.message || 'Failed to add.');
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to add.');
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleEdit = (item: KnowledgeItem) => {
@@ -125,13 +159,20 @@ export function KnowledgeSettings({ orgId, businessId }: { orgId: string; busine
     };
 
     const handleDelete = async (id: string) => {
-        const res = await deleteBusinessKnowledge(orgId, businessId, id);
-        if (res.ok) {
-            toast.success('Question removed.');
-            if (editingId === id) resetForm();
-            refresh();
-        } else {
-            toast.error(res.message || 'Failed to delete.');
+        setDeletingId(id);
+        try {
+            const res = await deleteBusinessKnowledge(orgId, businessId, id);
+            if (res.ok) {
+                toast.success('Question removed.');
+                if (editingId === id) resetForm();
+                await refresh();
+            } else {
+                toast.error(res.message || 'Failed to delete.');
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to delete.');
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -264,16 +305,28 @@ export function KnowledgeSettings({ orgId, businessId }: { orgId: string; busine
                                     </div>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
-                                    <Button variant="ghost" size="icon" onClick={() => handleEdit(item)}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Edit ${item.title || 'question'}`}
+                                        onClick={() => handleEdit(item)}
+                                        disabled={deletingId === item.id || saving}
+                                    >
                                         <Pencil className="h-4 w-4" />
                                     </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
+                                        aria-label={`Delete ${item.title || 'question'}`}
                                         className="text-destructive hover:text-destructive"
                                         onClick={() => handleDelete(item.id)}
+                                        disabled={deletingId === item.id || saving}
                                     >
-                                        <Trash2 className="h-4 w-4" />
+                                        {deletingId === item.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Trash2 className="h-4 w-4" />
+                                        )}
                                     </Button>
                                 </div>
                             </div>

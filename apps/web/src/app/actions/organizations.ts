@@ -34,8 +34,15 @@ export interface OrganizationMember {
 
 export async function getUserOrganizations(): Promise<OrganizationMember[]> {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  const { data, error } = await supabase.from("organization_members").select(`
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from("organization_members")
+    .select(`
       organization_id,
       role,
       organizations (
@@ -50,7 +57,8 @@ export async function getUserOrganizations(): Promise<OrganizationMember[]> {
           logo_url
         )
       )
-    `);
+    `)
+    .eq("user_id", user.id);
 
   if (error) {
     console.error("Error fetching organizations:", error.message);
@@ -67,7 +75,6 @@ export async function createOrganization(
   businessType?: string,
   verificationCode?: string
 ): Promise<ApiResponse<{ orgId: string; businessId: string }>> {
-  // Verify the caller is authenticated using the cookie-based client
   const authClient = await createClient();
   const {
     data: { user },
@@ -82,14 +89,18 @@ export async function createOrganization(
     };
   }
 
-  // The business phone is proven twice here: it must be well-formed AND the
-  // caller must present a one-time code that Twilio Verify still considers valid
-  // for that number. The check is done server-side and consumes the single-use
-  // code, so a client cannot write a "verified" number it never confirmed. A
-  // blank phone is allowed (it can be added + verified later in Settings).
+  const trimmedName = typeof name === "string" ? name.trim() : "";
+  if (!trimmedName || trimmedName.length > 120) {
+    return {
+      status: 400,
+      data: null,
+      message: "Please enter a valid business name.",
+    };
+  }
+
   let normalizedPhone: string | undefined;
-  let phoneVerified = false;
-  if (phone && phone.trim()) {
+  const hasPhone = Boolean(phone && phone.trim());
+  if (hasPhone) {
     const e164 = normalizePhone(phone);
     if (!e164) {
       return {
@@ -98,26 +109,15 @@ export async function createOrganization(
         message: "That phone number doesn't look right. Use a format like +92 300 1234567.",
       };
     }
-
     if (!verificationCode) {
       return { status: 400, data: null, message: "Phone verification is required." };
-    }
-    phoneVerified = await checkPhoneVerification(e164, verificationCode);
-    if (!phoneVerified) {
-      return {
-        status: 400,
-        data: null,
-        message: "That verification code is incorrect or has expired. Please try again.",
-      };
     }
     normalizedPhone = e164;
   }
 
-  // Use the service-role client for the actual DB writes so RLS doesn't
-  // block the INSERT on `organizations` before the membership row exists.
   const supabase = createServiceRoleClient();
 
-  // Check if the user already has an organization with this name
+  // Check duplicate org name BEFORE consuming the single-use Twilio Verify OTP.
   const { data: existingOrgs } = await supabase
     .from("organization_members")
     .select("organizations!inner(name)")
@@ -126,7 +126,7 @@ export async function createOrganization(
   const alreadyExists = existingOrgs?.some(
     (m: { organizations: { name: string } | null | { name: string }[] }) => {
       const orgName = Array.isArray(m.organizations) ? m.organizations[0]?.name : m.organizations?.name;
-      return orgName?.toLowerCase() === name.toLowerCase();
+      return orgName?.trim().toLowerCase() === trimmedName.toLowerCase();
     }
   );
 
@@ -138,16 +138,27 @@ export async function createOrganization(
     };
   }
 
-  // Build a URL-safe slug from the org name
-  const baseSlug = name
+  let phoneVerified = false;
+  if (normalizedPhone && verificationCode) {
+    phoneVerified = await checkPhoneVerification(normalizedPhone, verificationCode);
+    if (!phoneVerified) {
+      return {
+        status: 400,
+        data: null,
+        message: "That verification code is incorrect or has expired. Please try again.",
+      };
+    }
+  }
+
+  const rawSlug = trimmedName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+  const baseSlug = rawSlug || `org-${Date.now().toString(36)}`;
 
-  // Insert the organization
   const { data: org, error: orgError } = await supabase
     .from("organizations")
-    .insert({ name, slug: baseSlug })
+    .insert({ name: trimmedName, slug: baseSlug })
     .select()
     .single();
 
@@ -155,11 +166,10 @@ export async function createOrganization(
 
   if (orgError) {
     if (orgError.code === "23505") {
-      // Slug collision — append a short unique suffix
       const uniqueSlug = `${baseSlug}-${Date.now().toString(36)}`;
       const { data: org2, error: org2Error } = await supabase
         .from("organizations")
-        .insert({ name, slug: uniqueSlug })
+        .insert({ name: trimmedName, slug: uniqueSlug })
         .select()
         .single();
 
@@ -180,13 +190,11 @@ export async function createOrganization(
     }
   }
 
-  // Insert the creator as owner
   const { error: memberError } = await supabase
     .from("organization_members")
     .insert({ organization_id: finalOrg!.id, user_id: user.id, role: "owner" });
 
   if (memberError) {
-    // Roll back the org if membership insert fails
     await supabase.from("organizations").delete().eq("id", finalOrg!.id);
     return {
       status: 500,
@@ -195,9 +203,11 @@ export async function createOrganization(
     };
   }
 
+  // Service-role client satisfies the `guard_businesses_protected_columns` trigger
+  // when inserting with `phone_verified: true`.
   const { data: businessData, error: businessError } = await supabase.from("businesses").insert({
     organization_id: finalOrg!.id,
-    name,
+    name: trimmedName,
     phone: normalizedPhone,
     phone_verified: phoneVerified,
     address,
@@ -214,7 +224,7 @@ export async function createOrganization(
     return {
       status: 500,
       data: null,
-      message: friendlyError(businessError.message),
+      message: friendlyError(businessError?.message ?? "Failed to create business"),
     };
   }
 

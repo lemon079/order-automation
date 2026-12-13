@@ -170,41 +170,6 @@
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
   }
 
-  .status-pending {
-    background-color: var(--status-pending);
-    color: var(--status-pending-fg);
-  }
-
-  .status-confirmed {
-    background-color: var(--status-confirmed);
-    color: var(--status-confirmed-fg);
-  }
-
-  .status-assigned {
-    background-color: var(--status-assigned);
-    color: var(--status-assigned-fg);
-  }
-
-  .status-picked-up {
-    background-color: var(--status-picked-up);
-    color: var(--status-picked-up-fg);
-  }
-
-  .status-in-transit {
-    background-color: var(--status-in-transit);
-    color: var(--status-in-transit-fg);
-  }
-
-  .status-delivered {
-    background-color: var(--status-delivered);
-    color: var(--status-delivered-fg);
-  }
-
-  .status-cancelled {
-    background-color: var(--status-cancelled);
-    color: var(--status-cancelled-fg);
-  }
-
   /* Card variants */
   .card-interactive {
     @apply transition-shadow hover:shadow-md cursor-pointer;
@@ -269,7 +234,7 @@
      foreground when the variable is unset. */
   .kanban-scroll {
     scrollbar-width: thin;
-    scrollbar-color: var(--kanban-sb, var(--muted-foreground)) transparent;
+    scrollbar-color: var(--kanban-sb, hsl(var(--muted-foreground))) transparent;
   }
   .kanban-scroll::-webkit-scrollbar {
     width: 6px;
@@ -279,12 +244,11 @@
     background: transparent;
   }
   .kanban-scroll::-webkit-scrollbar-thumb {
-    background-color: var(--kanban-sb, var(--muted-foreground));
+    background-color: var(--kanban-sb, hsl(var(--muted-foreground)));
     border-radius: 9999px;
   }
   .kanban-scroll::-webkit-scrollbar-thumb:hover {
-    /* Slightly fuller thumb on hover for grabbability. */
-    background-color: var(--kanban-sb, var(--muted-foreground));
+    background-color: var(--kanban-sb, hsl(var(--muted-foreground)));
     filter: brightness(0.92);
   }
 }
@@ -299,16 +263,16 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid hsl(var(--border));
   border-right: none;
   border-radius: var(--radius) 0 0 var(--radius);
-  background: var(--muted);
+  background: hsl(var(--muted));
   height: 2.25rem;
   transition: border-color 0.15s;
 }
 
 .phone-input-wrapper .PhoneInputCountry:has(+ input:focus) {
-  border-color: var(--ring);
+  border-color: hsl(var(--ring));
 }
 
 .phone-input-wrapper .PhoneInputCountryIcon {

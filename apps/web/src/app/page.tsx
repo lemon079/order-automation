@@ -78,7 +78,7 @@ export default async function LandingPage() {
                   <Link href={destination}>{c.hero.primaryCta}</Link>
                 </Button>
                 <Button size="lg" variant="outline" className="h-12 px-8 text-lg hover:bg-primary/5" asChild>
-                  <Link href="/signin">{c.hero.secondaryCta}</Link>
+                  <Link href={destination}>{c.hero.secondaryCta}</Link>
                 </Button>
               </div>
             </div>
@@ -126,9 +126,12 @@ export default async function LandingPage() {
             © {year} {c.footer.copyright}
           </p>
           <div className="flex gap-6 text-sm text-muted-foreground">
-            {c.footer.links.map((link) => (
-              <Link key={link.label} href={link.href} className="hover:text-foreground">{link.label}</Link>
-            ))}
+            <Link href={`#${c.features.sectionId}`} className="hover:text-foreground">
+              {c.nav.features}
+            </Link>
+            <Link href={destination} className="hover:text-foreground">
+              {user ? 'Open Workspace' : 'Sign In'}
+            </Link>
           </div>
         </div>
       </footer>

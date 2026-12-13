@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -26,7 +27,7 @@ export default function ForgotPasswordPage() {
     const onSubmit = async (data: ForgotPasswordFormData) => {
         setLoading(true);
         const { error } = await supabase.auth.resetPasswordForEmail(data.email, {
-            redirectTo: `${window.location.origin}${ROUTES.resetPassword}`,
+            redirectTo: `${window.location.origin}/callback?next=${ROUTES.resetPassword}`,
         });
 
         if (error) {
@@ -93,10 +94,13 @@ export default function ForgotPasswordPage() {
                 </div>
             </div>
             <div className="relative hidden bg-muted lg:block">
-                <img
+                <Image
                     src="/auth-image.webp"
                     alt="Warehouse Logistics"
-                    className="absolute inset-0 h-full w-full object-cover"
+                    fill
+                    sizes="50vw"
+                    className="object-cover"
+                    priority
                 />
             </div>
         </div>

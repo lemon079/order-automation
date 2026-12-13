@@ -141,6 +141,7 @@ async function backfillOrders() {
     .from('orders')
     .select('id, order_number, dropoff_address, dropoff_lat')
     .is('dropoff_lat', null)
+    .is('dropoff_source', null)
     .not('dropoff_address', 'is', null)
     .limit(LIMIT);
 

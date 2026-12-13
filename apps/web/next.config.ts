@@ -16,10 +16,17 @@ config({ path: resolve(__dirname, "../../.env.local") });
  * development. It falls back to "*" when unset so a fresh clone still works,
  * but a deployment should always set it.
  */
-const DRIVER_ORIGIN = process.env.DRIVER_APP_ORIGIN?.trim() || "*";
+const CONFIGURED_DRIVER_ORIGIN = process.env.DRIVER_APP_ORIGIN?.trim();
+const DRIVER_ORIGIN =
+  CONFIGURED_DRIVER_ORIGIN ||
+  (process.env.NODE_ENV === "production" ? null : "*");
 
 const nextConfig: NextConfig = {
   async headers() {
+    if (!DRIVER_ORIGIN) {
+      return [];
+    }
+
     return [
       {
         // The driver app's API only. Never widen this source pattern.

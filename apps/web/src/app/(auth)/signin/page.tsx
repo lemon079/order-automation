@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
@@ -52,7 +53,7 @@ export default function SignInPage() {
 
     const onSubmit = async (data: SigninFormData) => {
         setLoading(true);
-        const { error } = await supabase.auth.signInWithPassword({ email: data.email, password: data.password });
+        const { data: signInData, error } = await supabase.auth.signInWithPassword({ email: data.email, password: data.password });
 
         if (error) {
             if (error.message.includes('Email not confirmed')) {
@@ -66,10 +67,12 @@ export default function SignInPage() {
         } else {
             toast.success(c.toasts.success);
 
-            // Fetch user's organization members
-            const { data: orgs } = await supabase
-                .from('organization_members')
-                .select('organization_id');
+            const { data: orgs } = signInData.user
+                ? await supabase
+                    .from('organization_members')
+                    .select('organization_id')
+                    .eq('user_id', signInData.user.id)
+                : { data: null };
 
             // The picker decides which business to open — choosing one here
             // stranded everyone on whichever business was created first.
@@ -161,10 +164,13 @@ export default function SignInPage() {
                 </div>
             </div>
             <div className="relative hidden bg-muted lg:block">
-                <img
+                <Image
                     src="/auth-image.webp"
                     alt="Warehouse Logistics"
-                    className="absolute inset-0 h-full w-full object-cover"
+                    fill
+                    sizes="50vw"
+                    className="object-cover"
+                    priority
                 />
             </div>
         </div>

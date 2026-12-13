@@ -11,15 +11,14 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env.local') });
 
 export default defineConfig({
   testDir: './tests',
-  /* Run tests in files in parallel */
-  fullyParallel: true,
+  /* Authenticated specs share one seeded Supabase business row, so serialize workers to prevent DB races. */
+  fullyParallel: false,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
   /* Retry once locally, twice on CI. The dev server's first-hit route compiles
    * can occasionally exceed even the generous timeouts below. */
   retries: process.env.CI ? 2 : 1,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
+  workers: 1,
   /* Next.js dev mode compiles each route on first hit (often 20-40s). Give tests
    * enough headroom to absorb a cold compile plus their own interactions. */
   timeout: 90_000,
@@ -56,10 +55,18 @@ export default defineConfig({
     // We can add Firefox/WebKit later if needed
   ],
 
-  /* Run your local dev server before starting the tests */
-  // webServer: {
-  //   command: 'npm run dev',
-  //   url: 'http://localhost:3000',
-  //   reuseExistingServer: !process.env.CI,
-  // },
+  webServer: [
+    {
+      command: 'npm run dev --workspace=@repo/web',
+      url: 'http://localhost:3000/api/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: 'npm run dev --workspace=@repo/driver',
+      url: 'http://localhost:3001',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });

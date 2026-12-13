@@ -1,26 +1,10 @@
 'use client';
 
-import type { LocationSource } from '@repo/shared';
-
-export interface ResolvedLocation {
-  lat: number | null;
-  lng: number | null;
-  place_id: string | null;
-  source: LocationSource;
-  precision: string | null;
-  formatted_address?: string | null;
-}
-
 /**
  * Drop-off / pickup address input.
  *
- * Google Maps geocoding / Places is intentionally not used here — the delivery
- * point comes from the customer's shared WhatsApp location. Staff just type the
- * address as free text; it is stored as-is (text-only) and the driver navigates
- * using the customer's shared pin when available.
- *
- * `onResolved` / `onClear` are kept in the props so the parent form's wiring is
- * unchanged, but this component no longer resolves coordinates itself.
+ * Staff type the address as free text; for WhatsApp orders, the customer's
+ * shared location pin is used for delivery navigation when available.
  */
 export function LocationPicker({
   id,
@@ -32,8 +16,6 @@ export function LocationPicker({
   id: string;
   value: string;
   onAddressChange: (address: string) => void;
-  onResolved?: (loc: ResolvedLocation) => void;
-  onClear?: () => void;
   placeholder?: string;
   error?: string;
 }) {

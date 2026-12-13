@@ -47,6 +47,8 @@ export type ValidationOutcome =
     | { ok: true; value: ValidProductRow }
     | { ok: false; reason: string };
 
+const MAX_PG_INT = 2_147_483_647;
+
 /** Validate one CSV row into an insertable product, or explain why it can't be. */
 export function validateImportRow(r: ProductImportRow): ValidationOutcome {
     const name = String(r.name ?? "").trim();
@@ -57,9 +59,10 @@ export function validateImportRow(r: ProductImportRow): ValidationOutcome {
     const price = Number(rawPrice);
     if (!Number.isFinite(price)) return { ok: false, reason: `price "${rawPrice}" is not a number` };
     if (price < 0) return { ok: false, reason: `price "${rawPrice}" is negative` };
+    if (price > MAX_PG_INT) return { ok: false, reason: `price "${rawPrice}" exceeds maximum allowed value` };
 
     // Quantity is optional — a blank column means "none in stock", which is a
-    // real answer. Only a non-numeric or negative value is an error.
+    // real answer. Only a non-numeric, negative, or out-of-range value is an error.
     const rawQty = String(r.quantity ?? "").trim();
     let quantity = 0;
     if (rawQty) {
@@ -67,6 +70,7 @@ export function validateImportRow(r: ProductImportRow): ValidationOutcome {
         if (!Number.isFinite(quantity)) return { ok: false, reason: `quantity "${rawQty}" is not a number` };
         if (quantity < 0) return { ok: false, reason: `quantity "${rawQty}" is negative` };
         quantity = Math.floor(quantity);
+        if (quantity > MAX_PG_INT) return { ok: false, reason: `quantity "${rawQty}" exceeds maximum allowed value` };
     }
 
     return { ok: true, value: { name, price, in_stock_quantity: quantity, metadata: r.metadata ?? {} } };

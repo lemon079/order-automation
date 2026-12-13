@@ -4,7 +4,7 @@ import * as React from 'react';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import { Input } from './input';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 // Custom input that forwards ref to Shadcn's Input component
 const ShadcnPhoneInput = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
@@ -12,7 +12,7 @@ const ShadcnPhoneInput = React.forwardRef<HTMLInputElement, React.ComponentProps
         <Input
             {...props}
             ref={ref}
-            className={cn('h-10 rounded-l-none border-l-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-ring', props.className)}
+            className={cn('h-full rounded-l-none border-l-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-ring', props.className)}
         />
     )
 );
@@ -36,7 +36,7 @@ export function PhoneNumberInput({
     defaultCountry = 'PK',
 }: PhoneNumberInputProps) {
     return (
-        <div className={cn('phone-input-wrapper', className)}>
+        <div className={cn('phone-input-wrapper h-9', className)}>
             <PhoneInput
                 international
                 countryCallingCodeEditable={false}
@@ -45,6 +45,7 @@ export function PhoneNumberInput({
                 onChange={(val) => onChange(val ?? '')}
                 disabled={disabled}
                 placeholder={placeholder}
+                className="h-full"
                 inputComponent={ShadcnPhoneInput}
             />
         </div>

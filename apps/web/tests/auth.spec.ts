@@ -30,8 +30,7 @@ test.describe('Auth (signed out)', () => {
   test('empty submit is blocked by client validation', async ({ page }) => {
     await page.goto('/signin');
     await page.getByRole('button', { name: /^sign in$/i }).click();
-    // Zod validation renders inline errors; we stay on /signin.
-    await page.waitForTimeout(500);
+    await expect(page.locator('p.text-destructive').first()).toBeVisible({ timeout: 5000 });
     expect(new URL(page.url()).pathname).toBe('/signin');
   });
 
@@ -53,9 +52,10 @@ test.describe('Auth (signed out)', () => {
     await page.goto('/forgot-password');
     await expect(page.locator('input[type="email"]')).toBeVisible();
     await page.fill('input[type="email"]', EMAIL);
+    const resetReq = page.waitForResponse(/auth\/v1\/recover/i, { timeout: 15000 });
     await page.getByRole('button').filter({ hasText: /reset|send|continue/i }).first().click();
-    // Either a confirmation message or the request completes without navigating to an error page.
-    await page.waitForTimeout(1000);
+    const res = await resetReq;
+    expect(res.status()).toBeLessThan(500);
     expect(page.url()).toContain('password');
   });
 

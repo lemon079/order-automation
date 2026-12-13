@@ -11,29 +11,29 @@ import type {
     GetOrderByIdResponse,
 } from '../api-types';
 
-/**
- * Fetch all orders with optional filters
- * @param params - Optional filters (status, limit, offset)
- * @returns Query result with orders data
- */
+/** Fetch orders with optional org/business/status/date/pagination filters. */
 export function useOrders(params?: GetOrdersParams): UseQueryResult<GetOrdersResponse, Error> {
     return useQuery({
         queryKey: queryKeys.orders.list(params),
         queryFn: async () => {
             const response = await apiClient.get<GetOrdersResponse>('/api/orders', {
-                params,
+                params: params
+                    ? {
+                          orgId: params.orgId,
+                          businessId: params.businessId,
+                          status: params.status,
+                          date: params.date,
+                          limit: params.limit,
+                          offset: params.offset,
+                      }
+                    : undefined,
             });
             return response.data;
         },
     });
 }
 
-/**
- * Fetch a single order by ID
- * @param id - Order ID
- * @param enabled - Whether the query should run (defaults to true)
- * @returns Query result with order data
- */
+/** Fetch a single order by ID. */
 export function useOrder(
     id: string,
     enabled: boolean = true
@@ -48,10 +48,7 @@ export function useOrder(
     });
 }
 
-/**
- * Create a new order
- * @returns Mutation result with mutate/mutateAsync functions
- */
+/** Create a new order (supports optional `businessId` scoping). */
 export function useCreateOrder(): UseMutationResult<
     CreateOrderResponse,
     Error,
@@ -62,20 +59,20 @@ export function useCreateOrder(): UseMutationResult<
 
     return useMutation({
         mutationFn: async (orderData: CreateOrderRequest) => {
-            const response = await apiClient.post<CreateOrderResponse>('/api/orders', orderData);
+            const { businessId, ...rest } = orderData;
+            const response = await apiClient.post<CreateOrderResponse>('/api/orders', {
+                ...rest,
+                ...(businessId !== undefined ? { businessId } : {}),
+            });
             return response.data;
         },
         onSuccess: () => {
-            // Invalidate all order lists to refetch with new data
             queryClient.invalidateQueries({ queryKey: queryKeys.orders.lists() });
         },
     });
 }
 
-/**
- * Update an existing order
- * @returns Mutation result with mutate/mutateAsync functions
- */
+/** Update an existing order with allowed PATCH fields. */
 export function useUpdateOrder(): UseMutationResult<
     UpdateOrderResponse,
     Error,
@@ -90,17 +87,13 @@ export function useUpdateOrder(): UseMutationResult<
             return response.data;
         },
         onSuccess: (_data, variables) => {
-            // Invalidate both the specific order and the lists
             queryClient.invalidateQueries({ queryKey: queryKeys.orders.detail(variables.id) });
             queryClient.invalidateQueries({ queryKey: queryKeys.orders.lists() });
         },
     });
 }
 
-/**
- * Delete an order
- * @returns Mutation result with mutate/mutateAsync functions
- */
+/** Delete an order by ID. */
 export function useDeleteOrder(): UseMutationResult<void, Error, string, unknown> {
     const queryClient = useQueryClient();
 
@@ -109,7 +102,6 @@ export function useDeleteOrder(): UseMutationResult<void, Error, string, unknown
             await apiClient.delete(`/api/orders/${id}`);
         },
         onSuccess: (_, id) => {
-            // Remove from cache and invalidate lists
             queryClient.removeQueries({ queryKey: queryKeys.orders.detail(id) });
             queryClient.invalidateQueries({ queryKey: queryKeys.orders.lists() });
         },

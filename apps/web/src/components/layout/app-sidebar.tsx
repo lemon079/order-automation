@@ -84,34 +84,60 @@ function OrgSwitcher() {
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
 
-                {orgs.map((member) => {
+                {orgs.flatMap((member) => {
                     const org = member.organizations;
-                    const isActive = org.id === activeOrg?.id;
-                    const business = businessOf(org, isActive ? activeBusinessId : null);
+                    const businesses = org.businesses ?? [];
 
-                    return (
-                        <DropdownMenuItem
-                            key={org.id}
-                            onClick={() => switchOrg(member.organization_id)}
-                            className="gap-2 p-2"
-                        >
-                            <BusinessLogo
-                                name={business?.name ?? org.name}
-                                logoUrl={business?.logo_url}
-                                className="size-6"
-                                textClassName="text-[10px]"
-                            />
-                            <div className="flex flex-col min-w-0 flex-1">
-                                <span className="text-sm truncate">
-                                    {business?.name ?? org.name}
-                                </span>
-                                <span className="text-xs text-muted-foreground capitalize">
-                                    {member.role}
-                                </span>
-                            </div>
-                            {isActive && <Check className="ml-auto size-4 text-primary" />}
-                        </DropdownMenuItem>
-                    );
+                    if (businesses.length === 0) {
+                        const isActive = org.id === activeOrg?.id;
+                        return (
+                            <DropdownMenuItem
+                                key={org.id}
+                                onClick={() => switchOrg(member.organization_id)}
+                                className="gap-2 p-2"
+                            >
+                                <BusinessLogo
+                                    name={org.name}
+                                    logoUrl={org.logo_url}
+                                    className="size-6"
+                                    textClassName="text-[10px]"
+                                />
+                                <div className="flex flex-col min-w-0 flex-1">
+                                    <span className="text-sm truncate">{org.name}</span>
+                                    <span className="text-xs text-muted-foreground capitalize">
+                                        {member.role}
+                                    </span>
+                                </div>
+                                {isActive && <Check className="ml-auto size-4 text-primary" />}
+                            </DropdownMenuItem>
+                        );
+                    }
+
+                    return businesses.map((business) => {
+                        const isActive =
+                            org.id === activeOrg?.id && business.id === activeBusinessId;
+                        return (
+                            <DropdownMenuItem
+                                key={`${org.id}:${business.id}`}
+                                onClick={() => switchOrg(member.organization_id, business.id)}
+                                className="gap-2 p-2"
+                            >
+                                <BusinessLogo
+                                    name={business.name}
+                                    logoUrl={business.logo_url}
+                                    className="size-6"
+                                    textClassName="text-[10px]"
+                                />
+                                <div className="flex flex-col min-w-0 flex-1">
+                                    <span className="text-sm truncate">{business.name}</span>
+                                    <span className="text-xs text-muted-foreground capitalize truncate">
+                                        {businesses.length > 1 ? `${org.name} · ${member.role}` : member.role}
+                                    </span>
+                                </div>
+                                {isActive && <Check className="ml-auto size-4 text-primary" />}
+                            </DropdownMenuItem>
+                        );
+                    });
                 })}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild className="gap-2 p-2">
@@ -212,7 +238,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             document.removeEventListener('visibilitychange', onVisible);
             void supabase.removeChannel(channel);
         };
-    }, [activeOrgId, activeBusinessId, pathname]);
+    }, [activeOrgId, activeBusinessId]);
 
     const navItems = (activeOrgId && activeBusinessId) ? getNavItems(activeOrgId, activeBusinessId) : [];
     const systemNavItems = (activeOrgId && activeBusinessId) ? getSystemNavItems(activeOrgId, activeBusinessId) : [];
@@ -229,10 +255,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             <span className="truncate font-bold text-lg">{app.name}</span>
                         </div>
                     </div>
-                    <button 
-                        onClick={toggleSidebar} 
-                        className="absolute right-0 flex size-8 items-center justify-center rounded-md hover:bg-sidebar-accent text-sidebar-foreground transition-colors" 
+                    <button
+                        type="button"
+                        onClick={toggleSidebar}
+                        className="absolute right-0 flex size-8 items-center justify-center rounded-md hover:bg-sidebar-accent text-sidebar-foreground transition-colors"
                         title={state === "expanded" ? "Collapse Sidebar" : "Expand Sidebar"}
+                        aria-label={state === "expanded" ? "Collapse sidebar" : "Expand sidebar"}
                     >
                         {state === "expanded" ? <PanelLeftClose className="size-4" /> : <PanelLeft className="size-4" />}
                     </button>

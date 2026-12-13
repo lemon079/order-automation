@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient as createServerClient } from "@repo/shared/supabase/server";
+import {
+  createClient as createServerClient,
+  createServiceRoleClient,
+} from "@repo/shared/supabase/server";
 import { ORDER_TRANSITIONS, type OrderStatus } from "@repo/shared";
 import { sendOrderStatusWhatsAppNotification } from "@/lib/notifications/whatsapp-order-status";
 
@@ -16,13 +19,6 @@ const ORDER_STATUSES = [
   "needs_attention",
 ] as const;
 
-/**
- * Only these fields may be changed through this endpoint. Everything else —
- * business_id, total_amount, order_number, timestamps — is either derived or
- * financially sensitive and must not be client-writable. (The orders RLS
- * UPDATE policy has no WITH CHECK, so business_id could otherwise be rewritten
- * to hand the order to another tenant.)
- */
 const patchSchema = z
   .object({
     status: z.enum(ORDER_STATUSES).optional(),
@@ -36,11 +32,6 @@ const patchSchema = z
   })
   .strict();
 
-/**
- * Loads the order and confirms the caller belongs to the organization that
- * owns it. RLS alone is not relied on here: it has historically been permissive
- * on orders, and this route previously did no scoping at all.
- */
 async function loadAuthorizedOrder(orderId: string) {
   const supabase = await createServerClient();
 
@@ -53,13 +44,6 @@ async function loadAuthorizedOrder(orderId: string) {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
 
-  // Relational query joining order -> business -> organization -> members in a
-  // single DB roundtrip. Returns 404 if the order doesn't exist OR the caller is
-  // not a member of the owning organization.
-  //
-  // The hop MUST go through `organizations`: businesses and organization_members
-  // share no direct foreign key (both reference organizations.id), so embedding
-  // organization_members straight under businesses fails with PostgREST PGRST200.
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
@@ -85,11 +69,12 @@ async function loadAuthorizedOrder(orderId: string) {
   }
 
   if (!rawOrder) {
-    // 404 rather than 403 so this cannot be used to probe for order ids.
     return { error: NextResponse.json({ error: "Order not found" }, { status: 404 }) };
   }
 
-  const { businesses, ...order } = rawOrder;
+  const order = Object.fromEntries(
+    Object.entries(rawOrder).filter(([k]) => k !== "businesses"),
+  ) as Omit<typeof rawOrder, "businesses">;
 
   return { supabase, order, businessId: order.business_id as string };
 }
@@ -121,7 +106,13 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const body = await request.json();
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
 
     const parsed = patchSchema.safeParse(body);
     if (!parsed.success) {
@@ -131,7 +122,7 @@ export async function PATCH(
       );
     }
 
-    const updates = parsed.data;
+    const updates = { ...parsed.data };
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
@@ -140,8 +131,6 @@ export async function PATCH(
     if (result.error) return result.error;
     const { supabase, order, businessId } = result;
 
-    // Enforce the state machine rather than letting any status be written
-    // directly (which previously allowed jumping straight to "delivered").
     if (updates.status && updates.status !== order.status) {
       const current = order.status as OrderStatus;
       const allowed = ORDER_TRANSITIONS[current] ?? [];
@@ -156,30 +145,121 @@ export async function PATCH(
       }
     }
 
-    // A driver must belong to the same business as the order.
+    // Require an assigned driver when transitioning to "assigned".
+    if (updates.status === "assigned") {
+      const effectiveDriverId =
+        updates.assigned_driver_id !== undefined
+          ? updates.assigned_driver_id
+          : order.assigned_driver_id;
+      if (!effectiveDriverId) {
+        return NextResponse.json(
+          { error: "assigned_driver_id is required when setting status to assigned" },
+          { status: 400 },
+        );
+      }
+    }
+
+    // Clear assigned_driver_id when moving an assigned order back to pending.
+    if (
+      order.status === "assigned" &&
+      updates.status === "pending" &&
+      updates.assigned_driver_id === undefined
+    ) {
+      updates.assigned_driver_id = null;
+    }
+
+    // A driver must belong to the same business, be active, and not be disabled.
     if (updates.assigned_driver_id) {
       const { data: driver } = await supabase
         .from("drivers")
         .select("id")
         .eq("id", updates.assigned_driver_id)
         .eq("business_id", businessId)
+        .eq("is_active", true)
+        .eq("is_disabled", false)
         .maybeSingle();
 
       if (!driver) {
         return NextResponse.json(
-          { error: "Driver not found for this business" },
+          { error: "Active driver not found for this business" },
           { status: 400 },
         );
       }
     }
 
+    // Atomic cancellation + stock restoration via service-role RPC.
+    if (updates.status === "cancelled") {
+      const admin = createServiceRoleClient();
+      const { data: cancelled, error: cancelError } = await admin.rpc(
+        "cancel_order_and_restore_stock",
+        {
+          p_order_id: id,
+          p_business_id: businessId,
+        },
+      );
+
+      if (cancelError) {
+        console.error("[PATCH Order] cancel_order_and_restore_stock failed:", cancelError);
+        return NextResponse.json(
+          { error: "Failed to cancel order" },
+          { status: 500 },
+        );
+      }
+
+      if (!cancelled) {
+        return NextResponse.json(
+          { error: "Order cannot be cancelled in its current state." },
+          { status: 409 },
+        );
+      }
+
+      const remainingUpdates = { ...updates };
+      delete remainingUpdates.status;
+
+      let cancelledOrder: Record<string, unknown> | null = null;
+      if (Object.keys(remainingUpdates).length > 0) {
+        const { data: updatedAfterCancel } = await supabase
+          .from("orders")
+          .update(remainingUpdates)
+          .eq("id", id)
+          .eq("business_id", businessId)
+          .select()
+          .maybeSingle();
+        cancelledOrder = updatedAfterCancel;
+      }
+
+      if (!cancelledOrder) {
+        const { data: fetched } = await supabase
+          .from("orders")
+          .select()
+          .eq("id", id)
+          .eq("business_id", businessId)
+          .maybeSingle();
+        cancelledOrder = fetched;
+      }
+
+      if (order.status !== "cancelled") {
+        await sendOrderStatusWhatsAppNotification({
+          orderId: id,
+          newStatus: "cancelled",
+          previousStatus: order.status as OrderStatus,
+        }).catch((err) => {
+          console.error("[PATCH Order] Outbound notification error:", err);
+        });
+      }
+
+      return NextResponse.json(cancelledOrder ?? { ...order, status: "cancelled" });
+    }
+
+    // Optimistic concurrency guard on current status for non-cancel updates.
     const { data, error } = await supabase
       .from("orders")
       .update(updates)
       .eq("id", id)
       .eq("business_id", businessId)
+      .eq("status", order.status)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error("Database error:", error);
@@ -189,9 +269,13 @@ export async function PATCH(
       );
     }
 
-    // Log an assignment audit row only when the driver actually changed —
-    // this previously inserted a duplicate row on every PATCH that merely
-    // echoed back the existing driver.
+    if (!data) {
+      return NextResponse.json(
+        { error: "Order was modified concurrently. Please refresh and try again." },
+        { status: 409 },
+      );
+    }
+
     if (
       updates.assigned_driver_id &&
       updates.assigned_driver_id !== order.assigned_driver_id
@@ -211,7 +295,6 @@ export async function PATCH(
       }
     }
 
-    // Mark any open order offers as superseded if manually assigned or status changed to assigned
     if (updates.assigned_driver_id || updates.status === "assigned") {
       const { error: offerError } = await supabase
         .from("order_offers")
@@ -221,42 +304,6 @@ export async function PATCH(
 
       if (offerError) {
         console.error("[PATCH Order] Error superseding open order_offers:", offerError);
-      }
-    }
-
-    // Release reserved stock if the order is cancelled.
-    if (updates.status === "cancelled" && order.status !== "cancelled") {
-      // Rebuild the allocation the reservation produced: put each unit back in
-      // the lot it came from. Lines with no recorded batch (non-batch-tracked
-      // products, or orders placed before batches existed) restore at product
-      // level, which is what restore_stock does when batch_id is null.
-      const items = Array.isArray(order.items)
-        ? (order.items as {
-            product_id?: string;
-            quantity?: number;
-            batches?: { batch_id: string; quantity: number }[];
-          }[])
-        : [];
-      type RestoreEntry = { product_id?: string; batch_id: string | null; quantity: number };
-      const allocation = items.flatMap<RestoreEntry>((i) =>
-        i.batches?.length
-          ? i.batches.map((b) => ({
-              product_id: i.product_id,
-              batch_id: b.batch_id,
-              quantity: b.quantity,
-            }))
-          : i.product_id && i.quantity
-            ? [{ product_id: i.product_id, batch_id: null, quantity: i.quantity }]
-            : [],
-      );
-
-      const { error: restoreError } = await supabase.rpc("restore_stock", {
-        p_business_id: businessId,
-        p_allocation: allocation,
-      });
-      if (restoreError) {
-        console.error("[PATCH Order] Failed to release stock upon cancellation:", restoreError);
-        // We log the error but don't fail the request since the status update already succeeded
       }
     }
 

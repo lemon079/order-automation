@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
-import { verifyDriverToken } from "@/lib/auth/driver-jwt";
+import { verifyActiveDriverRequest } from "@/lib/auth/driver-auth";
 
 // GET /api/driver/offers - List active open offers for the authenticated driver
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("Authorization");
-    const driverToken = await verifyDriverToken(authHeader);
+    const driver = await verifyActiveDriverRequest(request);
 
-    if (!driverToken) {
+    if (!driver) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -32,7 +31,7 @@ export async function GET(request: NextRequest) {
           special_instructions
         )
       `)
-      .eq("driver_id", driverToken.driverId)
+      .eq("driver_id", driver.driverId)
       .is("responded_at", null)
       .gt("expires_at", new Date().toISOString())
       .order("offered_at", { ascending: false });

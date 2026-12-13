@@ -138,6 +138,7 @@ export async function selectBusiness(formData: FormData) {
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
   };
   cookieStore.set(LAST_ACTIVE_BUSINESS_COOKIE, businessId, options);
   // The org cookie is what the middleware already keys off; keeping the two in

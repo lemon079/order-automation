@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useMemo, useCallback } from "react";
 import {
     Button, Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter, DialogClose, Input, Label, toast,
@@ -74,12 +74,15 @@ function ProductExpandedDetail({ product }: { product: Product }) {
         ? Object.entries(rawMods).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
         : [];
 
-    // Confidence score (0 to 100)
-    const confidence = typeof meta.match_confidence === "number"
+    // Confidence score (0 to 100), shown only when present in metadata
+    const rawConfidence = typeof meta.match_confidence === "number"
         ? meta.match_confidence
         : typeof meta.confidence === "number"
         ? meta.confidence
-        : 95;
+        : null;
+    const confidence = rawConfidence !== null && Number.isFinite(rawConfidence)
+        ? Math.max(0, Math.min(100, Math.round(rawConfidence)))
+        : null;
 
     return (
         <div className="p-4 bg-muted/20 border-t border-b text-sm space-y-4">
@@ -92,7 +95,7 @@ function ProductExpandedDetail({ product }: { product: Product }) {
                 </Badge>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className={`grid grid-cols-1 ${confidence !== null ? "md:grid-cols-3" : "md:grid-cols-2"} gap-4`}>
                 {/* Aliases Grid */}
                 <div className="space-y-1.5">
                     <span className="text-xs font-medium text-muted-foreground">Recognized Aliases</span>
@@ -126,20 +129,18 @@ function ProductExpandedDetail({ product }: { product: Product }) {
                     )}
                 </div>
 
-                {/* Match Confidence Score */}
-                <div className="space-y-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">AI Match Confidence</span>
-                    <div className="space-y-1 pt-1">
-                        <div className="flex justify-between text-xs font-medium">
-                            <span>Accuracy Rate</span>
-                            <span className="text-primary font-bold">{confidence}%</span>
+                {confidence !== null && (
+                    <div className="space-y-1.5">
+                        <span className="text-xs font-medium text-muted-foreground">AI Match Confidence</span>
+                        <div className="space-y-1 pt-1">
+                            <div className="flex justify-between text-xs font-medium">
+                                <span>Accuracy Rate</span>
+                                <span className="text-primary font-bold">{confidence}%</span>
+                            </div>
+                            <Progress value={confidence} className="h-2" />
                         </div>
-                        <Progress value={confidence} className="h-2" />
-                        <p className="text-[10px] text-muted-foreground pt-1">
-                            Calculated from customer WhatsApp order parsing queries.
-                        </p>
                     </div>
-                </div>
+                )}
             </div>
         </div>
     );
@@ -148,17 +149,14 @@ function ProductExpandedDetail({ product }: { product: Product }) {
 export default function ProductsClient({ initialProducts, orgId, businessId, businessType }: { initialProducts: Product[], orgId: string, businessId: string, businessType?: string | null }) {
     const router = useRouter();
     const [products, setProducts] = useState<Product[]>(initialProducts);
+    const [prevInitialProducts, setPrevInitialProducts] = useState<Product[]>(initialProducts);
 
-    // Adding a product calls router.refresh(), which refetches the server
-    // component and hands down a new initialProducts prop. Without this sync the
-    // table (driven by local state) kept showing the old list until a full
-    // reload, so a just-created product appeared to vanish.
-    useEffect(() => {
+    if (initialProducts !== prevInitialProducts) {
+        setPrevInitialProducts(initialProducts);
         setProducts(initialProducts);
-    }, [initialProducts]);
+    }
 
-    // Metadata fields active for this business type (empty for unknown/other types).
-    const metaFields = getMetaFields(businessType);
+    const metaFields = useMemo(() => getMetaFields(businessType), [businessType]);
 
     // UI State
     const [loading, setLoading] = useState(false);
@@ -215,36 +213,49 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
     const setEditMetaValue = (key: string, value: string | boolean) =>
         setEditMetaValues((prev) => ({ ...prev, [key]: value }));
 
-    const packEditMetadata = (): ProductMetadata => {
-        const packed: ProductMetadata = {};
+    const packEditMetadata = (base: Product["metadata"]): ProductMetadata => {
+        const merged: Record<string, unknown> =
+            base && typeof base === "object" && !Array.isArray(base)
+                ? { ...(base as Record<string, unknown>) }
+                : {};
         for (const f of metaFields) {
             const v = editMetaValues[f.key];
             if (f.type === "boolean") {
-                packed[f.key] = Boolean(v);
+                merged[f.key] = Boolean(v);
             } else if (v !== undefined && String(v).trim() !== "") {
-                packed[f.key] = String(v);
+                merged[f.key] = String(v).trim();
+            } else {
+                delete merged[f.key];
             }
         }
-        return packed;
+        return merged as ProductMetadata;
     };
 
     // Filter & Expansion State
     const [stockFilter, setStockFilter] = useState<string>("all");
     const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
 
-    const toggleRow = (id: string) => {
+    const toggleRow = useCallback((id: string) => {
         setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }));
-    };
+    }, []);
 
     const handleAddProduct = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!name.trim()) return toast.error("Please enter a product name");
-        if (!price || isNaN(Number(price))) return toast.error("Please enter a valid price");
-        if (!quantity || isNaN(Number(quantity))) return toast.error("Please enter a valid quantity");
+        const trimmedName = name.trim();
+        const parsedPrice = Number(price);
+        const parsedQty = Number(quantity);
+
+        if (!trimmedName) return toast.error("Please enter a product name");
+        if (price.trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+            return toast.error("Please enter a valid non-negative price");
+        }
+        if (quantity.trim() === "" || !Number.isInteger(parsedQty) || parsedQty < 0) {
+            return toast.error("Please enter a valid non-negative whole number quantity");
+        }
 
         setLoading(true);
         try {
-            const res = await createProductAction(orgId, businessId, name.trim(), Number(price), Number(quantity), packMetadata());
+            const res = await createProductAction(orgId, businessId, trimmedName, parsedPrice, parsedQty, packMetadata());
             if (res.status === 200) {
                 toast.success(res.message);
                 setAddModalOpen(false);
@@ -260,10 +271,10 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
         }
     };
 
-    const confirmDelete = (product: Product) => {
+    const confirmDelete = useCallback((product: Product) => {
         setProductToDelete(product);
         setDeleteModalOpen(true);
-    };
+    }, []);
 
     const handleDeleteProduct = async () => {
         if (!productToDelete) return;
@@ -360,17 +371,17 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
             error: (error) => {
                 toast.error("Failed to parse CSV: " + error.message);
                 setImportLoading(false);
+                if (fileInputRef.current) fileInputRef.current.value = "";
             }
         });
     };
 
-    const handleEditStart = (product: Product) => {
+    const handleEditStart = useCallback((product: Product) => {
         setProductToEdit(product);
         setEditName(product.name);
         setEditPrice(product.price.toString());
         setEditQuantity(product.in_stock_quantity.toString());
-        
-        // Pre-populate metadata fields for editing
+
         const meta = (product.metadata ?? {}) as Record<string, unknown>;
         const initialMeta: Record<string, string | boolean> = {};
         for (const f of metaFields) {
@@ -382,7 +393,7 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
         }
         setEditMetaValues(initialMeta);
         setEditModalOpen(true);
-    };
+    }, [metaFields]);
 
     const handleEditCancel = () => {
         setEditModalOpen(false);
@@ -393,26 +404,35 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
     };
 
     const handleEditSave = async (productId: string) => {
-        const parsedPrice = parseFloat(editPrice);
-        const parsedQty = parseInt(editQuantity, 10);
+        const trimmedName = editName.trim();
+        const parsedPrice = Number(editPrice);
+        const parsedQty = Number(editQuantity);
 
-        if (isNaN(parsedPrice) || parsedPrice < 0) return toast.error("Invalid price");
-        if (isNaN(parsedQty) || parsedQty < 0) return toast.error("Invalid quantity");
+        if (!trimmedName) return toast.error("Please enter a product name");
+        if (editPrice.trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) return toast.error("Invalid price");
+        if (editQuantity.trim() === "" || !Number.isInteger(parsedQty) || parsedQty < 0) return toast.error("Invalid quantity");
 
         setSaveLoading(true);
         try {
-            const updatedMeta = packEditMetadata();
+            const updatedMeta = packEditMetadata(productToEdit?.metadata ?? null);
             const res = await updateProductAction(orgId, businessId, productId, {
+                name: trimmedName,
                 price: parsedPrice,
                 in_stock_quantity: parsedQty,
-                metadata: updatedMeta
+                metadata: updatedMeta,
             });
 
             if (res.status === 200) {
                 toast.success(res.message);
                 setEditModalOpen(false);
                 setProductToEdit(null);
-                setProducts(products.map(p => p.id === productId ? { ...p, name: editName.trim() || p.name, price: parsedPrice, in_stock_quantity: parsedQty, metadata: updatedMeta } : p));
+                setProducts((prev) =>
+                    prev.map((p) =>
+                        p.id === productId
+                            ? { ...p, name: trimmedName, price: parsedPrice, in_stock_quantity: parsedQty, metadata: updatedMeta }
+                            : p
+                    )
+                );
                 router.refresh();
             } else {
                 toast.error(res.message);
@@ -424,7 +444,7 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
         }
     };
 
-    const handleDuplicateProduct = async (product: Product) => {
+    const handleDuplicateProduct = useCallback(async (product: Product) => {
         setLoading(true);
         try {
             const meta = (product.metadata ?? {}) as ProductMetadata;
@@ -447,7 +467,7 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
         } finally {
             setLoading(false);
         }
-    };
+    }, [orgId, businessId, router]);
 
     const renderStockBadge = (qty: number) => {
         if (qty > 10) {
@@ -471,182 +491,228 @@ export default function ProductsClient({ initialProducts, orgId, businessId, bus
         );
     };
 
-    const filteredProducts = products.filter((product) => {
-        if (stockFilter === "all") return true;
-        if (stockFilter === "in_stock") return product.in_stock_quantity > 10;
-        if (stockFilter === "low_stock") return product.in_stock_quantity >= 1 && product.in_stock_quantity <= 10;
-        if (stockFilter === "out_of_stock") return product.in_stock_quantity === 0;
-        return true;
-    });
+    const filteredProducts = useMemo(
+        () =>
+            products.filter((product) => {
+                if (stockFilter === "all") return true;
+                if (stockFilter === "in_stock") return product.in_stock_quantity > 10;
+                if (stockFilter === "low_stock") return product.in_stock_quantity >= 1 && product.in_stock_quantity <= 10;
+                if (stockFilter === "out_of_stock") return product.in_stock_quantity === 0;
+                return true;
+            }),
+        [products, stockFilter]
+    );
 
     const bType = (businessType ?? "").toLowerCase();
 
-    const columns: ColumnDef<Product>[] = [
-        {
-            id: "expander",
-            header: () => null,
-            cell: ({ row }) => {
-                const isExpanded = Boolean(expandedRows[row.original.id]);
-                return (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            toggleRow(row.original.id);
-                        }}
-                    >
-                        {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    </Button>
-                );
+    const hasRestaurantModifiers = useMemo(
+        () =>
+            bType === "restaurant" &&
+            products.some((p) => {
+                const meta = (p.metadata ?? {}) as Record<string, unknown>;
+                const mods = meta.modifiers ?? meta.options;
+                return Array.isArray(mods) ? mods.length > 0 : Boolean(mods);
+            }),
+        [bType, products]
+    );
+
+    const columns = useMemo<ColumnDef<Product>[]>(() => {
+        const cols: ColumnDef<Product>[] = [
+            {
+                id: "expander",
+                header: () => null,
+                cell: ({ row }) => {
+                    const isExpanded = Boolean(expandedRows[row.original.id]);
+                    return (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                            aria-label={isExpanded ? `Collapse details for ${row.original.name}` : `Expand details for ${row.original.name}`}
+                            aria-expanded={isExpanded}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                toggleRow(row.original.id);
+                            }}
+                        >
+                            {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </Button>
+                    );
+                },
             },
-        },
-        {
-            accessorKey: "name",
-            header: "Product Name",
+            {
+                accessorKey: "name",
+                header: "Product Name",
+                cell: ({ row }) => {
+                    const product = row.original;
+                    const meta = (product.metadata ?? {}) as Record<string, unknown>;
+                    const rawAliases = meta.aliases ?? meta.alias;
+                    const aliases: string[] = Array.isArray(rawAliases)
+                        ? rawAliases.map(String)
+                        : typeof rawAliases === "string" && rawAliases.trim()
+                        ? rawAliases.split(",").map((s) => s.trim())
+                        : [];
+
+                    return (
+                        <div className="space-y-1">
+                            <div className="font-semibold text-foreground">{product.name}</div>
+                            {aliases.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                    {aliases.map((alias, i) => (
+                                        <Badge key={i} variant="secondary" className="text-[10px] px-1.5 py-0 font-normal bg-muted text-muted-foreground">
+                                            {alias}
+                                        </Badge>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: "price",
+                header: () => <div className="text-right">Price</div>,
+                cell: ({ row }) => {
+                    const amount = parseFloat(row.getValue("price"));
+                    const formatted = new Intl.NumberFormat("en-PK", {
+                        style: "currency",
+                        currency: "PKR",
+                        maximumFractionDigits: 2,
+                    }).format(amount);
+
+                    return <div className="text-right font-medium tabular-nums">{formatted}</div>;
+                },
+            },
+            {
+                accessorKey: "in_stock_quantity",
+                header: () => <div className="text-center">Stock Status</div>,
+                cell: ({ row }) => {
+                    const qty = row.getValue("in_stock_quantity") as number;
+                    return <div className="flex justify-center">{renderStockBadge(qty)}</div>;
+                },
+            },
+        ];
+
+        if (bType === "pharmacy") {
+            cols.push(
+                {
+                    id: "dosage",
+                    header: "Dosage",
+                    cell: ({ row }) => {
+                        const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                        const dosage = meta.dosage;
+                        return dosage ? <span className="text-sm font-medium">{String(dosage)}</span> : <span className="text-muted-foreground">-</span>;
+                    },
+                },
+                {
+                    id: "rx_required",
+                    header: () => <div className="text-center">Prescription Required</div>,
+                    cell: ({ row }) => {
+                        const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                        const rx = Boolean(meta.prescription_required);
+                        return (
+                            <div className="flex justify-center">
+                                {rx ? (
+                                    <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200 dark:bg-red-950 dark:text-red-300 font-medium">
+                                        Prescription
+                                    </Badge>
+                                ) : (
+                                    <span className="text-muted-foreground text-sm">No</span>
+                                )}
+                            </div>
+                        );
+                    },
+                }
+            );
+        } else if (bType === "restaurant") {
+            cols.push(
+                {
+                    id: "category",
+                    header: "Category",
+                    cell: ({ row }) => {
+                        const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                        const category = meta.category;
+                        return category ? <Badge variant="outline" className="font-normal">{String(category)}</Badge> : <span className="text-muted-foreground">-</span>;
+                    },
+                },
+                {
+                    id: "spice_level",
+                    header: () => <div className="text-center">Spice Level</div>,
+                    cell: ({ row }) => {
+                        const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                        const spiceLevel = meta.spice_level;
+                        return (
+                            <div className="text-center">
+                                {spiceLevel ? (
+                                    <Badge variant="secondary" className="font-normal">{String(spiceLevel)}</Badge>
+                                ) : (
+                                    <span className="text-muted-foreground text-sm">-</span>
+                                )}
+                            </div>
+                        );
+                    },
+                }
+            );
+
+            if (hasRestaurantModifiers) {
+                cols.push({
+                    id: "modifiers",
+                    header: () => <div className="text-center">Modifiers</div>,
+                    cell: ({ row }) => {
+                        const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
+                        const mods = meta.modifiers || meta.options;
+                        const count = Array.isArray(mods) ? mods.length : mods ? 1 : 0;
+                        return (
+                            <div className="text-center">
+                                {count > 0 ? (
+                                    <span className="text-sm font-medium text-foreground">{count} options</span>
+                                ) : (
+                                    <span className="text-muted-foreground text-sm">-</span>
+                                )}
+                            </div>
+                        );
+                    },
+                });
+            }
+        }
+
+        cols.push({
+            id: "actions",
             cell: ({ row }) => {
                 const product = row.original;
-                const meta = (product.metadata ?? {}) as Record<string, unknown>;
-                const rawAliases = meta.aliases ?? meta.alias;
-                const aliases: string[] = Array.isArray(rawAliases)
-                    ? rawAliases.map(String)
-                    : typeof rawAliases === "string" && rawAliases.trim()
-                    ? rawAliases.split(",").map((s) => s.trim())
-                    : [];
-
                 return (
-                    <div className="space-y-1">
-                        <div className="font-semibold text-foreground">{product.name}</div>
-                        {aliases.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                                {aliases.map((alias, i) => (
-                                    <Badge key={i} variant="secondary" className="text-[10px] px-1.5 py-0 font-normal bg-muted text-muted-foreground">
-                                        {alias}
-                                    </Badge>
-                                ))}
-                            </div>
-                        )}
+                    <div className="text-right">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                    aria-label={`Actions for ${product.name}`}
+                                >
+                                    <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-40">
+                                <DropdownMenuItem onClick={() => handleEditStart(product)}>
+                                    <Edit2 className="h-4 w-4 mr-2" /> Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleDuplicateProduct(product)}>
+                                    <Copy className="h-4 w-4 mr-2" /> Duplicate
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => confirmDelete(product)} className="text-destructive focus:text-destructive">
+                                    <Trash2 className="h-4 w-4 mr-2" /> Delete
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 );
             },
-        },
-        {
-            accessorKey: "price",
-            header: () => <div className="text-right">Price</div>,
-            cell: ({ row }) => {
-                const amount = parseFloat(row.getValue("price"));
-                const formatted = new Intl.NumberFormat("en-PK", {
-                    style: "currency",
-                    currency: "PKR",
-                    maximumFractionDigits: 2,
-                }).format(amount);
+        });
 
-                return <div className="text-right font-medium tabular-nums">{formatted}</div>;
-            },
-        },
-        {
-            accessorKey: "in_stock_quantity",
-            header: () => <div className="text-center">Stock Status</div>,
-            cell: ({ row }) => {
-                const qty = row.getValue("in_stock_quantity") as number;
-                return <div className="flex justify-center">{renderStockBadge(qty)}</div>;
-            },
-        },
-    ];
-
-    if (bType === "pharmacy") {
-        columns.push(
-            {
-                id: "dosage",
-                header: "Dosage",
-                cell: ({ row }) => {
-                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
-                    const dosage = meta.dosage;
-                    return dosage ? <span className="text-sm font-medium">{String(dosage)}</span> : <span className="text-muted-foreground">-</span>;
-                },
-            },
-            {
-                id: "rx_required",
-                header: () => <div className="text-center">Prescription Required</div>,
-                cell: ({ row }) => {
-                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
-                    const rx = Boolean(meta.prescription_required);
-                    return (
-                        <div className="flex justify-center">
-                            {rx ? (
-                                <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200 dark:bg-red-950 dark:text-red-300 font-medium">
-                                    Prescription
-                                </Badge>
-                            ) : (
-                                <span className="text-muted-foreground text-sm">No</span>
-                            )}
-                        </div>
-                    );
-                },
-            }
-        );
-    } else if (bType === "restaurant") {
-        columns.push(
-            {
-                id: "category",
-                header: "Category",
-                cell: ({ row }) => {
-                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
-                    const category = meta.category;
-                    return category ? <Badge variant="outline" className="font-normal">{String(category)}</Badge> : <span className="text-muted-foreground">-</span>;
-                },
-            },
-            {
-                id: "modifiers",
-                header: () => <div className="text-center">Modifiers</div>,
-                cell: ({ row }) => {
-                    const meta = (row.original.metadata ?? {}) as Record<string, unknown>;
-                    const mods = meta.modifiers || meta.options;
-                    const count = Array.isArray(mods) ? mods.length : mods ? 1 : 0;
-                    return (
-                        <div className="text-center">
-                            {count > 0 ? (
-                                <span className="text-sm font-medium text-foreground">{count} options</span>
-                            ) : (
-                                <span className="text-muted-foreground text-sm">-</span>
-                            )}
-                        </div>
-                    );
-                },
-            }
-        );
-    }
-
-    columns.push({
-        id: "actions",
-        cell: ({ row }) => {
-            const product = row.original;
-            return (
-                <div className="text-right">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
-                                <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                            <DropdownMenuItem onClick={() => handleEditStart(product)}>
-                                <Edit2 className="h-4 w-4 mr-2" /> Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDuplicateProduct(product)}>
-                                <Copy className="h-4 w-4 mr-2" /> Duplicate
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => confirmDelete(product)} className="text-destructive focus:text-destructive">
-                                <Trash2 className="h-4 w-4 mr-2" /> Delete
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
-            );
-        },
-    });
+        return cols;
+    }, [bType, hasRestaurantModifiers, expandedRows, toggleRow, handleEditStart, handleDuplicateProduct, confirmDelete]);
 
     return (
         <div className="space-y-6">

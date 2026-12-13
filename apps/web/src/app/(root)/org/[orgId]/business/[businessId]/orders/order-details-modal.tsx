@@ -1,4 +1,5 @@
-import { format, formatDistanceToNow } from 'date-fns';
+'use client';
+
 import {
     Dialog,
     DialogContent,
@@ -13,14 +14,12 @@ import {
     Badge,
     Separator,
 } from '@repo/ui';
-import { Order } from '@repo/shared';
+import { Order, formatDateTime, formatRelativeTime, PhoneNumber } from '@repo/shared';
 import { ORDER_STATUS_CONFIG } from '@/lib/constants';
 import { Package, MapPin, CalendarClock, Phone, Wallet, MessageCircle, AlertCircle } from 'lucide-react';
 import { formatPKR } from '@/lib/format';
 import { cn } from '@repo/ui/lib/utils';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { SmartDiv } from '@/components/animations/SmartDiv';
-import { motion, AnimatePresence } from 'framer-motion';
 
 interface OrderItem {
     quantity?: number | string;
@@ -84,7 +83,7 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                         </TitleWrapper>
                         <DescWrapper className="flex items-center gap-2 mt-1.5">
                             <CalendarClock className="h-4 w-4 text-primary" />
-                            Created {formatDistanceToNow(new Date(order.created_at), { addSuffix: true })} ({format(new Date(order.created_at), 'MMM d, h:mm a')})
+                            Created {formatRelativeTime(order.created_at)} ({formatDateTime(order.created_at)})
                         </DescWrapper>
                     </div>
                     {order.status !== 'cancelled' && (
@@ -95,22 +94,14 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                 </div>
             </HeaderWrapper>
 
-            <AnimatePresence>
-                {order.status === 'cancelled' && (
-                    <motion.div 
-                        initial={{ opacity: 0, height: 0, scale: 0.95, marginTop: 0 }}
-                        animate={{ opacity: 1, height: 'auto', scale: 1, marginTop: 16 }}
-                        exit={{ opacity: 0, height: 0, scale: 0.95, marginTop: 0 }}
-                        className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200 overflow-hidden"
-                    >
-                        <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0" />
-                        <p className="text-sm font-medium">This order has been cancelled.</p>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {order.status === 'cancelled' && (
+                <div className="mt-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200 transition-opacity duration-200">
+                    <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0" />
+                    <p className="text-sm font-medium">This order has been cancelled.</p>
+                </div>
+            )}
 
-            <SmartDiv layout className="grid grid-cols-1 md:grid-cols-3 gap-6 py-4 mt-2">
-                {/* Customer */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 py-4 mt-2">
                 <div className="space-y-3">
                     <h3 className="font-semibold text-lg flex items-center gap-2">
                         Customer
@@ -126,7 +117,7 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                             <div className="flex items-center justify-between font-medium">
                                 <div className="flex items-center gap-2 min-w-0">
                                     <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
-                                    <span className="truncate">{order.customer_phone}</span>
+                                    <span className="truncate"><PhoneNumber value={order.customer_phone} /></span>
                                 </div>
                                 {order.customer_phone && (
                                     <a
@@ -135,6 +126,7 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                                         rel="noreferrer"
                                         className="text-green-600 hover:text-green-700 transition-colors shrink-0 ml-2"
                                         title="Chat on WhatsApp"
+                                        aria-label="Chat on WhatsApp"
                                     >
                                         <MessageCircle className="h-4 w-4" />
                                     </a>
@@ -144,7 +136,6 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                     </div>
                 </div>
 
-                {/* Delivery Address */}
                 <div className="space-y-3">
                     <h3 className="font-semibold text-lg flex items-center gap-2">
                         <MapPin className="h-5 w-5 text-primary" />
@@ -155,7 +146,6 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                     </div>
                 </div>
 
-                {/* Financials */}
                 <div className="space-y-3">
                     <h3 className="font-semibold text-lg flex items-center gap-2">
                         <Wallet className="h-5 w-5 text-primary" />
@@ -176,38 +166,41 @@ function OrderDetailsContent({ order, inDrawer }: { order: Order; inDrawer: bool
                         )}
                     </div>
                 </div>
-            </SmartDiv>
+            </div>
 
-            {/* Items (Full Width at Bottom) */}
-            <SmartDiv layout className="space-y-3 mt-4 mb-2">
+            <div className="space-y-3 mt-4 mb-2">
                 <h3 className="font-semibold text-lg flex items-center gap-2">
                     <Package className="h-5 w-5 text-primary" />
                     Items
                 </h3>
                 {Array.isArray(order.items) && order.items.length > 0 ? (
                     <div className="bg-muted/10 rounded-xl border overflow-hidden">
-                        {(order.items as OrderItem[]).map((item, i) => (
-                            <div key={i} className="flex justify-between items-center p-4 border-b last:border-b-0 gap-4">
-                                <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <Badge variant="secondary" className="h-6 px-2 shrink-0">
-                                        {String(item.quantity ?? 1)}x
-                                    </Badge>
-                                    <span className="font-medium text-sm truncate">{String(item.name || item.description || "Item")}</span>
+                        {(order.items as OrderItem[]).map((item, i) => {
+                            const qty = Number(item.quantity ?? 1);
+                            const unitPrice = item.price !== undefined && item.price !== null ? Number(item.price) : null;
+                            return (
+                                <div key={i} className="flex justify-between items-center p-4 border-b last:border-b-0 gap-4">
+                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                        <Badge variant="secondary" className="h-6 px-2 shrink-0">
+                                            {String(item.quantity ?? 1)}x
+                                        </Badge>
+                                        <span className="font-medium text-sm truncate">{String(item.name || item.description || "Item")}</span>
+                                    </div>
+                                    {unitPrice !== null && (
+                                        <span className="text-sm text-muted-foreground tabular-nums shrink-0">
+                                            {formatPKR(unitPrice * qty)}
+                                        </span>
+                                    )}
                                 </div>
-                                {item.price !== undefined && item.price !== null && (
-                                    <span className="text-sm text-muted-foreground tabular-nums shrink-0">
-                                        {formatPKR(item.price)}
-                                    </span>
-                                )}
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className="text-sm text-muted-foreground p-6 bg-muted/10 rounded-xl border text-center">
                         No items listed.
                     </div>
                 )}
-            </SmartDiv>
+            </div>
         </>
     );
 }

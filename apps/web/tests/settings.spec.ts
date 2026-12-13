@@ -41,7 +41,11 @@ test.describe('Settings', () => {
     await page.locator('#jazzcash').fill('03009998877');
     await page.getByRole('button', { name: /save settings/i }).click();
 
-    await expect(page.getByText(/saved|updated|success/i).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Settings saved.')).toBeVisible({ timeout: 15000 });
+    await expect.poll(async () => {
+      const { data } = await admin().from('businesses').select('jazzcash_number').eq('id', ctx.businessId).single();
+      return data?.jazzcash_number;
+    }, { timeout: 10000 }).toBe('+923009998877');
   });
 
   test('reject an invalid JazzCash value', async ({ page }) => {
@@ -51,8 +55,9 @@ test.describe('Settings', () => {
     await page.locator('#jazzcash').fill('not-a-number');
     await page.getByRole('button', { name: /save settings/i }).click();
 
-    // Validation surfaces an error toast and does not claim success.
-    await expect(page.getByText(/invalid|valid|number|pakistani/i).first()).toBeVisible({ timeout: 15000 });
+    // Validation surfaces an error toast and never emits the success toast.
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: /invalid|valid|pakistani/i }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Settings saved.')).toHaveCount(0);
   });
 
   test('business phone is read-only once verified (matches onboarding)', async ({ page }) => {

@@ -1,7 +1,6 @@
 "use server";
 
-import { createClient } from "@repo/shared/supabase/server";
-import { requireOrgMembership } from "@/lib/auth/org-access";
+import { requireBusinessAccess } from "@/lib/auth/org-access";
 import { embedText, toVectorLiteral } from "@/lib/embeddings";
 
 export interface KnowledgeItem {
@@ -11,32 +10,28 @@ export interface KnowledgeItem {
   updated_at: string;
 }
 
-/** Resolve a business the caller is verified to belong to (mirrors settings.ts). */
 async function requireBusiness(orgId: string, businessId: string) {
-  const access = await requireOrgMembership(orgId);
+  const access = await requireBusinessAccess(orgId, businessId);
   if (!access.authorized) {
-    throw new Error(access.reason === "unauthenticated" ? "Unauthorized" : "Forbidden");
+    if (access.reason === "unauthenticated") throw new Error("Unauthorized");
+    if (access.reason === "business_not_found") throw new Error("Business not found");
+    throw new Error("Forbidden");
   }
-  const { data: business } = await access.supabase
-    .from("businesses")
-    .select("id")
-    .eq("id", businessId)
-    .eq("organization_id", orgId)
-    .maybeSingle();
-  if (!business) throw new Error("Business not found");
-  return { supabase: access.supabase, businessId: business.id };
+  return { supabase: access.supabase, businessId: access.businessId };
 }
 
-/** List a business's knowledge items (RLS-scoped, newest first). */
+/** List a business's knowledge items (newest first). */
 export async function getBusinessKnowledge(
   orgId: string,
-  businessId: string
+  businessId: string,
 ): Promise<KnowledgeItem[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const access = await requireBusinessAccess(orgId, businessId);
+  if (!access.authorized) return [];
+
+  const { data, error } = await access.supabase
     .from("business_knowledge")
     .select("id, title, content, updated_at")
-    .eq("business_id", businessId)
+    .eq("business_id", access.businessId)
     .order("updated_at", { ascending: false });
 
   if (error) {
@@ -46,16 +41,11 @@ export async function getBusinessKnowledge(
   return (data as KnowledgeItem[]) ?? [];
 }
 
-/**
- * Create or update one knowledge item (one row = one retrievable chunk).
- *
- * This is the ingestion hook: Phase 2b (vector RAG) will compute + store an
- * embedding here on write. The retriever and the agent stay untouched.
- */
+/** Create or update one knowledge item (one row = one retrievable chunk). */
 export async function upsertBusinessKnowledge(
   orgId: string,
   businessId: string,
-  item: { id?: string; title: string; content: string }
+  item: { id?: string; title: string; content: string },
 ): Promise<{ ok: boolean; message?: string }> {
   const { supabase, businessId: id } = await requireBusiness(orgId, businessId);
 
@@ -63,24 +53,29 @@ export async function upsertBusinessKnowledge(
   const content = item.content.trim();
   if (!content) return { ok: false, message: "Knowledge content can't be empty." };
 
-  // Embed for semantic retrieval (Phase 2b). Best-effort: if it fails we simply
-  // don't set the column and the agent falls back to keyword search. Only
-  // include the field when we have a value so an update never wipes an existing
-  // embedding.
-  const emb = await embedText([title, content].filter(Boolean).join(" — "), "RETRIEVAL_DOCUMENT");
-  const embeddingField = emb ? { embedding: toVectorLiteral(emb) } : {};
+  const emb = await embedText(
+    [title, content].filter(Boolean).join(" — "),
+    "RETRIEVAL_DOCUMENT",
+  );
+  const embeddingValue = emb ? toVectorLiteral(emb) : null;
 
   if (item.id) {
+    // Always write `embedding` (null on failure) so edits never retain stale vectors.
     const { error } = await supabase
       .from("business_knowledge")
-      .update({ title, content, ...embeddingField, updated_at: new Date().toISOString() })
+      .update({
+        title,
+        content,
+        embedding: embeddingValue,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", item.id)
       .eq("business_id", id);
     if (error) return { ok: false, message: "Failed to update the knowledge item." };
   } else {
     const { error } = await supabase
       .from("business_knowledge")
-      .insert({ business_id: id, title, content, ...embeddingField });
+      .insert({ business_id: id, title, content, embedding: embeddingValue });
     if (error) return { ok: false, message: "Failed to add the knowledge item." };
   }
   return { ok: true };
@@ -90,7 +85,7 @@ export async function upsertBusinessKnowledge(
 export async function deleteBusinessKnowledge(
   orgId: string,
   businessId: string,
-  itemId: string
+  itemId: string,
 ): Promise<{ ok: boolean; message?: string }> {
   const { supabase, businessId: id } = await requireBusiness(orgId, businessId);
   const { error } = await supabase

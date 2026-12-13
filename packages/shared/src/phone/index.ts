@@ -1,63 +1,61 @@
 /**
- * Phone-number normalization, validation, and display formatting.
- *
- * Two different questions get muddled together as "validate the phone number":
- *
- *   1. Is it well-formed? — a syntax check: the right digits in the right shape.
- *      That is all this module (or any offline check) can answer. It catches
- *      typos like a missing digit, but not a number the user simply mistyped
- *      into another valid number.
- *
- *   2. Does the person actually own it? — only provable by sending a one-time
- *      code to the number and having them read it back. See `docs/onboarding.md`
- *      for the OTP flow; there is no way to prove ownership from the string alone.
- *
- * The forms use react-phone-number-input, which already emits E.164
- * ("+923001234567"). This module is the server-side backstop for the entry
- * points that never touch that component — the WhatsApp agent, CSV import, and
- * the raw API — where the client can't be trusted to have validated anything.
- *
- * ── Storage vs. display ────────────────────────────────────────────────────
- * ONE canonical form is stored: E.164, always. Comparisons, lookups and
- * uniqueness all depend on it — "0300…" and "+92300…" are the same person, and
- * storing both shapes silently splits them into two.
- *
- * Humans, however, do not read "+923001234567". {@link formatPhoneForDisplay}
- * is the *only* place a number becomes a local-looking string, and its output
- * is for eyes only: never put it in a `tel:` href, a WhatsApp address, an API
- * payload, or a database column. Prefer the `<PhoneNumber>` component, which
- * keeps that split correct by construction.
- *
- * Numbers are Pakistan-first (the app's market) but any input that already
- * carries a "+" country code is accepted as-is.
+ * Phone-number E.164 normalization, validation, and display formatting.
+ * Storage uses canonical E.164 (`+923001234567`); display uses
+ * {@link formatPhoneForDisplay} (never pass display output to `tel:` or APIs).
  */
 
-/** E.164: a leading "+" then 7–15 digits, first digit non-zero. */
+/** E.164: leading "+" followed by 7–15 digits, first digit non-zero. */
 const E164 = /^\+[1-9]\d{6,14}$/;
 
-/** A Pakistan mobile in national form: 3XX XXXXXXX (10 digits, leading 3). */
+/** Pakistan mobile in national form: 3XX XXXXXXX (10 digits, leading 3). */
 const PK_MOBILE_NATIONAL = /^3\d{9}$/;
 
-/** Pakistan's country calling code, without the "+". */
+/** Pakistan's country calling code without "+". */
 const PK_CC = "92";
 
+/** ITU-T E.164 1-digit country calling codes. */
+const ONE_DIGIT_CCS = new Set(["1", "7"]);
+
+/** ITU-T E.164 2-digit country calling codes. */
+const TWO_DIGIT_CCS = new Set([
+  "20", "27",
+  "30", "31", "32", "33", "34", "36", "39",
+  "40", "41", "43", "44", "45", "46", "47", "48", "49",
+  "51", "52", "53", "54", "55", "56", "57", "58",
+  "60", "61", "62", "63", "64", "65", "66",
+  "81", "82", "84", "86",
+  "90", "91", "92", "93", "94", "95", "98",
+]);
+
+function splitCountryCode(digits: string): { cc: string; subscriber: string } {
+  if (ONE_DIGIT_CCS.has(digits.slice(0, 1))) {
+    return { cc: digits.slice(0, 1), subscriber: digits.slice(1) };
+  }
+  if (TWO_DIGIT_CCS.has(digits.slice(0, 2))) {
+    return { cc: digits.slice(0, 2), subscriber: digits.slice(2) };
+  }
+  return { cc: digits.slice(0, 3), subscriber: digits.slice(3) };
+}
+
+function groupSubscriberDigits(subscriber: string): string {
+  const groups: string[] = [];
+  let rest = subscriber;
+  while (rest.length > 4) {
+    groups.push(rest.slice(0, 3));
+    rest = rest.slice(3);
+  }
+  if (rest) groups.push(rest);
+  return groups.join(" ");
+}
+
 /**
- * Coerce loosely-typed user input into canonical E.164, or return null if it
- * cannot be a valid number. Handles the common Pakistani spellings:
- *
- *   "0300 1234567"   → "+923001234567"
- *   "0300-1234567"   → "+923001234567"
- *   "3001234567"     → "+923001234567"
- *   "923001234567"   → "+923001234567"
- *   "+92 300 1234567"→ "+923001234567"
- *   "whatsapp:+9230…"→ "+923001234567"  (channel prefix stripped)
- *
- * A number that already has a "+" is trusted as its own country's E.164.
+ * Coerce user input into canonical E.164, or return `null` if invalid.
+ * Supports Pakistani national/international forms, `00` IDD prefixes,
+ * `whatsapp:` channel prefixes, and explicit `+` country codes.
  */
 export function normalizePhone(input: string | null | undefined): string | null {
   if (!input) return null;
 
-  // Drop the Twilio channel prefix and any spaces / dashes / parens.
   const raw = input.trim().replace(/^whatsapp:/i, "").trim();
   const hasPlus = raw.startsWith("+");
   const digits = raw.replace(/\D/g, "");
@@ -65,65 +63,55 @@ export function normalizePhone(input: string | null | undefined): string | null 
 
   let e164: string;
   if (hasPlus) {
-    // Caller supplied a country code explicitly — keep it.
     e164 = `+${digits}`;
+  } else if (digits.startsWith("00")) {
+    e164 = `+${digits.slice(2)}`;
   } else if (digits.startsWith(PK_CC)) {
     e164 = `+${digits}`;
   } else if (digits.startsWith("0")) {
-    // National form with the trunk 0: 0300… → +92 300…
     e164 = `+${PK_CC}${digits.slice(1)}`;
   } else if (PK_MOBILE_NATIONAL.test(digits)) {
-    // Bare mobile without the trunk 0: 300… → +92 300…
     e164 = `+${PK_CC}${digits}`;
   } else {
-    // No "+" and no recognizable Pakistani shape: assume it is already
-    // country-coded and let the E.164 check below reject it if it isn't.
     e164 = `+${digits}`;
   }
 
-  return E164.test(e164) ? e164 : null;
+  // Strip an illegal Pakistani trunk zero after +92 (e.g. "+92 0300 1234567").
+  e164 = e164.replace(/^\+920([1-9])/, "+92$1");
+
+  if (!E164.test(e164)) return null;
+
+  // Reject all-zero subscriber numbers (e.g. "+92000000000", "+10000000000").
+  const { subscriber } = splitCountryCode(e164.slice(1));
+  if (!subscriber || /^0+$/.test(subscriber)) return null;
+
+  return e164;
 }
 
-/** True if the input can be normalized to a well-formed E.164 number. */
+/** True if the input normalizes to a well-formed E.164 number. */
 export function isValidPhone(input: string | null | undefined): boolean {
   return normalizePhone(input) !== null;
 }
 
-/**
- * True only for Pakistan mobile numbers (JazzCash accounts, WhatsApp senders,
- * driver phones all fall in this class). Stricter than {@link isValidPhone}.
- */
+/** True only for Pakistani mobile numbers (`+92 3XX XXXXXXX`). */
 export function isValidPkMobile(input: string | null | undefined): boolean {
   const e164 = normalizePhone(input);
   return !!e164 && e164.startsWith(`+${PK_CC}`) && PK_MOBILE_NATIONAL.test(e164.slice(3));
 }
 
-/** Normalize, then wrap as a Twilio WhatsApp address, or null if invalid. */
+/** Normalize and wrap as a Twilio WhatsApp address, or `null` if invalid. */
 export function toWhatsAppAddress(input: string | null | undefined): string | null {
   const e164 = normalizePhone(input);
   return e164 ? `whatsapp:${e164}` : null;
 }
 
 /**
- * Render a number the way a Pakistani user expects to read it: the trunk "0",
- * then a space after the four-digit prefix.
+ * Format a phone number for display only (never for `tel:`, Twilio, or DB).
+ * Pakistani numbers render in local trunk-`0` form (`0300 1234567`);
+ * non-Pakistani numbers stay international (`+1 555 123 4567`).
  *
- *   "+923001234567" → "0300 1234567"
- *   "03001234567"   → "0300 1234567"   (already national, still tidied)
- *   "whatsapp:+92…" → "0300 1234567"   (channel prefix stripped)
- *
- * Non-Pakistani numbers keep their international form — there is no national
- * convention to fall back on, and inventing a leading "0" would produce a
- * number that cannot be dialled:
- *
- *   "+15551234567"  → "+1 555 123 4567"
- *
- * FOR DISPLAY ONLY. Never feed the result to `tel:`, Twilio, an API, or a
- * column — pass the E.164 value for those.
- *
- * @param fallback returned when the input is missing or unparseable. Defaults
- *   to the raw input (trimmed), so a malformed number is still shown rather
- *   than vanishing from the UI.
+ * @param fallback Returned when input is missing or unparseable. Defaults to
+ *   the trimmed raw input (without `whatsapp:`).
  */
 export function formatPhoneForDisplay(
   input: string | null | undefined,
@@ -138,19 +126,14 @@ export function formatPhoneForDisplay(
 
   const digits = e164.slice(1);
 
-  // Pakistan: national form with the trunk 0 restored.
   if (digits.startsWith(PK_CC)) {
     const national = digits.slice(PK_CC.length);
-    // Mobiles are 3XX XXXXXXX; group as 0300 1234567.
     if (PK_MOBILE_NATIONAL.test(national)) {
       return `0${national.slice(0, 3)} ${national.slice(3)}`;
     }
-    // Landlines and short codes vary in length — keep the trunk 0, no grouping.
     return `0${national}`;
   }
 
-  // Everything else stays international, lightly grouped for readability.
-  return `+${digits.replace(/(\d{1,3})(\d{3})(\d{0,4})(\d*)/, (_m, a, b, c, d) =>
-    [a, b, c, d].filter(Boolean).join(" "),
-  )}`;
+  const { cc, subscriber } = splitCountryCode(digits);
+  return `+${cc} ${groupSubscriberDigits(subscriber)}`;
 }

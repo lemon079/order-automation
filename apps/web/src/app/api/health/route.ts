@@ -23,10 +23,11 @@ export async function GET() {
     const latencyMs = Date.now() - startTime;
 
     if (error) {
+      console.error("[Health] DB connectivity check failed:", error.message);
       return NextResponse.json(
         {
           status: "error",
-          db: error.message,
+          db: "unreachable",
           latency_ms: latencyMs,
           timestamp: new Date().toISOString(),
         },
@@ -42,10 +43,11 @@ export async function GET() {
     });
   } catch (err) {
     const latencyMs = Date.now() - startTime;
+    console.error("[Health] Unexpected error:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       {
         status: "error",
-        db: err instanceof Error ? err.message : "unknown error",
+        db: "unreachable",
         latency_ms: latencyMs,
         timestamp: new Date().toISOString(),
       },
