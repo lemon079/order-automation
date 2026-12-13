@@ -1,6 +1,6 @@
 -- ============================================================
 -- Phase 3 Dashboard Migration
--- Creates the products table (DASH-04) and seeds dummy data
+-- Creates the products table (DASH-04)
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS products (
@@ -27,29 +27,3 @@ CREATE POLICY "members_see_their_products" ON products
   );
 
 CREATE TRIGGER products_updated_at BEFORE UPDATE ON products FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
--- Seed a dummy business if none exists (for development)
-INSERT INTO organizations (name)
-SELECT 'Dummy Org' WHERE NOT EXISTS (SELECT 1 FROM organizations);
-
-INSERT INTO businesses (organization_id, name, twilio_number, business_type)
-SELECT (SELECT id FROM organizations LIMIT 1), 'Dummy Business', 'whatsapp:+1234567890', 'general'
-WHERE NOT EXISTS (SELECT 1 FROM businesses);
-
--- Seed some dummy products
-INSERT INTO products (business_id, name, price, in_stock_quantity)
-SELECT id, 'Burger', 9.99, 100 FROM businesses LIMIT 1
-ON CONFLICT DO NOTHING;
-
-INSERT INTO products (business_id, name, price, in_stock_quantity)
-SELECT id, 'Fries', 3.99, 200 FROM businesses LIMIT 1
-ON CONFLICT DO NOTHING;
-
--- Seed some dummy drivers
-INSERT INTO drivers (business_id, name, phone_number, whatsapp_number, is_active)
-SELECT id, 'Driver Alice', '+15550001111', '+15550001111', true FROM businesses LIMIT 1
-ON CONFLICT DO NOTHING;
-
-INSERT INTO drivers (business_id, name, phone_number, whatsapp_number, is_active)
-SELECT id, 'Driver Bob', '+15550002222', '+15550002222', true FROM businesses LIMIT 1
-ON CONFLICT DO NOTHING;

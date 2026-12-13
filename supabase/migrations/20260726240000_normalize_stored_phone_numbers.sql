@@ -72,7 +72,20 @@ update public.orders
 
 update public.customers
    set phone_number = public.pg_temp_normalize_phone(phone_number)
- where phone_number is distinct from public.pg_temp_normalize_phone(phone_number);
+ where phone_number is distinct from public.pg_temp_normalize_phone(phone_number)
+   and not exists (
+     select 1
+       from public.customers c2
+      where c2.business_id = customers.business_id
+        and c2.id <> customers.id
+        and (
+          c2.phone_number = public.pg_temp_normalize_phone(customers.phone_number)
+          or (
+            public.pg_temp_normalize_phone(c2.phone_number) = public.pg_temp_normalize_phone(customers.phone_number)
+            and c2.id < customers.id
+          )
+        )
+   );
 
 update public.support_requests
    set customer_phone = public.pg_temp_normalize_phone(customer_phone)

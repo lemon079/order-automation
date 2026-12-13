@@ -215,6 +215,8 @@ export type Database = {
           whatsapp_number: string
           pin_hash: string | null
           is_active: boolean
+          is_disabled: boolean
+          token_version: number
           active_order_count: number
           created_at: string
           updated_at: string
@@ -227,6 +229,8 @@ export type Database = {
           whatsapp_number: string
           pin_hash?: string | null
           is_active?: boolean
+          is_disabled?: boolean
+          token_version?: number
           active_order_count?: number
           created_at?: string
           updated_at?: string
@@ -239,6 +243,8 @@ export type Database = {
           whatsapp_number?: string
           pin_hash?: string | null
           is_active?: boolean
+          is_disabled?: boolean
+          token_version?: number
           active_order_count?: number
           created_at?: string
           updated_at?: string
@@ -341,6 +347,7 @@ export type Database = {
           pickup_place_id: string | null
           pickup_source: Database["public"]["Enums"]["location_source"] | null
           pickup_precision: string | null
+          idempotency_key: string | null
         }
         Insert: {
           id?: string
@@ -381,6 +388,7 @@ export type Database = {
           pickup_place_id?: string | null
           pickup_source?: Database["public"]["Enums"]["location_source"] | null
           pickup_precision?: string | null
+          idempotency_key?: string | null
         }
         Update: {
           id?: string
@@ -421,8 +429,16 @@ export type Database = {
           pickup_place_id?: string | null
           pickup_source?: Database["public"]["Enums"]["location_source"] | null
           pickup_precision?: string | null
+          idempotency_key?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "orders_assigned_driver_id_fkey"
+            columns: ["assigned_driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "orders_business_id_fkey"
             columns: ["business_id"]
@@ -535,11 +551,11 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "product_batches_product_id_fkey"
-            columns: ["product_id"]
+            foreignKeyName: "product_batches_product_id_business_id_fkey"
+            columns: ["product_id", "business_id"]
             isOneToOne: false
             referencedRelation: "products"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "business_id"]
           }
         ]
       }
@@ -580,7 +596,6 @@ export type Database = {
           drap_reg_no?: string | null
           drug_schedule?: Database["public"]["Enums"]["drug_schedule"] | null
           prescription_required?: boolean
-          search_text?: string | null
         }
         Update: {
           id?: string
@@ -599,7 +614,6 @@ export type Database = {
           drap_reg_no?: string | null
           drug_schedule?: Database["public"]["Enums"]["drug_schedule"] | null
           prescription_required?: boolean
-          search_text?: string | null
         }
         Relationships: [
           {
@@ -655,6 +669,35 @@ export type Database = {
           }
         ]
       }
+      whatsapp_inbound_messages: {
+        Row: {
+          message_sid: string
+          business_id: string | null
+          from_phone: string | null
+          received_at: string
+        }
+        Insert: {
+          message_sid: string
+          business_id?: string | null
+          from_phone?: string | null
+          received_at?: string
+        }
+        Update: {
+          message_sid?: string
+          business_id?: string | null
+          from_phone?: string | null
+          received_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_inbound_messages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -664,12 +707,18 @@ export type Database = {
         Args: {
           p_order_id: string
         }
-        Returns: string
+        Returns: string | null
+      }
+      cancel_order_and_restore_stock: {
+        Args: {
+          p_order_id: string
+          p_business_id: string
+        }
+        Returns: boolean
       }
       check_user_in_org: {
         Args: {
           org_id: string
-          member_id: string
         }
         Returns: boolean
       }
@@ -686,14 +735,20 @@ export type Database = {
           p_business_id: string
           p_query_embedding: string
           p_match_count?: number
+          p_min_similarity?: number
         }
-        Returns: Json
+        Returns: {
+          id: string
+          title: string | null
+          content: string
+          similarity: number
+        }[]
       }
       offer_next_driver: {
         Args: {
           p_order_id: string
         }
-        Returns: string
+        Returns: string | null
       }
       reserve_stock: {
         Args: {
@@ -718,7 +773,7 @@ export type Database = {
       }
       stage_stats: {
         Args: {
-          vals: number
+          vals: number[]
         }
         Returns: Json
       }
