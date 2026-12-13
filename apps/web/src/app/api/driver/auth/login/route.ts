@@ -5,9 +5,9 @@ import { signDriverToken } from "@/lib/auth/driver-jwt";
 import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
-  isThrottled,
-  recordAttempt,
-  clearAttempts,
+  isThrottledShared,
+  recordAttemptShared,
+  clearAttemptsShared,
 } from "@/lib/auth/driver-auth";
 
 const loginSchema = z.object({
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     const { phone_number, pin } = parsed.data;
     const throttlePhone = normalizePhone(phone_number) ?? phone_number;
 
-    if (isThrottled("pin", throttlePhone)) {
+    if (await isThrottledShared("pin", throttlePhone)) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes and try again." },
         { status: 429 },
@@ -51,17 +51,17 @@ export async function POST(request: NextRequest) {
     const driver = await findActiveDriverByPhone(phone_number);
 
     if (!driver || !driver.pin_hash) {
-      recordAttempt("pin", throttlePhone);
+      await recordAttemptShared("pin", throttlePhone);
       return NextResponse.json(INVALID_CREDENTIALS, { status: 401 });
     }
 
     const isPinValid = await bcrypt.compare(pin, driver.pin_hash);
     if (!isPinValid) {
-      recordAttempt("pin", throttlePhone);
+      await recordAttemptShared("pin", throttlePhone);
       return NextResponse.json(INVALID_CREDENTIALS, { status: 401 });
     }
 
-    clearAttempts("pin", throttlePhone);
+    await clearAttemptsShared("pin", throttlePhone);
 
     const token = await signDriverToken({
       driverId: driver.id,

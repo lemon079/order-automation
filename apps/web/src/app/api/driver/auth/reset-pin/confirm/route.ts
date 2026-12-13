@@ -6,9 +6,9 @@ import { checkPhoneVerification } from "@/lib/twilio-verify";
 import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
-  isThrottled,
-  recordAttempt,
-  clearAttempts,
+  isThrottledShared,
+  recordAttemptShared,
+  clearAttemptsShared,
 } from "@/lib/auth/driver-auth";
 
 const confirmResetSchema = z.object({
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     const { phone_number: rawPhone, code, new_pin: newPin } = parsed.data;
     const phone = normalizePhone(rawPhone) ?? rawPhone;
 
-    if (isThrottled("otp-check", phone)) {
+    if (await isThrottledShared("otp-check", phone)) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes and try again." },
         { status: 429 },
@@ -64,13 +64,13 @@ export async function POST(request: NextRequest) {
     );
 
     if (!driver) {
-      recordAttempt("otp-check", phone);
+      await recordAttemptShared("otp-check", phone);
       return invalid;
     }
 
     const approved = await checkPhoneVerification(driver.phone_number || phone, code);
     if (!approved) {
-      recordAttempt("otp-check", phone);
+      await recordAttemptShared("otp-check", phone);
       console.warn(`[Driver PIN reset] Rejected code for driver ${driver.id}`);
       return invalid;
     }
@@ -97,9 +97,9 @@ export async function POST(request: NextRequest) {
 
     for (const value of new Set([phone, driver.phone_number, driver.whatsapp_number])) {
       if (!value) continue;
-      clearAttempts("pin", value);
-      clearAttempts("otp-check", value);
-      clearAttempts("otp-send", value);
+      await clearAttemptsShared("pin", value);
+      await clearAttemptsShared("otp-check", value);
+      await clearAttemptsShared("otp-send", value);
     }
 
     console.log(`[Driver PIN reset] PIN updated for driver ${driver.id}`);

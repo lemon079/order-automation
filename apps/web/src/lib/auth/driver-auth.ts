@@ -83,6 +83,71 @@ export function clearAttempts(scope: ThrottleScope, id: string): void {
   _attempts.delete(key(scope, id));
 }
 
+const WINDOW_SECONDS = Math.floor(WINDOW_MS / 1000);
+
+function hasServiceRoleEnv(): boolean {
+  return Boolean(
+    (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+      process.env.SUPABASE_SERVICE_KEY,
+  );
+}
+
+/**
+ * Shared Postgres-backed rate limit check across serverless instances,
+ * falling back to the process-local map when service credentials or RPCs are unavailable.
+ */
+export async function isThrottledShared(
+  scope: ThrottleScope,
+  id: string,
+): Promise<boolean> {
+  if (!hasServiceRoleEnv()) return isThrottled(scope, id);
+  try {
+    const supabase = createServiceRoleClient();
+    const { data, error } = await supabase.rpc("is_rate_limited", {
+      p_bucket_key: key(scope, id),
+      p_limit: LIMITS[scope],
+      p_window_seconds: WINDOW_SECONDS,
+    });
+    if (error || typeof data !== "boolean") return isThrottled(scope, id);
+    return data;
+  } catch {
+    return isThrottled(scope, id);
+  }
+}
+
+export async function recordAttemptShared(
+  scope: ThrottleScope,
+  id: string,
+): Promise<void> {
+  recordAttempt(scope, id);
+  if (!hasServiceRoleEnv()) return;
+  try {
+    const supabase = createServiceRoleClient();
+    await supabase.rpc("record_rate_limit_attempt", {
+      p_bucket_key: key(scope, id),
+      p_window_seconds: WINDOW_SECONDS,
+    });
+  } catch {
+    // Fallback already recorded in process-local map.
+  }
+}
+
+export async function clearAttemptsShared(
+  scope: ThrottleScope,
+  id: string,
+): Promise<void> {
+  clearAttempts(scope, id);
+  if (!hasServiceRoleEnv()) return;
+  try {
+    const supabase = createServiceRoleClient();
+    await supabase.rpc("clear_rate_limit", {
+      p_bucket_key: key(scope, id),
+    });
+  } catch {
+    // Process-local map already cleared.
+  }
+}
+
 /** Everything a driver-auth flow needs; `pin_hash` is server-only. */
 export interface DriverAuthRecord {
   id: string;

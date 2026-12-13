@@ -3,7 +3,7 @@
 import { createClient } from "@repo/shared/supabase/server";
 import { startPhoneVerification, type VerifyChannel } from "@/lib/twilio-verify";
 import { normalizePhone } from "@/lib/phone";
-import { isThrottled, recordAttempt } from "@/lib/auth/driver-auth";
+import { isThrottledShared, recordAttemptShared } from "@/lib/auth/driver-auth";
 
 /**
  * Send a one-time verification code to a business phone number.
@@ -31,14 +31,16 @@ export async function startBusinessPhoneVerification(
   }
 
   const userKey = `user:${user.id}`;
-  if (isThrottled("otp-send", userKey) || isThrottled("otp-send", e164)) {
+  if ((await isThrottledShared("otp-send", userKey)) || (await isThrottledShared("otp-send", e164))) {
     return {
       ok: false,
       message: "Too many verification codes requested. Please wait a few minutes and try again.",
     };
   }
-  recordAttempt("otp-send", userKey);
-  recordAttempt("otp-send", e164);
+  await Promise.all([
+    recordAttemptShared("otp-send", userKey),
+    recordAttemptShared("otp-send", e164),
+  ]);
 
   const result = await startPhoneVerification(e164, channel);
   return result.ok ? { ok: true } : { ok: false, message: result.error };

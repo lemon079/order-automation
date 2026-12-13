@@ -83,6 +83,9 @@ next-env.d.ts
 .turbo/
 **/.turbo/
 
+# local scratch scripts
+scratch/
+
 # Office backups and lock files. `~$...` is written by Word/PowerPoint while a
 # document is open and disappears on close; `.bak` copies are kept beside the
 # originals when a document is patched programmatically.

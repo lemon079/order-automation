@@ -1601,3 +1601,115 @@ CREATE INDEX IF NOT EXISTS idx_org_members_user_org
   ON public.organization_members (user_id, organization_id);
 CREATE INDEX IF NOT EXISTS idx_order_offers_order_rank_desc
   ON public.order_offers (order_id, rank DESC);
+
+-- ── 11. Orphan cleanup, trigger function hardening & shared rate-limit store ─
+
+DROP FUNCTION IF EXISTS public.handle_new_user() CASCADE;
+
+DO $do$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND p.proname = 'update_updated_at_column'
+       AND p.pronargs = 0
+  ) THEN
+    ALTER FUNCTION public.update_updated_at_column() SET search_path = public, pg_temp;
+  END IF;
+END
+$do$;
+
+REVOKE ALL ON FUNCTION public.sync_product_stock_from_batches() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.sync_driver_active_order_count() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_businesses_protected_columns() FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS public.auth_rate_limits (
+  bucket_key        text PRIMARY KEY,
+  attempts          integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  window_started_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.auth_rate_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.auth_rate_limits FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.auth_rate_limits TO service_role;
+
+CREATE OR REPLACE FUNCTION public.is_rate_limited(
+  p_bucket_key     text,
+  p_limit          integer,
+  p_window_seconds integer DEFAULT 900
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+DECLARE
+  v_rec record;
+BEGIN
+  SELECT attempts, window_started_at
+    INTO v_rec
+    FROM public.auth_rate_limits
+   WHERE bucket_key = p_bucket_key;
+
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  IF now() - v_rec.window_started_at > make_interval(secs => GREATEST(p_window_seconds, 1)) THEN
+    DELETE FROM public.auth_rate_limits WHERE bucket_key = p_bucket_key;
+    RETURN false;
+  END IF;
+
+  RETURN v_rec.attempts >= GREATEST(p_limit, 1);
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.record_rate_limit_attempt(
+  p_bucket_key     text,
+  p_window_seconds integer DEFAULT 900
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+DECLARE
+  v_attempts integer;
+  v_window   interval := make_interval(secs => GREATEST(p_window_seconds, 1));
+BEGIN
+  INSERT INTO public.auth_rate_limits (bucket_key, attempts, window_started_at)
+  VALUES (p_bucket_key, 1, now())
+  ON CONFLICT (bucket_key) DO UPDATE
+    SET attempts = CASE
+          WHEN now() - public.auth_rate_limits.window_started_at > v_window THEN 1
+          ELSE public.auth_rate_limits.attempts + 1
+        END,
+        window_started_at = CASE
+          WHEN now() - public.auth_rate_limits.window_started_at > v_window THEN now()
+          ELSE public.auth_rate_limits.window_started_at
+        END
+  RETURNING attempts INTO v_attempts;
+
+  RETURN v_attempts;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.clear_rate_limit(p_bucket_key text)
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  DELETE FROM public.auth_rate_limits WHERE bucket_key = p_bucket_key;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.is_rate_limited(text, integer, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_rate_limited(text, integer, integer) TO service_role;
+
+REVOKE ALL ON FUNCTION public.record_rate_limit_attempt(text, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_rate_limit_attempt(text, integer) TO service_role;
+
+REVOKE ALL ON FUNCTION public.clear_rate_limit(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clear_rate_limit(text) TO service_role;

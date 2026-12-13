@@ -3,8 +3,8 @@ import { startPhoneVerification } from "@/lib/twilio-verify";
 import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
-  isThrottled,
-  recordAttempt,
+  isThrottledShared,
+  recordAttemptShared,
 } from "@/lib/auth/driver-auth";
 
 /**
@@ -40,13 +40,13 @@ export async function POST(request: NextRequest) {
 
     // Each send costs money and rings a real phone, so cap it — and cap it
     // before the lookup, so a rejected attempt is not a membership signal.
-    if (isThrottled("otp-send", phone)) {
+    if (await isThrottledShared("otp-send", phone)) {
       return NextResponse.json(
         { error: "Too many codes requested. Please wait a few minutes and try again." },
         { status: 429 },
       );
     }
-    recordAttempt("otp-send", phone);
+    await recordAttemptShared("otp-send", phone);
 
     const driver = await findActiveDriverByPhone(phone);
     if (!driver) {

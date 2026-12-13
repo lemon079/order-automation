@@ -698,6 +698,24 @@ export type Database = {
           }
         ]
       }
+      auth_rate_limits: {
+        Row: {
+          bucket_key: string
+          attempts: number
+          window_started_at: string
+        }
+        Insert: {
+          bucket_key: string
+          attempts?: number
+          window_started_at?: string
+        }
+        Update: {
+          bucket_key?: string
+          attempts?: number
+          window_started_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -722,6 +740,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      clear_rate_limit: {
+        Args: {
+          p_bucket_key: string
+        }
+        Returns: undefined
+      }
       get_business_analytics: {
         Args: {
           p_business_id: string
@@ -729,6 +753,14 @@ export type Database = {
           p_to: string
         }
         Returns: Json
+      }
+      is_rate_limited: {
+        Args: {
+          p_bucket_key: string
+          p_limit: number
+          p_window_seconds?: number
+        }
+        Returns: boolean
       }
       match_business_knowledge: {
         Args: {
@@ -749,6 +781,13 @@ export type Database = {
           p_order_id: string
         }
         Returns: string | null
+      }
+      record_rate_limit_attempt: {
+        Args: {
+          p_bucket_key: string
+          p_window_seconds?: number
+        }
+        Returns: number
       }
       reserve_stock: {
         Args: {
