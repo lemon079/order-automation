@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+const appUrl = process.env.NEXT_PUBLIC_DRIVER_APP_URL?.trim();
+
 export const metadata: Metadata = {
   title: {
     template: '%s | Order Automation Driver',
@@ -10,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Order Automation Driver',
     description: 'Driver portal for managing and fulfilling deliveries.',
-    url: 'https://driver.yourdomain.com',
+    ...(appUrl ? { url: appUrl } : {}),
     siteName: 'Order Automation Driver',
     locale: 'en_US',
     type: 'website',
@@ -25,8 +27,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
 };
 

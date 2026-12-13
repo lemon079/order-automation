@@ -1,15 +1,12 @@
-/** Whole-rupee formatting, matching the business dashboard. */
-export function formatPKR(amount: number | string | null | undefined): string {
-  const n = typeof amount === 'number' ? amount : Number(amount ?? 0);
-  return new Intl.NumberFormat('en-PK', {
-    style: 'currency',
-    currency: 'PKR',
-    maximumFractionDigits: 0,
-  }).format(Number.isNaN(n) ? 0 : n);
-}
+export { formatPKR } from '@repo/shared/format';
 
-export const STATUS_LABEL = (status: string) => (status === 'in_transit' ? 'In Transit' : status);
+const STATUS_LABELS: Record<string, string> = {
+  in_transit: 'In Transit',
+  picked_up: 'Picked Up',
+  needs_attention: 'Needs Attention',
+};
 
-/** Payment method as shown on the delivery card: "COD" / "JazzCash". */
-export const PAYMENT_LABEL = (method: string | null | undefined) =>
+export const STATUS_LABEL = (status: string): string => STATUS_LABELS[status] ?? status;
+
+export const PAYMENT_LABEL = (method: string | null | undefined): string =>
   method === 'jazzcash' ? 'JazzCash' : 'COD';

@@ -1,18 +1,21 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import type { Order } from '@repo/shared';
+import { useState, useEffect, useCallback } from 'react';
+import type { Order } from '@repo/shared/schemas';
 import { LoaderCircle } from 'lucide-react';
 
-import { getToken, saveToken, saveDriverData, getDriverData, clearToken, clearDriverData, DriverData } from '@/lib/token';
-import { initQueueDrain, readQueue } from '@/lib/queue';
-import { apiRequest } from '@/lib/api';
+import { getToken, getDriverData, clearToken, clearDriverData, type DriverData } from '@/lib/token';
+import { initQueueDrain, readQueue, subscribeQueueChanges, type QueuedAction } from '@/lib/queue';
+import { ApiHttpError, apiRequest, isJwtExpired } from '@/lib/api';
 
+import { ErrorBanner } from '@/components/ui/error-banner';
 import { LoginScreen } from '@/features/auth/components/login-screen';
 import { ResetPinScreen } from '@/features/auth/components/reset-pin-screen';
 import { DeliveriesList } from '@/features/orders/components/deliveries-list';
 import { IncomingOffers, type DriverOffer } from '@/features/orders/components/incoming-offers';
 import { OrderDetail } from '@/features/orders/components/order-detail';
+
+const SESSION_EXPIRED_MESSAGE = 'Your session expired. Please sign in again.';
 
 export default function DriverPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -24,80 +27,132 @@ export default function DriverPage() {
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [resettingPin, setResettingPin] = useState(false);
   const [offers, setOffers] = useState<DriverOffer[]>([]);
-  const drainInitRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Load persisted auth on mount
-  useEffect(() => {
-    (async () => {
-      const t = await getToken();
-      const d = await getDriverData();
-      if (t && d) {
-        setToken(t);
-        setDriver(d);
-      }
-      setLoading(false);
-    })();
+  const clearSession = useCallback(async (message: string | null) => {
+    await clearToken();
+    await clearDriverData();
+    setToken(null);
+    setDriver(null);
+    setOrders([]);
+    setOffers([]);
+    setSelectedOrder(null);
+    setPendingIds(new Set());
+    setError(null);
+    setSessionMessage(message);
   }, []);
 
-  // Init queue drain once authenticated
-  useEffect(() => {
-    if (token && !drainInitRef.current) {
-      drainInitRef.current = true;
-      initQueueDrain();
-    }
-  }, [token]);
+  const handleUnauthorized = useCallback(() => {
+    void clearSession(SESSION_EXPIRED_MESSAGE);
+  }, [clearSession]);
 
-  // Fetch orders when authenticated
-  const [refreshing, setRefreshing] = useState(false);
+  // Load persisted auth on mount and reject expired tokens before polling starts.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const savedToken = await getToken();
+      const savedDriver = await getDriverData();
+      if (!active) return;
+
+      if (savedToken && isJwtExpired(savedToken)) {
+        await clearToken();
+        await clearDriverData();
+        if (!active) return;
+        setSessionMessage(SESSION_EXPIRED_MESSAGE);
+      } else if (savedToken && savedDriver) {
+        setToken(savedToken);
+        setDriver(savedDriver);
+      }
+
+      setLoading(false);
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Init offline queue drain while authenticated and tear down listeners on logout/unmount.
+  useEffect(() => {
+    if (!token || !driver) return;
+    return initQueueDrain({
+      getDriverId: () => driver.id,
+      onUnauthorized: handleUnauthorized,
+      onSyncError: ({ message }) => {
+        setError(message);
+      },
+    });
+  }, [token, driver, handleUnauthorized]);
 
   const fetchOrders = useCallback(async () => {
     if (!token) return;
     setRefreshing(true);
     try {
-      console.log(`[Driver] Fetching ${filter} orders...`);
       const data = await apiRequest<{ orders: Order[] }>(`/api/driver/orders?filter=${filter}`, {}, token);
-      console.log(`[Driver] Fetched ${filter} orders:`, data.orders.length);
       setOrders(data.orders || []);
-    } catch (e) {
+    } catch (e: unknown) {
+      if (e instanceof ApiHttpError && e.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       console.error('[Driver] Failed to fetch orders:', e);
     } finally {
       setRefreshing(false);
     }
-  }, [token, filter]);
+  }, [token, filter, handleUnauthorized]);
 
   // Offers expire in 90 seconds, so they are fetched on their own faster cadence
-  // rather than riding the 20s order poll — a driver should not lose a third of
-  // the window waiting for the next tick.
+  // rather than riding the 20s order poll.
   const fetchOffers = useCallback(async () => {
     if (!token) return;
     try {
       const data = await apiRequest<DriverOffer[]>('/api/driver/offers', {}, token);
       setOffers(Array.isArray(data) ? data : []);
-    } catch (e) {
+    } catch (e: unknown) {
+      if (e instanceof ApiHttpError && e.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       console.error('[Driver] Failed to fetch offers:', e);
     }
-  }, [token]);
+  }, [token, handleUnauthorized]);
 
   const respondToOffer = useCallback(async (offer: DriverOffer, action: 'accept' | 'decline') => {
     if (!token) return;
+    setError(null);
+    let unauthorized = false;
     try {
       await apiRequest(`/api/driver/orders/${offer.order_id}`, {
         method: 'PATCH',
         body: JSON.stringify({ action }),
       }, token);
-    } catch (e) {
-      console.error(`[Driver] Failed to ${action} offer:`, e);
+    } catch (e: unknown) {
+      if (e instanceof ApiHttpError && e.status === 401) {
+        unauthorized = true;
+        handleUnauthorized();
+        return;
+      }
+      setError(e instanceof Error ? e.message : `Could not ${action} offer.`);
     } finally {
-      // Either way the offer is no longer open; accepting also puts the order in
-      // the deliveries list, so refresh both.
-      setOffers((prev) => prev.filter((o) => o.id !== offer.id));
-      await Promise.all([fetchOffers(), fetchOrders()]);
+      if (!unauthorized) {
+        setOffers((prev) => prev.filter((o) => o.id !== offer.id));
+        await Promise.all([fetchOffers(), fetchOrders()]);
+      }
     }
-  }, [token, fetchOffers, fetchOrders]);
+  }, [token, fetchOffers, fetchOrders, handleUnauthorized]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (token) fetchOrders();
+    if (!token) return;
+    let active = true;
+    (async () => {
+      if (!active) return;
+      await fetchOrders();
+    })();
+    return () => {
+      active = false;
+    };
   }, [token, fetchOrders]);
 
   useEffect(() => {
@@ -116,29 +171,18 @@ export default function DriverPage() {
     };
   }, [token, fetchOffers]);
 
-  // Poll for new/updated orders.
-  //
-  // This used to be a Supabase Realtime subscription, which could never work:
-  // the driver app authenticates with its own PIN-issued JWT, not Supabase
-  // Auth, so it holds only the anon key. Every RLS policy on `orders` is
-  // TO authenticated, so an anon client reads zero rows — and postgres_changes
-  // enforces RLS. The channel connected and then silently never fired.
-  //
-  // Orders reach the driver through /api/driver/orders, which is service-role
-  // backed and authenticates the driver JWT, so polling it works.
+  // Poll for new/updated orders through /api/driver/orders (authenticated by driver JWT).
   useEffect(() => {
     if (!token) return;
 
     const POLL_MS = 20000;
     const interval = setInterval(() => {
-      // Skip while backgrounded — a phone in a pocket should not keep polling.
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      fetchOrders();
+      void fetchOrders();
     }, POLL_MS);
 
-    // Catch up immediately when the driver returns to the app.
     const onVisible = () => {
-      if (document.visibilityState === 'visible') fetchOrders();
+      if (document.visibilityState === 'visible') void fetchOrders();
     };
     document.addEventListener('visibilitychange', onVisible);
 
@@ -148,15 +192,23 @@ export default function DriverPage() {
     };
   }, [token, fetchOrders]);
 
-  // Refresh pending queue state
+  // Subscribe to offline queue mutations instead of polling Preferences every 3 seconds.
   useEffect(() => {
-    if (!token) return;
-    const interval = setInterval(async () => {
-      const q = await readQueue();
-      setPendingIds(new Set(q.map(a => a.orderId)));
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [token]);
+    if (!token || !driver) return;
+    let active = true;
+    const syncPending = (queue: QueuedAction[]) => {
+      if (!active) return;
+      setPendingIds(
+        new Set(queue.filter((item) => item.driverId === driver.id).map((item) => item.orderId)),
+      );
+    };
+    void readQueue().then(syncPending);
+    const unsubscribe = subscribeQueueChanges(syncPending);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [token, driver]);
 
   if (loading) {
     return (
@@ -174,7 +226,13 @@ export default function DriverPage() {
       <ResetPinScreen onBack={() => setResettingPin(false)} />
     ) : (
       <LoginScreen
-        onLogin={(t, d) => { setToken(t); setDriver(d); }}
+        sessionMessage={sessionMessage}
+        onLogin={(t, d) => {
+          setToken(t);
+          setDriver(d);
+          setSessionMessage(null);
+          setError(null);
+        }}
         onForgotPin={() => setResettingPin(true)}
       />
     );
@@ -184,9 +242,11 @@ export default function DriverPage() {
     return (
       <OrderDetail
         orderId={selectedOrder}
+        driverId={driver.id}
         token={token}
         isPending={pendingIds.has(selectedOrder)}
-        onBack={() => { setSelectedOrder(null); fetchOrders(); }}
+        onUnauthorized={handleUnauthorized}
+        onBack={() => { setSelectedOrder(null); void fetchOrders(); }}
       />
     );
   }
@@ -199,15 +259,16 @@ export default function DriverPage() {
       filter={filter}
       onFilterChange={setFilter}
       onSelect={setSelectedOrder}
-      onRefresh={() => { fetchOrders(); void fetchOffers(); }}
+      onRefresh={() => {
+        setError(null);
+        void fetchOrders();
+        void fetchOffers();
+      }}
       refreshing={refreshing}
+      errorSlot={error ? <div className="px-3 pt-3"><ErrorBanner message={error} /></div> : null}
       offersSlot={<IncomingOffers offers={offers} onRespond={respondToOffer} />}
-      onLogout={async () => {
-        await clearToken();
-        await clearDriverData();
-        setToken(null);
-        setDriver(null);
-        drainInitRef.current = false;
+      onLogout={() => {
+        void clearSession(null);
       }}
     />
   );

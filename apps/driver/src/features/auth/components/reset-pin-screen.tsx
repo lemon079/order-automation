@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Button, Input, PhoneNumberInput } from '@repo/ui';
+import { Button } from '@repo/ui/components/button';
+import { Input } from '@repo/ui/components/input';
+import { PhoneNumberInput } from '@repo/ui/components/phone-input';
 import { KeyRound, LoaderCircle, ArrowLeft, CircleCheckBig } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { ErrorBanner } from '@/components/ui/error-banner';

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Button, Input, PhoneNumberInput } from '@repo/ui';
+import { Button } from '@repo/ui/components/button';
+import { Input } from '@repo/ui/components/input';
+import { PhoneNumberInput } from '@repo/ui/components/phone-input';
 import { Truck, LoaderCircle } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { saveToken, saveDriverData, DriverData } from '@/lib/token';
@@ -9,9 +11,11 @@ import { FieldLabel } from '@/components/ui/field-label';
 export function LoginScreen({
   onLogin,
   onForgotPin,
+  sessionMessage,
 }: {
   onLogin: (token: string, driver: DriverData) => void;
   onForgotPin: () => void;
+  sessionMessage?: string | null;
 }) {
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
@@ -68,7 +72,7 @@ export function LoginScreen({
           onSubmit={handleSubmit}
           className="flex flex-col gap-5 rounded-3xl border border-border/70 bg-card p-6 shadow-xl shadow-foreground/5"
         >
-          {error && <ErrorBanner message={error} />}
+          {(error || sessionMessage) && <ErrorBanner message={error || sessionMessage || ''} />}
 
           <div className="flex flex-col gap-2">
             <FieldLabel>Phone Number</FieldLabel>

@@ -1,9 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Button, Input, Card, CardContent, Badge, LocationTrustBadge } from '@repo/ui';
+import { Button } from '@repo/ui/components/button';
+import { Input } from '@repo/ui/components/input';
+import { Card, CardContent } from '@repo/ui/components/card';
+import { Badge } from '@repo/ui/components/badge';
+import { LocationTrustBadge } from '@repo/ui/components/location-trust-badge';
 import { MapPin, Navigation, Wallet, CircleCheckBig, Smartphone, TriangleAlert, Banknote, User, Phone, Package, ArrowLeft, LoaderCircle, Truck } from 'lucide-react';
-import type { Order } from '@repo/shared';
-import { getNavigationUrl, getLocationTrust, PhoneNumber } from '@repo/shared';
-import { apiRequest } from '@/lib/api';
+import type { Order } from '@repo/shared/schemas';
+import { getNavigationUrl, getLocationTrust } from '@repo/shared/geo';
+import { normalizePhone, formatPhoneForDisplay } from '@repo/shared/phone';
+import { ApiHttpError, apiRequest } from '@/lib/api';
+import { submitAction } from '@/lib/queue';
 import { formatPKR, STATUS_LABEL } from '@/utils/formatters';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { FieldLabel } from '@/components/ui/field-label';
@@ -36,12 +42,14 @@ function statusPillClass(status: string): string {
 }
 
 export function OrderDetail({
-  orderId, token, isPending, onBack,
+  orderId, driverId, token, isPending, onBack, onUnauthorized,
 }: {
   orderId: string;
+  driverId: string;
   token: string;
   isPending: boolean;
   onBack: () => void;
+  onUnauthorized?: () => void;
 }) {
   const [order, setOrder] = useState<(Order & { jazzcash_number?: string | null }) | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,17 +57,38 @@ export function OrderDetail({
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+
     (async () => {
       try {
-        const data = await apiRequest<Order & { jazzcash_number?: string | null }>(`/api/driver/orders/${orderId}`, {}, token);
-        setOrder(data);
+        const data = await apiRequest<Order & { jazzcash_number?: string | null }>(
+          `/api/driver/orders/${orderId}`,
+          { signal: controller.signal },
+          token,
+        );
+        if (!controller.signal.aborted) {
+          setOrder(data);
+        }
       } catch (e: unknown) {
+        if (controller.signal.aborted) return;
+        if (e instanceof ApiHttpError && e.status === 401) {
+          onUnauthorized?.();
+          return;
+        }
         setError(e instanceof Error ? e.message : 'Failed to load order');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     })();
-  }, [orderId, token]);
+
+    return () => {
+      controller.abort();
+    };
+  }, [orderId, token, onUnauthorized]);
 
   const [confirmingDelivery, setConfirmingDelivery] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -89,7 +118,11 @@ export function OrderDetail({
       );
       setReporting(false);
       onBack();
-    } catch (e) {
+    } catch (e: unknown) {
+      if (e instanceof ApiHttpError && e.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       setError(e instanceof Error ? e.message : 'Could not report the problem. Check your connection.');
     } finally {
       setActing(false);
@@ -101,8 +134,13 @@ export function OrderDetail({
     setActing(true);
     setError('');
 
-    const { submitAction } = await import('@/lib/queue');
-    const result = await submitAction({ orderId: order.id, status, paymentCollected }, token);
+    const result = await submitAction({ driverId, orderId: order.id, status, paymentCollected }, token);
+
+    if (result.outcome === 'unauthorized') {
+      setActing(false);
+      onUnauthorized?.();
+      return;
+    }
 
     if (result.outcome === 'rejected') {
       // The server refused the change, so do NOT show it as applied.
@@ -245,7 +283,9 @@ export function OrderDetail({
                 {order.jazzcash_number ? (
                   <div className="mt-1.5 font-medium">
                     Jazzcash:{" "}
-                    <strong className="font-extrabold"><PhoneNumber value={order.jazzcash_number} /></strong>
+                    <strong className="font-extrabold tabular-nums">
+                      {formatPhoneForDisplay(order.jazzcash_number, '—')}
+                    </strong>
                   </div>
                 ) : (
                   <div className="mt-1.5 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-surface p-2.5 font-bold text-destructive">
@@ -271,16 +311,23 @@ export function OrderDetail({
               <User className="size-6 shrink-0 text-muted-foreground" aria-hidden />
               <span className="text-lg font-bold text-foreground">{order.customer_name}</span>
             </div>
-            <Button
-              variant="outline"
-              className="h-14 w-full rounded-xl border border-border bg-card text-lg font-bold tabular-nums text-foreground shadow-sm transition active:scale-[0.98] hover:bg-accent"
-              asChild
-            >
-              <a href={`tel:${order.customer_phone}`}>
-                <Phone className="size-6 text-primary" aria-hidden />{' '}
-                <PhoneNumber value={order.customer_phone} />
-              </a>
-            </Button>
+            {(() => {
+              const customerPhoneHref = normalizePhone(order.customer_phone);
+              const customerPhoneDisplay = formatPhoneForDisplay(order.customer_phone, '—');
+              if (!customerPhoneHref) return null;
+              return (
+                <Button
+                  variant="outline"
+                  className="h-14 w-full rounded-xl border border-border bg-card text-lg font-bold tabular-nums text-foreground shadow-sm transition active:scale-[0.98] hover:bg-accent"
+                  asChild
+                >
+                  <a href={`tel:${customerPhoneHref}`}>
+                    <Phone className="size-6 text-primary" aria-hidden />{' '}
+                    <span className="tabular-nums">{customerPhoneDisplay}</span>
+                  </a>
+                </Button>
+              );
+            })()}
           </CardContent>
         </Card>
 
@@ -326,30 +373,41 @@ export function OrderDetail({
           {confirmingDelivery ? (
             <div className="flex flex-col gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
               {order.payment_status === 'paid' ? (
-                <p className="text-base font-bold text-foreground">Already paid — nothing to collect.</p>
+                <>
+                  <p className="text-base font-bold text-foreground">Already paid — nothing to collect.</p>
+                  <Button
+                    className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
+                    disabled={acting}
+                    onClick={() => handleMark('delivered')}
+                  >
+                    {acting ? 'Saving…' : 'Confirm Delivery'}
+                  </Button>
+                </>
               ) : (
-                <p className="text-base font-bold text-foreground">
-                  Did you collect {formatPKR(order.total_amount)}
-                  {order.payment_method === 'jazzcash' ? ' via JazzCash?' : ' in cash?'}
-                </p>
+                <>
+                  <p className="text-base font-bold text-foreground">
+                    Did you collect {formatPKR(order.total_amount)}
+                    {order.payment_method === 'jazzcash' ? ' via JazzCash?' : ' in cash?'}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      className="h-14 flex-1 rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
+                      disabled={acting}
+                      onClick={() => handleMark('delivered', true)}
+                    >
+                      {acting ? 'Saving…' : 'Yes, collected'}
+                    </Button>
+                    <Button
+                      className="h-14 flex-1 rounded-xl border border-border bg-card text-base font-bold text-foreground transition active:scale-[0.98] hover:bg-accent"
+                      variant="outline"
+                      disabled={acting}
+                      onClick={() => handleMark('delivered', false)}
+                    >
+                      Not yet
+                    </Button>
+                  </div>
+                </>
               )}
-              <div className="flex gap-2">
-                <Button
-                  className="h-14 flex-1 rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.98] hover:bg-primary/90"
-                  disabled={acting}
-                  onClick={() => handleMark('delivered', true)}
-                >
-                  {acting ? 'Saving…' : 'Yes, collected'}
-                </Button>
-                <Button
-                  className="h-14 flex-1 rounded-xl border border-border bg-card text-base font-bold text-foreground transition active:scale-[0.98] hover:bg-accent"
-                  variant="outline"
-                  disabled={acting}
-                  onClick={() => handleMark('delivered', false)}
-                >
-                  Not yet
-                </Button>
-              </div>
               <Button
                 variant="ghost"
                 className="h-11 rounded-xl text-base font-bold text-muted-foreground"
@@ -358,9 +416,11 @@ export function OrderDetail({
               >
                 Cancel
               </Button>
-              <p className="text-xs font-medium text-muted-foreground">
-                Either way the order is marked delivered — this only records whether the money arrived.
-              </p>
+              {order.payment_status !== 'paid' && (
+                <p className="text-xs font-medium text-muted-foreground">
+                  Either way the order is marked delivered — this only records whether the money arrived.
+                </p>
+              )}
             </div>
           ) : reporting ? (
             <div className="flex max-h-[70dvh] flex-col gap-2.5 overflow-y-auto animate-in fade-in slide-in-from-bottom-2 duration-200">
