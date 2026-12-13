@@ -1,20 +1,35 @@
 import { test, expect, type Page } from '@playwright/test';
-import { getE2EContext, routes, type E2EContext } from './helpers';
+import { admin, getE2EContext, routes, type E2EContext } from './helpers';
 
 test.use({ storageState: 'playwright/.auth/user.json' });
 
 let ctx: E2EContext;
+const createdCustomers: string[] = [];
+
 test.beforeAll(async () => {
   ctx = await getE2EContext();
+});
+
+test.afterAll(async () => {
+  if (createdCustomers.length > 0 && ctx) {
+    await admin()
+      .from('orders')
+      .delete()
+      .eq('business_id', ctx.businessId)
+      .in('customer_name', createdCustomers);
+  }
 });
 
 /** Create an order through the UI and return the unique customer name used. */
 async function createOrder(page: Page, label: string): Promise<string> {
   const customer = `${label} ${Date.now()}`;
+  createdCustomers.push(customer);
   await page.goto(routes.newOrder(ctx.orgId, ctx.businessId));
 
   await page.fill('#customer_name', customer);
-  await page.fill('#customer_phone', '03001234567');
+  const phoneInput = page.locator('input[type="tel"]').first();
+  await phoneInput.click();
+  await phoneInput.pressSequentially('3001234567', { delay: 15 });
   await page.fill('#dropoff_address', '123 E2E Street, Testing City');
 
   // First item row shows a custom-name input because no product is selected yet.
@@ -39,8 +54,7 @@ test.describe('Orders / dashboard', () => {
   test('order creation is blocked when required fields are missing', async ({ page }) => {
     await page.goto(routes.newOrder(ctx.orgId, ctx.businessId));
     await page.getByRole('button', { name: /create order/i }).click();
-    // Validation keeps us on the new-order page (no redirect to the list).
-    await page.waitForTimeout(800);
+    await expect(page.locator('p.text-destructive').first()).toBeVisible({ timeout: 5000 });
     expect(page.url()).toContain('/orders/new');
   });
 
@@ -76,5 +90,15 @@ test.describe('Orders / dashboard', () => {
     await page.getByRole('button', { name: /cancel order/i }).first().click();
     // exact:true → only the section header <span>, not the "Confirm Driver Assignment" button.
     await expect(page.getByText('Driver Assignment', { exact: true })).toBeHidden({ timeout: 15000 });
+
+    await expect.poll(async () => {
+      const { data } = await admin()
+        .from('orders')
+        .select('status')
+        .eq('business_id', ctx.businessId)
+        .eq('customer_name', customer)
+        .maybeSingle();
+      return data?.status;
+    }, { timeout: 15000 }).toBe('cancelled');
   });
 });

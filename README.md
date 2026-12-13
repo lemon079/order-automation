@@ -47,9 +47,9 @@ order-automation/
 
 Follow these steps to configure your environment and run the project locally.
 
-### 📋 Prerequisites
+### Prerequisites
 
-- **Node.js**: `v18.0.0` or higher
+- **Node.js**: `v20.9.0` or higher (required by Next.js 16)
 - **npm**: `v10.0.0` or higher
 - **Docker Desktop**: Required to run local Supabase services
 - **Supabase CLI**: Recommended to manage migrations locally
@@ -80,25 +80,27 @@ npx supabase db reset
 This runs all migrations under `supabase/migrations/` sequentially, seeding the schema.
 
 #### 4. Configure Environment Variables
-You must set up environment variables in both applications.
+Copy `.env.example` to `.env.local` at the monorepo root (both `apps/web` and `apps/driver` load root `.env.local`):
 
-- **For the Web Dashboard (`apps/web/.env.local`)**:
-  ```env
-  NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-  NEXT_PUBLIC_SUPABASE_ANON_KEY=your_local_anon_key
-  SUPABASE_SERVICE_ROLE_KEY=your_local_service_role_key
-  GOOGLE_API_KEY=your_gemini_api_key
-  TWILIO_ACCOUNT_SID=your_twilio_sid
-  TWILIO_AUTH_TOKEN=your_twilio_auth_token
-  TWILIO_WHATSAPP_NUMBER=your_twilio_whatsapp_number
-  ```
+```bash
+cp .env.example .env.local
+```
 
-- **For the Driver Application (`apps/driver/.env.local`)**:
-  ```env
-  NEXT_PUBLIC_API_URL=http://localhost:3000
-  NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-  NEXT_PUBLIC_SUPABASE_ANON_KEY=your_local_anon_key
-  ```
+Key variables:
+```env
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_local_anon_key
+SUPABASE_SERVICE_KEY=your_local_service_role_key
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+DRIVER_JWT_SECRET=your_32_plus_char_secret
+CRON_SECRET=your_cron_secret
+GOOGLE_API_KEY=your_gemini_api_key
+TWILIO_ACCOUNT_SID=your_twilio_sid
+TWILIO_AUTH_TOKEN=your_twilio_auth_token
+TWILIO_WHATSAPP_NUMBER=whatsapp:+14155238886
+NEXT_PUBLIC_API_URL=http://localhost:3000
+DRIVER_APP_ORIGIN=http://localhost:3001
+```
 
 #### 5. Launch Local Dev Servers
 Boot all monorepo applications concurrently using Turbo:
@@ -119,17 +121,17 @@ Whenever you modify pages in the driver app, compile the static export and synch
 ```bash
 # Compile and sync
 npm run build --workspace=@repo/driver
-npx cap sync --project=apps/driver
+npm run cap:sync --workspace=@repo/driver
 ```
 
 #### Running on Native Platforms
 Launch the native IDEs (Android Studio / Xcode) to run the app on emulators or real devices:
 ```bash
 # Android
-npx cap open android --project=apps/driver
+npm run cap:android --workspace=@repo/driver
 
 # iOS (macOS required)
-npx cap open ios --project=apps/driver
+npm run cap:ios --workspace=@repo/driver
 ```
 
 ---

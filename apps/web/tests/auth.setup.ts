@@ -66,6 +66,7 @@ setup('authenticate & seed DB', async ({ page }) => {
     .select('*')
     .eq('name', 'E2E Test Organization')
     .maybeSingle();
+  if (orgError) throw orgError;
 
   if (existingOrgs) {
     orgId = existingOrgs.id;

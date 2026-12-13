@@ -28,7 +28,6 @@
         "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
         "DRIVER_APP_ORIGIN",
         "NEXT_PUBLIC_API_URL",
-        "EXPO_PUBLIC_API_URL",
         "SKIP_PHONE_VERIFICATION",
         "TWILIO_SKIP_SIGNATURE_VALIDATION"
       ],
@@ -36,9 +35,7 @@
         ".next/**",
         "!.next/cache/**",
         "out/**",
-        "dist/**",
-        "android/**",
-        "ios/**"
+        "dist/**"
       ]
     },
     "dev": {
@@ -49,14 +46,6 @@
       "dependsOn": [
         "^build"
       ]
-    },
-    "android": {
-      "cache": false,
-      "persistent": true
-    },
-    "ios": {
-      "cache": false,
-      "persistent": true
     },
     "type-check": {
       "dependsOn": [

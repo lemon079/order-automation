@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
-import { getE2EContext, routes } from './helpers';
+import { admin, getE2EContext, routes } from './helpers';
 
 // Manage contexts manually; do not apply the default web-admin storage state.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -12,6 +12,7 @@ test.describe('End-to-End Integration Flow', () => {
     test.setTimeout(120000);
 
     const { orgId, businessId } = await getE2EContext();
+    const uniqueCustomer = `Integration Test ${Date.now()}`;
 
     // Admin context (saved auth) + a clean driver context.
     const adminContext = await browser.newContext({ storageState: 'playwright/.auth/user.json' });
@@ -21,10 +22,11 @@ test.describe('End-to-End Integration Flow', () => {
 
     try {
       // --- ADMIN: create an order ---
-      const uniqueCustomer = `Integration Test ${Date.now()}`;
       await adminPage.goto(routes.newOrder(orgId, businessId));
       await adminPage.fill('#customer_name', uniqueCustomer);
-      await adminPage.fill('#customer_phone', '03001234567');
+      const phoneInput = adminPage.locator('input[type="tel"]').first();
+      await phoneInput.click();
+      await phoneInput.pressSequentially('3001234567', { delay: 15 });
       await adminPage.fill('#dropoff_address', '456 Integration Road');
       await adminPage.fill('input[name="items.0.name"]', 'Integration Product');
       await adminPage.fill('input[name="items.0.price"]', '1000');
@@ -51,7 +53,6 @@ test.describe('End-to-End Integration Flow', () => {
       await expect(adminPage.getByRole('button', { name: /mark in transit/i }).first()).toBeVisible({ timeout: 15000 });
 
       // --- DRIVER: log in and open the assigned order ---
-      driverPage.on('console', msg => console.log(`DRIVER LOG: ${msg.text()}`));
       await driverPage.goto(DRIVER_URL);
       await driverPage.fill('input[type="tel"]', process.env.TEST_DRIVER_PHONE || '+923001111111');
       await driverPage.fill('input[type="password"]', process.env.TEST_DRIVER_PIN || '1234');
@@ -61,6 +62,7 @@ test.describe('End-to-End Integration Flow', () => {
       try {
         await expect(driverOrderCard).toBeVisible({ timeout: 20000 });
       } catch (e) {
+        fs.mkdirSync('test-results', { recursive: true });
         await driverPage.screenshot({ path: 'test-results/debug-driver-page.png' });
         fs.writeFileSync('test-results/debug-driver-page.html', await driverPage.content());
         throw e;
@@ -76,11 +78,29 @@ test.describe('End-to-End Integration Flow', () => {
 
       // --- DRIVER: mark delivered ---
       await driverPage.getByRole('button', { name: /mark delivered/i }).click();
+      const yesCollected = driverPage.getByRole('button', { name: /yes, collected|confirm delivery/i }).first();
+      if (await yesCollected.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await yesCollected.click();
+      }
       await expect(driverPage.getByText(/order delivered|delivered/i).first()).toBeVisible({ timeout: 15000 });
 
-      // --- ADMIN (realtime): reflects delivered ---
-      await expect(adminPage.getByText(/delivered/i).first()).toBeVisible({ timeout: 20000 });
+      // --- ADMIN (realtime + DB): reflects delivered for this specific order ---
+      await expect.poll(async () => {
+        const { data } = await admin()
+          .from('orders')
+          .select('status')
+          .eq('business_id', businessId)
+          .eq('customer_name', uniqueCustomer)
+          .maybeSingle();
+        return data?.status;
+      }, { timeout: 20000 }).toBe('delivered');
+      await expect(adminPage.locator(`.border-l-emerald-500:has-text("${uniqueCustomer}")`).first()).toBeVisible({ timeout: 20000 });
     } finally {
+      await admin()
+        .from('orders')
+        .delete()
+        .eq('business_id', businessId)
+        .eq('customer_name', uniqueCustomer);
       await adminContext.close();
       await driverContext.close();
     }
