@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import type { Database } from "@repo/shared";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { canTransitionTo, type OrderStatus } from "@repo/shared";
-import { verifyDriverToken } from "@/lib/auth/driver-jwt";
+import {
+  DRIVER_ORDER_COLUMNS,
+  verifyActiveDriverRequest,
+} from "@/lib/auth/driver-auth";
 import { sendOrderStatusWhatsAppNotification } from "@/lib/notifications/whatsapp-order-status";
+
+const driverOrderPatchSchema = z.object({
+  status: z.enum(["in_transit", "delivered"]).optional(),
+  action: z.enum(["accept", "decline", "report_problem"]).optional(),
+  reason: z.string().trim().max(500, "Reason must be at most 500 characters").optional(),
+  reason_code: z.string().max(64).optional(),
+  payment_collected: z.boolean().optional(),
+});
 
 /**
  * What a driver's "report a problem" reason means for the order.
@@ -67,8 +79,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const authHeader = request.headers.get("Authorization");
-    const driver = await verifyDriverToken(authHeader);
+    const driver = await verifyActiveDriverRequest(request);
 
     if (!driver) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -79,7 +90,7 @@ export async function GET(
     // Query order with embedded business JazzCash number in a single database roundtrip
     const { data: rawOrder, error } = await supabase
       .from("orders")
-      .select("*, businesses(jazzcash_number)")
+      .select(`${DRIVER_ORDER_COLUMNS}, businesses(jazzcash_number)`)
       .eq("id", id)
       .eq("assigned_driver_id", driver.driverId)
       .single();
@@ -96,8 +107,10 @@ export async function GET(
       );
     }
 
-    const { businesses, ...order } = rawOrder;
-    const jazzcash_number = (businesses as { jazzcash_number?: string | null } | null)?.jazzcash_number ?? null;
+    const { businesses, ...order } = rawOrder as unknown as Record<string, unknown> & {
+      businesses?: { jazzcash_number?: string | null } | null;
+    };
+    const jazzcash_number = businesses?.jazzcash_number ?? null;
 
     return NextResponse.json({ ...order, jazzcash_number });
   } catch (error) {
@@ -116,20 +129,31 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const authHeader = request.headers.get("Authorization");
-    const driverToken = await verifyDriverToken(authHeader);
+    const driver = await verifyActiveDriverRequest(request);
 
-    if (!driverToken) {
+    if (!driver) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { status, action, reason, reason_code, payment_collected } = body;
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+
+    const parsed = driverOrderPatchSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const firstError = parsed.error.issues[0]?.message ?? "Invalid request payload";
+      return NextResponse.json({ error: firstError }, { status: 400 });
+    }
+
+    const { status, action, reason, reason_code, payment_collected } = parsed.data;
 
     const isReport = action === "report_problem";
     const isOfferResponse = action === "accept" || action === "decline";
 
-    if (!isReport && !isOfferResponse && (!status || !["in_transit", "delivered"].includes(status))) {
+    if (!isReport && !isOfferResponse && !status) {
       return NextResponse.json(
         { error: "Invalid status or action. Status must be 'in_transit' or 'delivered', or action must be 'accept', 'decline', or 'report_problem'" },
         { status: 400 },
@@ -144,7 +168,7 @@ export async function PATCH(
         .from("order_offers")
         .select("id, expires_at")
         .eq("order_id", id)
-        .eq("driver_id", driverToken.driverId)
+        .eq("driver_id", driver.driverId)
         .is("responded_at", null)
         .maybeSingle();
 
@@ -162,8 +186,11 @@ export async function PATCH(
       });
 
       if (rpcErr || !success) {
+        if (rpcErr) {
+          console.error("[Driver Order Update API] resolve_offer RPC error:", rpcErr.message);
+        }
         return NextResponse.json(
-          { error: rpcErr?.message || "Failed to resolve offer or offer already expired" },
+          { error: "Failed to resolve offer or offer already expired" },
           { status: 400 },
         );
       }
@@ -171,12 +198,8 @@ export async function PATCH(
       return NextResponse.json({ success: true, action, response: responseType });
     }
 
-    // A driver reporting a failed delivery hands the order back to the
-    // business: unassigned and in Pending, with the reason recorded, so it can
-    // be reassigned. This is deliberately not a lifecycle transition (going
-    // backwards is otherwise forbidden) but an explicit un-assignment.
     if (isReport) {
-      const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+      const trimmedReason = reason ?? "";
       if (!trimmedReason) {
         return NextResponse.json({ error: "A reason is required" }, { status: 400 });
       }
@@ -185,7 +208,7 @@ export async function PATCH(
         .from("orders")
         .select("id, status, internal_notes, order_number, business_id, customer_phone, customer_name")
         .eq("id", id)
-        .eq("assigned_driver_id", driverToken.driverId)
+        .eq("assigned_driver_id", driver.driverId)
         .maybeSingle();
 
       if (loadErr || !current) {
@@ -202,13 +225,11 @@ export async function PATCH(
         );
       }
 
-      // Branch on WHAT went wrong. Only a driver-side problem is fixed by
-      // handing the order to a different driver.
       const reasonCode = resolveReasonCode(reason_code, trimmedReason);
       const outcome = reasonCode ? REPORT_REASONS[reasonCode] : REPORT_REASONS.driver_unavailable;
 
       const stamp = new Date().toISOString();
-      const note = `[${stamp}] Delivery problem reported by ${driverToken.name}: ${trimmedReason}`;
+      const note = `[${stamp}] Delivery problem reported by ${driver.name}: ${trimmedReason}`;
       const notes = current.internal_notes ? `${current.internal_notes}\n${note}` : note;
 
       const { data: updated, error: reportErr } = await supabase
@@ -220,35 +241,34 @@ export async function PATCH(
           internal_notes: notes,
         })
         .eq("id", id)
-        .eq("assigned_driver_id", driverToken.driverId)
-        .select()
-        .single();
+        .eq("assigned_driver_id", driver.driverId)
+        .eq("status", current.status)
+        .select(DRIVER_ORDER_COLUMNS)
+        .maybeSingle();
 
       if (reportErr) {
         console.error("[Driver Order Update API] Report problem failed:", reportErr);
         return NextResponse.json({ error: "Failed to report the problem" }, { status: 500 });
       }
 
-      // The assignments row is left in place on purpose: it is the audit trail
-      // of the attempt that failed.
+      if (!updated) {
+        return NextResponse.json(
+          { error: "Order state changed concurrently. Please refresh and try again." },
+          { status: 409 },
+        );
+      }
 
       if (outcome.redispatch) {
-        // Driver-side problem: another driver genuinely solves it.
         const { error: cascadeErr } = await supabase.rpc("offer_next_driver", {
           p_order_id: id,
         });
 
         if (cascadeErr) {
           console.error(`[Driver Order Update API] Failed to re-offer order ${id} after report_problem:`, cascadeErr);
-          // Logged, not fatal: it sits pending and can be assigned by hand.
         }
       }
 
-      // business_id is nullable on orders; without it there is no tenant to file
-      // the request against, so skip rather than write an orphan row.
       if (outcome.support && current.business_id) {
-        // Someone has to ring the customer to fix the address or reach them.
-        // Best-effort: a failure here must not lose the driver's report.
         const { error: supportErr } = await supabase.from("support_requests").insert({
           business_id: current.business_id,
           customer_phone: current.customer_phone,
@@ -268,9 +288,9 @@ export async function PATCH(
     // 1. Fetch order to verify assignment
     const { data: order, error: fetchError } = await supabase
       .from("orders")
-      .select("*")
+      .select(DRIVER_ORDER_COLUMNS)
       .eq("id", id)
-      .eq("assigned_driver_id", driverToken.driverId)
+      .eq("assigned_driver_id", driver.driverId)
       .single();
 
     if (fetchError) {
@@ -281,63 +301,79 @@ export async function PATCH(
       return NextResponse.json({ error: "Failed to fetch order" }, { status: 500 });
     }
 
+    const orderRecord = order as unknown as {
+      status: OrderStatus;
+      payment_status: Database["public"]["Enums"]["payment_status"];
+    };
+
     // Short-circuit if order is already in the requested status
-    if (order.status === status) {
+    if (orderRecord.status === status) {
       return NextResponse.json(order);
     }
 
-    // Enforce the same lifecycle the dashboard uses, so a driver cannot move a
-    // cancelled or already-delivered order (e.g. from a stale offline queue
-    // draining after the business cancelled it).
-    if (!canTransitionTo(order.status as OrderStatus, status as OrderStatus)) {
+    const targetStatus = status!;
+
+    if (!canTransitionTo(orderRecord.status, targetStatus)) {
       return NextResponse.json(
-        { error: `Cannot change status from "${order.status}" to "${status}".` },
+        { error: `Cannot change status from "${orderRecord.status}" to "${targetStatus}".` },
         { status: 409 },
       );
     }
 
-    // 2. Update order status. On delivery the driver also tells us whether the
-    // money actually arrived — they are the only person who knows, and without
-    // it payment_status stays 'unpaid' forever and nothing is reconcilable.
+    // 2. Update order status. Never downgrade an already-paid order back to unpaid.
     const updates: {
       status: Database["public"]["Enums"]["order_status"];
       payment_status?: Database["public"]["Enums"]["payment_status"];
-    } = { status: status as Database["public"]["Enums"]["order_status"] };
-    if (status === "delivered" && typeof payment_collected === "boolean") {
-      updates.payment_status = payment_collected ? "paid" : "unpaid";
+    } = { status: targetStatus };
+
+    if (targetStatus === "delivered" && typeof payment_collected === "boolean") {
+      if (payment_collected) {
+        updates.payment_status = "paid";
+      } else if (orderRecord.payment_status !== "paid") {
+        updates.payment_status = "unpaid";
+      }
     }
 
     const { data: updatedOrder, error: updateError } = await supabase
       .from("orders")
       .update(updates)
       .eq("id", id)
-      .select()
-      .single();
+      .eq("assigned_driver_id", driver.driverId)
+      .eq("status", orderRecord.status)
+      .select(DRIVER_ORDER_COLUMNS)
+      .maybeSingle();
 
     if (updateError) {
       console.error("[Driver Order Update API] Update error:", updateError);
       return NextResponse.json({ error: "Failed to update order status" }, { status: 500 });
     }
 
+    if (!updatedOrder) {
+      return NextResponse.json(
+        { error: "Order state changed concurrently. Please refresh and try again." },
+        { status: 409 },
+      );
+    }
+
     // 3. Update assignments table audit columns
     const nowISO = new Date().toISOString();
-    if (status === "in_transit") {
+    if (targetStatus === "in_transit") {
       const { error: asgError } = await supabase
         .from("assignments")
         .update({ picked_up_at: nowISO })
         .eq("order_id", id)
-        .eq("driver_id", driverToken.driverId)
+        .eq("driver_id", driver.driverId)
         .is("picked_up_at", null);
 
       if (asgError) {
         console.error("[Driver Order Update API] Error updating picked_up_at:", asgError);
       }
-    } else if (status === "delivered") {
+    } else if (targetStatus === "delivered") {
       const { error: asgError } = await supabase
         .from("assignments")
         .update({ delivered_at: nowISO })
         .eq("order_id", id)
-        .eq("driver_id", driverToken.driverId)
+        .eq("driver_id", driver.driverId)
         .is("delivered_at", null);
 
       if (asgError) {
@@ -346,12 +382,12 @@ export async function PATCH(
     }
 
     // 4. Trigger Outbound WhatsApp Notification to Customer for status changes
-    if (order.status !== status) {
+    if (orderRecord.status !== targetStatus) {
       await sendOrderStatusWhatsAppNotification({
         orderId: id,
-        newStatus: status as OrderStatus,
-        previousStatus: order.status as OrderStatus,
-        driverName: driverToken.name,
+        newStatus: targetStatus,
+        previousStatus: orderRecord.status,
+        driverName: driver.name,
       }).catch((err) => {
         console.error("[Driver Order Update API] Outbound notification error:", err);
       });

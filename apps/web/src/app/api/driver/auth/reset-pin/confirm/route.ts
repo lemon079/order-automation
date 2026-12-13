@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
 import { checkPhoneVerification } from "@/lib/twilio-verify";
 import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
-  isValidPin,
   isThrottled,
   recordAttempt,
   clearAttempts,
 } from "@/lib/auth/driver-auth";
+
+const confirmResetSchema = z.object({
+  phone_number: z.string().trim().min(1, "Phone number is required"),
+  code: z.string().trim().min(1, "Code is required"),
+  new_pin: z.string().regex(/^\d{4}$/, "PIN must be exactly 4 digits"),
+});
 
 /**
  * POST /api/driver/auth/reset-pin/confirm
@@ -18,33 +24,28 @@ import {
  * Twilio Verify, so it cannot be replayed.
  *
  * No token is issued here — the driver signs in again with the PIN they just
- * chose. That keeps this endpoint incapable of minting a session, so a flaw in
- * it cannot hand out access directly.
+ * chose. Incrementing `token_version` revokes all previously issued JWTs.
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json().catch(() => ({}));
-    const rawPhone = typeof body?.phone_number === "string" ? body.phone_number : "";
-    const code = typeof body?.code === "string" ? body.code.trim() : "";
-    const newPin = body?.new_pin;
-
-    if (!rawPhone.trim() || !code) {
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
       return NextResponse.json(
-        { error: "Phone number and code are required" },
+        { error: "Invalid JSON payload" },
         { status: 400 },
       );
     }
 
-    // Validate the new PIN before spending the verification code, so a typo in
-    // the PIN does not burn a code the driver then has to re-request.
-    if (!isValidPin(newPin)) {
-      return NextResponse.json(
-        { error: "PIN must be exactly 4 digits" },
-        { status: 400 },
-      );
+    const parsed = confirmResetSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const firstError = parsed.error.issues[0]?.message ?? "Invalid request";
+      return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
-    const phone = normalizePhone(rawPhone) ?? rawPhone.trim();
+    const { phone_number: rawPhone, code, new_pin: newPin } = parsed.data;
+    const phone = normalizePhone(rawPhone) ?? rawPhone;
 
     if (isThrottled("otp-check", phone)) {
       return NextResponse.json(
@@ -74,10 +75,16 @@ export async function POST(request: NextRequest) {
       return invalid;
     }
 
+    const pinHash = await bcrypt.hash(newPin, 10);
+    const nextTokenVersion = (driver.token_version ?? 1) + 1;
+
     const supabase = createServiceRoleClient();
     const { error } = await supabase
       .from("drivers")
-      .update({ pin_hash: bcrypt.hashSync(newPin, 10) })
+      .update({
+        pin_hash: pinHash,
+        token_version: nextTokenVersion,
+      })
       .eq("id", driver.id);
 
     if (error) {
@@ -88,8 +95,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Clear every counter for this number. Without this a driver who locked
-    // themselves out by guessing stays locked out even with the correct new PIN.
     for (const value of new Set([phone, driver.phone_number, driver.whatsapp_number])) {
       if (!value) continue;
       clearAttempts("pin", value);

@@ -1,48 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { isSupportedAudio } from "@/lib/agent/transcribe";
-
-/**
- * Inbound-attachment routing (TODO 5a + 5b).
- *
- * A WhatsApp voice note arrives as NumMedia=1 with an EMPTY Body. Originally
- * that empty string went straight to the agent and drew a confused reply (5a);
- * now an audio attachment is transcribed and the transcript is used as the
- * message (5b). These cases pin both halves: audio takes the transcription
- * path, everything else still gets honest guidance, and a message carrying real
- * text or a location is never intercepted at all.
- *
- * The predicates and copy are duplicated here rather than exported from the
- * route module — importing it would pull in the Twilio client, the LangGraph
- * graph and a Postgres pool at test time. `isSupportedAudio` IS imported,
- * because transcribe.ts has no such side effects.
- */
-function isBareAttachment(
-  media: { count: number; contentType: string | null } | null,
-  body: string,
-  location: unknown | null,
-): boolean {
-  return Boolean(media && media.count > 0 && !body.trim() && !location);
-}
-
-/** Does this bare attachment get sent to transcription rather than refused? */
-function takesTranscriptionPath(
-  media: { count: number; contentType: string | null; url: string | null } | null,
-  body: string,
-  location: unknown | null,
-): boolean {
-  return (
-    isBareAttachment(media, body, location) &&
-    Boolean(media?.url) &&
-    isSupportedAudio(media?.contentType)
-  );
-}
-
-function unsupportedMediaReply(contentType: string | null): string {
-  const isAudio = (contentType ?? "").startsWith("audio");
-  return isAudio
-    ? "Sorry, I couldn't make out that voice note 🙏 Please try again or type your order.\n\nMaazrat, woh voice note samajh nahi aaya. Dobara bhejein ya apna order likh dein."
-    : "Sorry, I can't open attachments yet 🙏 Please type your order and I'll take it right away.\n\nMaazrat, main abhi attachment nahi khol sakta. Apna order likh kar bhej dein, main foran le leta hoon.";
-}
+import {
+  extractMessageText,
+  isBareAttachment,
+  takesTranscriptionPath,
+  unsupportedMediaReply,
+} from "../helpers";
 
 const MEDIA_URL = "https://api.twilio.com/2010-04-01/Accounts/ACxxx/Messages/MMxxx/Media/MExxx";
 const voiceNote = { count: 1, contentType: "audio/ogg; codecs=opus", url: MEDIA_URL };
@@ -55,11 +18,10 @@ describe("inbound media routing", () => {
 
   it("does not try to transcribe a photo", () => {
     expect(takesTranscriptionPath(photo, "", null)).toBe(false);
-    expect(isBareAttachment(photo, "", null)).toBe(true); // still gets guidance
+    expect(isBareAttachment(photo, "", null)).toBe(true);
   });
 
   it("cannot transcribe when Twilio sent no media URL", () => {
-    // Guards a null-URL fetch, which would throw inside the background task.
     expect(takesTranscriptionPath({ ...voiceNote, url: null }, "", null)).toBe(false);
   });
 
@@ -76,7 +38,6 @@ describe("inbound media routing", () => {
   });
 
   it("does not intercept when media is attached alongside a location", () => {
-    // The pin is the message; transcribing an attachment would fight it.
     expect(isBareAttachment(photo, "", { lat: 31.5, lng: 74.3 })).toBe(false);
     expect(takesTranscriptionPath(voiceNote, "", { lat: 31.5, lng: 74.3 })).toBe(false);
   });
@@ -113,13 +74,10 @@ describe("isSupportedAudio", () => {
 
 describe("fallback copy", () => {
   it("apologises for the specific voice note, not the capability", () => {
-    // The old wording ("I can't listen to voice notes yet") is now wrong — it
-    // would deny a feature that exists whenever one transcription happens to
-    // fail.
     const audio = unsupportedMediaReply("audio/ogg; codecs=opus");
     expect(audio).not.toContain("can't listen to voice notes yet");
     expect(audio).toContain("couldn't make out");
-    expect(audio).toContain("samajh nahi aaya"); // Roman Urdu half
+    expect(audio).toContain("samajh nahi aaya");
   });
 
   it("still says attachments are unreadable, because they are", () => {
@@ -130,5 +88,27 @@ describe("fallback copy", () => {
 
   it("falls back to the generic wording when Twilio sends no content type", () => {
     expect(unsupportedMediaReply(null)).toContain("attachments");
+  });
+});
+
+describe("extractMessageText", () => {
+  it("returns string content as-is", () => {
+    expect(extractMessageText("Order confirmed!")).toBe("Order confirmed!");
+  });
+
+  it("extracts text from structured LangChain content blocks", () => {
+    expect(
+      extractMessageText([
+        { type: "text", text: "Line one" },
+        { type: "image_url", image_url: { url: "https://example.com/a.png" } },
+        { type: "text", text: "Line two" },
+      ]),
+    ).toBe("Line one\nLine two");
+  });
+
+  it("returns empty string for null or unsupported content shapes", () => {
+    expect(extractMessageText(null)).toBe("");
+    expect(extractMessageText(undefined)).toBe("");
+    expect(extractMessageText(42)).toBe("");
   });
 });

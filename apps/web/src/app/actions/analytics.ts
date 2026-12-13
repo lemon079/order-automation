@@ -62,6 +62,25 @@ export interface AnalyticsPayload {
   };
 }
 
+const MAX_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
+const EXPORT_PAGE_SIZE = 1000;
+
+function validateIsoRange(from: string, to: string): void {
+  const fromDate = new Date(from);
+  const toDate = new Date(to);
+
+  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+    throw new Error("Invalid date range.");
+  }
+  const spanMs = toDate.getTime() - fromDate.getTime();
+  if (spanMs <= 0) {
+    throw new Error("End date must be after start date.");
+  }
+  if (spanMs > MAX_RANGE_MS) {
+    throw new Error("Date range cannot exceed 366 days.");
+  }
+}
+
 /**
  * `from`/`to` are ISO strings; `to` is exclusive, so a "last 7 days" range ends
  * at tomorrow midnight and today's orders are included.
@@ -71,6 +90,8 @@ export async function getAnalytics(
   from: string,
   to: string,
 ): Promise<AnalyticsPayload> {
+  validateIsoRange(from, to);
+
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc("get_business_analytics", {
@@ -104,51 +125,64 @@ export interface ExportRow {
 }
 
 /**
- * Rows behind the export button. Deliberately separate from {@link getAnalytics}
- * — the page never needs this, and it is the one query whose size grows with
- * the range, so it is only paid for when someone actually clicks export.
+ * Rows behind the export button. Paginates in chunks so exports beyond
+ * PostgREST's default 1000-row cap are not silently truncated.
  */
 export async function getOrdersForExport(
   businessId: string,
   from: string,
   to: string,
 ): Promise<ExportRow[]> {
+  validateIsoRange(from, to);
+
   const supabase = await createClient();
+  const rows: ExportRow[] = [];
+  let offset = 0;
 
-  const { data, error } = await supabase
-    .from("orders")
-    .select(
-      `order_number, created_at, status, customer_name, customer_phone,
-       dropoff_address, payment_method, payment_status, total_amount,
-       delivery_fee, escalation_reason, drivers:assigned_driver_id ( name )`,
-    )
-    .eq("business_id", businessId)
-    .gte("created_at", from)
-    .lt("created_at", to)
-    .order("created_at", { ascending: false });
+  while (true) {
+    const { data, error } = await supabase
+      .from("orders")
+      .select(
+        `order_number, created_at, status, customer_name, customer_phone,
+         dropoff_address, payment_method, payment_status, total_amount,
+         delivery_fee, escalation_reason, drivers:assigned_driver_id ( name )`,
+      )
+      .eq("business_id", businessId)
+      .gte("created_at", from)
+      .lt("created_at", to)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + EXPORT_PAGE_SIZE - 1);
 
-  if (error) {
-    console.error("Failed to fetch export rows:", error);
-    throw new Error("Failed to export orders");
+    if (error) {
+      console.error("Failed to fetch export rows:", error);
+      throw new Error("Failed to export orders");
+    }
+
+    const page = data ?? [];
+    for (const r of page) {
+      const rel = r.drivers as unknown as { name: string } | { name: string }[] | null;
+      const driver = Array.isArray(rel) ? rel[0] : rel;
+      rows.push({
+        order_number: r.order_number,
+        created_at: r.created_at,
+        status: r.status,
+        customer_name: r.customer_name,
+        customer_phone: r.customer_phone,
+        dropoff_address: r.dropoff_address,
+        payment_method: r.payment_method,
+        payment_status: r.payment_status,
+        total_amount: r.total_amount,
+        delivery_fee: r.delivery_fee,
+        escalation_reason: r.escalation_reason,
+        driver_name: driver?.name ?? null,
+      });
+    }
+
+    if (page.length < EXPORT_PAGE_SIZE) {
+      break;
+    }
+    offset += EXPORT_PAGE_SIZE;
   }
 
-  return (data ?? []).map((r) => {
-    // PostgREST types an embedded to-one relation as possibly-array.
-    const rel = r.drivers as unknown as { name: string } | { name: string }[] | null;
-    const driver = Array.isArray(rel) ? rel[0] : rel;
-    return {
-      order_number: r.order_number,
-      created_at: r.created_at,
-      status: r.status,
-      customer_name: r.customer_name,
-      customer_phone: r.customer_phone,
-      dropoff_address: r.dropoff_address,
-      payment_method: r.payment_method,
-      payment_status: r.payment_status,
-      total_amount: r.total_amount,
-      delivery_fee: r.delivery_fee,
-      escalation_reason: r.escalation_reason,
-      driver_name: driver?.name ?? null,
-    };
-  });
+  return rows;
 }

@@ -1,70 +1,81 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServerClient } from "@repo/shared/supabase/server";
-import { requireOrgMembership } from "@/lib/auth/org-access";
+import { z } from "zod";
+import {
+  getBusinessIdForOrg,
+  requireOrgMembership,
+} from "@/lib/auth/org-access";
+
+const uuidSchema = z.string().uuid();
 
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerClient();
+    const { searchParams } = new URL(request.url);
+    const rawOrgId = searchParams.get("orgId");
+    const rawBusinessId = searchParams.get("businessId");
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const orgIdResult = uuidSchema.safeParse(rawOrgId);
+    if (!orgIdResult.success) {
+      return NextResponse.json(
+        { error: "A valid orgId UUID query parameter is required" },
+        { status: 400 },
+      );
+    }
+    const orgId = orgIdResult.data;
 
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    let requestedBusinessId: string | undefined;
+    if (rawBusinessId) {
+      const bizResult = uuidSchema.safeParse(rawBusinessId);
+      if (!bizResult.success) {
+        return NextResponse.json(
+          { error: "Invalid businessId UUID query parameter" },
+          { status: 400 },
+        );
+      }
+      requestedBusinessId = bizResult.data;
     }
 
-    const { searchParams } = new URL(request.url);
-    const orgId = searchParams.get("orgId");
-    const businessId = searchParams.get("businessId");
+    const access = await requireOrgMembership(orgId);
+    if (!access.authorized) {
+      return NextResponse.json(
+        { error: access.reason === "unauthenticated" ? "Unauthorized" : "Forbidden" },
+        { status: access.reason === "unauthenticated" ? 401 : 403 },
+      );
+    }
+    const { supabase } = access;
+
+    let scopedBusinessId: string | null = null;
+    if (requestedBusinessId) {
+      const { data: business } = await supabase
+        .from("businesses")
+        .select("id")
+        .eq("id", requestedBusinessId)
+        .eq("organization_id", orgId)
+        .maybeSingle();
+
+      if (!business) {
+        return NextResponse.json(
+          { error: "Business does not belong to this organization" },
+          { status: 403 },
+        );
+      }
+      scopedBusinessId = business.id;
+    } else {
+      scopedBusinessId = await getBusinessIdForOrg(orgId, supabase);
+    }
+
+    if (!scopedBusinessId) {
+      return NextResponse.json({ drivers: [] });
+    }
 
     // Explicit columns — never ship the bcrypt pin_hash to clients.
-    let query = supabase
+    const { data: drivers, error } = await supabase
       .from("drivers")
-      .select("id, business_id, name, phone_number, whatsapp_number, is_active, active_order_count, created_at")
-      .eq("is_active", true);
-
-    if (orgId) {
-      const access = await requireOrgMembership(orgId);
-      if (!access.authorized) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-
-      // Prefer the caller's business. Falling back to "the org's first
-      // business" is only correct for single-business orgs — and the fallback
-      // must be ordered and limited, because .maybeSingle() over an org with
-      // two businesses raises PGRST116 and silently yields no drivers at all.
-      let scopedBusinessId: string | null = null;
-
-      if (businessId) {
-        const { data: business } = await supabase
-          .from("businesses")
-          .select("id")
-          .eq("id", businessId)
-          .eq("organization_id", orgId)
-          .maybeSingle();
-        scopedBusinessId = business?.id ?? null;
-      } else {
-        const { data: business } = await supabase
-          .from("businesses")
-          .select("id")
-          .eq("organization_id", orgId)
-          .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        scopedBusinessId = business?.id ?? null;
-      }
-
-      if (!scopedBusinessId) {
-        return NextResponse.json({ drivers: [] });
-      }
-
-      query = query.eq("business_id", scopedBusinessId);
-    }
-
-    const { data: drivers, error } = await query;
+      .select(
+        "id, business_id, name, phone_number, whatsapp_number, is_active, active_order_count, created_at",
+      )
+      .eq("business_id", scopedBusinessId)
+      .eq("is_active", true)
+      .eq("is_disabled", false);
 
     if (error) {
       console.error("[Drivers API] Database error:", error);

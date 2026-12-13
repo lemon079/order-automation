@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   isValidPin,
   isThrottled,
@@ -104,5 +104,36 @@ describe("throttle", () => {
 
   it("an untouched key is never throttled", () => {
     expect(isThrottled("pin", uniq())).toBe(false);
+  });
+
+  it("shares one bucket across formatting variants of the same phone number", () => {
+    burn("pin", "0312 9876543", 5);
+    burn("pin", "+923129876543", 5);
+    expect(isThrottled("pin", "03129876543")).toBe(true);
+    expect(isThrottled("pin", "+92 312 9876543")).toBe(true);
+    clearAttempts("pin", "+923129876543");
+    expect(isThrottled("pin", "0312 9876543")).toBe(false);
+  });
+
+  describe("window expiration", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("unblocks after the 15-minute throttle window expires", () => {
+      const id = uniq();
+      burn("pin", id, 10);
+      expect(isThrottled("pin", id)).toBe(true);
+
+      vi.advanceTimersByTime(15 * 60 * 1000 - 1);
+      expect(isThrottled("pin", id)).toBe(true);
+
+      vi.advanceTimersByTime(2);
+      expect(isThrottled("pin", id)).toBe(false);
+    });
   });
 });

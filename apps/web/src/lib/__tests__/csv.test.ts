@@ -44,4 +44,21 @@ describe("toCsv", () => {
   it("returns empty for no rows so the caller can decide what that means", () => {
     expect(toCsv([])).toBe("");
   });
+
+  it("neutralizes spreadsheet formula injection prefixes", () => {
+    const csv = toCsv([
+      {
+        eq: "=CMD|' /C calc'!A0",
+        plus: "+1+1",
+        minus: "-2+3",
+        at: "@SUM(A1:A2)",
+        tab: "\t=1+1",
+        cr: "\r=1+1",
+      },
+    ]);
+    const row = csv.split("\r\n")[1];
+    expect(row).toBe(
+      `"'=CMD|' /C calc'!A0","'+1+1","'-2+3","'@SUM(A1:A2)","'\t=1+1","'\r=1+1"`,
+    );
+  });
 });

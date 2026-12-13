@@ -1,7 +1,6 @@
 "use server";
 
-import { createClient } from "@repo/shared/supabase/server";
-import { requireOrgMembership } from "@/lib/auth/org-access";
+import { requireBusinessAccess } from "@/lib/auth/org-access";
 
 export interface SupportRequest {
   id: string;
@@ -18,20 +17,19 @@ export interface SupportRequest {
 }
 
 /**
- * List the escalations the ordering agent raised for a business. Reads through
- * the RLS user-session client so a caller only ever sees rows for orgs they
- * belong to; the explicit business_id filter narrows that to the one business.
+ * List the escalations the ordering agent raised for a business.
  */
 export async function getSupportRequests(
   orgId: string,
   businessId: string,
 ): Promise<SupportRequest[]> {
-  const supabase = await createClient();
+  const access = await requireBusinessAccess(orgId, businessId);
+  if (!access.authorized) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await access.supabase
     .from("support_requests")
     .select("*")
-    .eq("business_id", businessId)
+    .eq("business_id", access.businessId)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -43,65 +41,57 @@ export async function getSupportRequests(
 }
 
 /**
- * Mark an escalation resolved. Membership in the owning org is re-verified here
- * (mirroring settings.ts requireBusiness) so a caller cannot resolve another
- * tenant's requests, and the update is scoped to both the request id and the
- * business it belongs to.
+ * Mark an escalation resolved. Membership and business ownership are verified
+ * server-side, and affected rows are checked.
  */
 export async function resolveSupportRequest(
   orgId: string,
   businessId: string,
   requestId: string,
 ): Promise<{ ok: boolean; message?: string }> {
-  const access = await requireOrgMembership(orgId);
+  const access = await requireBusinessAccess(orgId, businessId);
   if (!access.authorized) {
-    return {
-      ok: false,
-      message: access.reason === "unauthenticated" ? "Unauthorized" : "Forbidden",
-    };
+    if (access.reason === "unauthenticated") {
+      return { ok: false, message: "Unauthorized" };
+    }
+    if (access.reason === "business_not_found") {
+      return { ok: false, message: "Business not found" };
+    }
+    return { ok: false, message: "Forbidden" };
   }
 
-  const { data: business } = await access.supabase
-    .from("businesses")
-    .select("id")
-    .eq("id", businessId)
-    .eq("organization_id", orgId)
-    .maybeSingle();
-
-  if (!business) {
-    return { ok: false, message: "Business not found" };
-  }
-
-  const { error } = await access.supabase
+  const { data: updated, error } = await access.supabase
     .from("support_requests")
     .update({ status: "resolved", resolved_at: new Date().toISOString() })
     .eq("id", requestId)
-    .eq("business_id", businessId);
+    .eq("business_id", access.businessId)
+    .select("id");
 
   if (error) {
     return { ok: false, message: "Failed to resolve the support request." };
+  }
+
+  if (!updated || updated.length === 0) {
+    return { ok: false, message: "Support request not found." };
   }
 
   return { ok: true };
 }
 
 /**
- * How many escalations are still waiting. Drives the sidebar ping, so it is a
- * HEAD count rather than a full fetch — the badge only needs the number.
- * Returns 0 rather than throwing: a failed count must never break the sidebar.
+ * How many escalations are still waiting. Drives the sidebar ping.
  */
 export async function getOpenSupportCount(
   orgId: string,
   businessId: string,
 ): Promise<number> {
-  const access = await requireOrgMembership(orgId);
+  const access = await requireBusinessAccess(orgId, businessId);
   if (!access.authorized) return 0;
 
-  const supabase = await createClient();
-  const { count, error } = await supabase
+  const { count, error } = await access.supabase
     .from("support_requests")
     .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
+    .eq("business_id", access.businessId)
     .eq("status", "open");
 
   if (error) {

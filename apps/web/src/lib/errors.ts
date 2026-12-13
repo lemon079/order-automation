@@ -5,7 +5,7 @@
 
 const RLS_CODES = new Set(["42501"]);
 const UNIQUE_CODES = new Set(["23505"]);
-const AUTH_CODES = new Set(["PGRST301", "PGRST116"]);
+const AUTH_CODES = new Set(["PGRST301"]);
 
 export function friendlyError(rawError: string | null | undefined): string {
   if (!rawError) return "Something went wrong. Please try again.";
@@ -38,7 +38,12 @@ export function friendlyError(rawError: string | null | undefined): string {
     return "Network error. Please check your connection and try again.";
   }
 
-  // Foreign key
+  // Foreign key delete-restrict (record still referenced by dependent rows)
+  if (rawError.includes("is still referenced")) {
+    return "This record cannot be deleted because it is still referenced by other records.";
+  }
+
+  // Foreign key missing parent
   if (rawError.includes("foreign key")) {
     return "This action references a record that no longer exists.";
   }

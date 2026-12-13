@@ -6,10 +6,14 @@
  * not throw, it shifts every later column by one and the file still opens.
  */
 
-/** RFC 4180: wrap every field, double any embedded quote. */
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
+/** RFC 4180 + formula-injection neutralization: wrap every field, double quotes. */
 function escapeField(value: unknown): string {
   if (value === null || value === undefined) return '""';
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const raw = String(value);
+  const safe = FORMULA_PREFIX_RE.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 /**

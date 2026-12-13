@@ -1,24 +1,26 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextRequest } from 'next/server';
-import { PATCH } from './route';
-import { createServiceRoleClient } from '@repo/shared/supabase/server';
-import { verifyDriverToken } from '@/lib/auth/driver-jwt';
-import { type Mock } from 'vitest';
-// Mock dependencies
-vi.mock('@repo/shared/supabase/server', () => ({
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { NextRequest } from "next/server";
+import { PATCH } from "./route";
+import { createServiceRoleClient } from "@repo/shared/supabase/server";
+import { verifyActiveDriverRequest } from "@/lib/auth/driver-auth";
+
+vi.mock("@repo/shared/supabase/server", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
-vi.mock('@/lib/auth/driver-jwt', () => ({
-  verifyDriverToken: vi.fn(),
-}));
+vi.mock("@/lib/auth/driver-auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/driver-auth")>();
+  return {
+    ...actual,
+    verifyActiveDriverRequest: vi.fn(),
+  };
+});
 
-// Mock Twilio
 const { mockCreateMessage } = vi.hoisted(() => ({
   mockCreateMessage: vi.fn(),
 }));
 
-vi.mock('twilio', () => ({
+vi.mock("twilio", () => ({
   default: vi.fn(() => ({
     messages: {
       create: mockCreateMessage,
@@ -26,123 +28,143 @@ vi.mock('twilio', () => ({
   })),
 }));
 
-describe('PATCH /api/driver/orders/[id]', () => {
+describe("PATCH /api/driver/orders/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (verifyDriverToken as Mock).mockResolvedValue({ driverId: 'd1', name: 'Test Driver' });
-    process.env.TWILIO_ACCOUNT_SID = 'test_sid';
-    process.env.TWILIO_AUTH_TOKEN = 'test_token';
-    process.env.TWILIO_WHATSAPP_NUMBER = 'whatsapp:+123';
+    (verifyActiveDriverRequest as Mock).mockResolvedValue({
+      driverId: "d1",
+      businessId: "b1",
+      name: "Test Driver",
+      isActive: true,
+      tokenVersion: 1,
+    });
+    process.env.TWILIO_ACCOUNT_SID = "test_sid";
+    process.env.TWILIO_AUTH_TOKEN = "test_token";
+    process.env.TWILIO_WHATSAPP_NUMBER = "whatsapp:+14155238886";
   });
 
   function createMockRequest(body: Record<string, unknown>) {
-    return new NextRequest('http://localhost/api/driver/orders/123', {
-      method: 'PATCH',
-      headers: { Authorization: 'Bearer token' },
+    return new NextRequest("http://localhost/api/driver/orders/123", {
+      method: "PATCH",
+      headers: { Authorization: "Bearer token" },
       body: JSON.stringify(body),
     });
   }
 
-  function setupSupabaseMock(orderStatus: string) {
-    const mockEq = vi.fn().mockReturnThis();
-    const mockSingle = vi.fn().mockResolvedValue({
-      data: { id: '123', status: orderStatus, business_id: 'b1', customer_phone: '123' },
-      error: null,
-    });
-    
+  function setupSupabaseMock(
+    orderStatus: string,
+    paymentStatus: "paid" | "unpaid" = "unpaid",
+  ) {
+    const updateCalls: Record<string, unknown>[] = [];
     const mockIs = vi.fn().mockResolvedValue({ error: null });
 
     const supabaseMock = {
-      from: vi.fn((table) => {
-        if (table === 'orders') {
-          return {
+      from: vi.fn((table: string) => {
+        if (table === "orders") {
+          const chain = {
             select: vi.fn().mockReturnThis(),
+            update: vi.fn((payload: Record<string, unknown>) => {
+              updateCalls.push(payload);
+              return chain;
+            }),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({
+              data: {
+                id: "123",
+                order_number: 101,
+                status: orderStatus,
+                payment_status: paymentStatus,
+                business_id: "b1",
+                customer_phone: "+923001234567",
+                customer_name: "Test",
+              },
+              error: null,
+            }),
+            maybeSingle: vi.fn().mockImplementation(() =>
+              Promise.resolve({
+                data: {
+                  id: "123",
+                  order_number: 101,
+                  status: "delivered",
+                  payment_status:
+                    (updateCalls.at(-1)?.payment_status as string | undefined) ??
+                    paymentStatus,
+                  business_id: "b1",
+                  customer_phone: "+923001234567",
+                  customer_name: "Test",
+                },
+                error: null,
+              }),
+            ),
+          };
+          return chain;
+        }
+        if (table === "assignments") {
+          return {
             update: vi.fn().mockReturnThis(),
-            eq: mockEq,
-            single: table === 'orders' ? mockSingle : undefined,
+            eq: vi.fn().mockReturnThis(),
+            is: mockIs,
           };
         }
-        if (table === 'assignments') {
-          return { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: mockIs };
-        }
-        if (table === 'businesses') {
+        if (table === "businesses") {
           return {
             select: vi.fn().mockReturnThis(),
             eq: vi.fn().mockReturnThis(),
-            single: vi.fn().mockResolvedValue({ data: { twilio_number: '123' } }),
+            single: vi.fn().mockResolvedValue({
+              data: { twilio_number: "+14155238886", name: "Test Biz" },
+              error: null,
+            }),
           };
         }
+        return {};
       }),
     };
 
-    // Replace the order fetch single mock to handle the second 'update' query differently
-    let callCount = 0;
-    supabaseMock.from = vi.fn((table) => {
-      if (table === 'orders') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          update: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          single: vi.fn(() => {
-            callCount++;
-            if (callCount === 1) {
-              return Promise.resolve({
-                data: { id: '123', status: orderStatus, business_id: 'b1', customer_phone: '123', customer_name: 'Test' },
-                error: null,
-              });
-            } else {
-              return Promise.resolve({
-                data: { id: '123', order_number: 101, status: 'delivered', business_id: 'b1', customer_phone: '123', customer_name: 'Test' },
-                error: null,
-              });
-            }
-          }),
-        };
-      }
-      if (table === 'assignments') {
-        return { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: mockIs };
-      }
-      if (table === 'businesses') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          single: vi.fn().mockResolvedValue({ data: { twilio_number: '123', name: 'Test Biz' } }),
-        };
-      }
-    });
-
     (createServiceRoleClient as Mock).mockReturnValue(supabaseMock);
-    return supabaseMock;
+    return { supabaseMock, updateCalls };
   }
 
-  it('short-circuits and does not call Twilio if order is already delivered', async () => {
-    const supabaseMock = setupSupabaseMock('delivered');
-    const req = createMockRequest({ status: 'delivered' });
-    
-    const response = await PATCH(req, { params: Promise.resolve({ id: '123' }) });
+  it("short-circuits and does not call Twilio if order is already delivered", async () => {
+    const { supabaseMock, updateCalls } = setupSupabaseMock("delivered");
+    const req = createMockRequest({ status: "delivered" });
+
+    const response = await PATCH(req, { params: Promise.resolve({ id: "123" }) });
     const json = await response.json();
-    
+
     expect(response.status).toBe(200);
-    expect(json.status).toBe('delivered');
-    
-    // Twilio should not be called
+    expect(json.status).toBe("delivered");
     expect(mockCreateMessage).not.toHaveBeenCalled();
-    
-    // Update should not be called (since it short-circuits)
-    // The single() function was only called once
-    expect(supabaseMock.from).toHaveBeenCalledTimes(1); 
+    expect(updateCalls).toHaveLength(0);
+    expect(supabaseMock.from).toHaveBeenCalledTimes(1);
   });
 
-  it('proceeds with update and calls Twilio if transitioning from in_transit to delivered', async () => {
-    setupSupabaseMock('in_transit');
-    const req = createMockRequest({ status: 'delivered' });
-    
-    const response = await PATCH(req, { params: Promise.resolve({ id: '123' }) });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    
+  it("proceeds with update and calls Twilio when transitioning from in_transit to delivered", async () => {
+    const { updateCalls } = setupSupabaseMock("in_transit", "unpaid");
+    const req = createMockRequest({ status: "delivered", payment_collected: true });
+
+    const response = await PATCH(req, { params: Promise.resolve({ id: "123" }) });
+    const json = await response.json();
+
     expect(response.status).toBe(200);
-    
-    // Twilio should be called
-    expect(mockCreateMessage).toHaveBeenCalled();
+    expect(json.status).toBe("delivered");
+    expect(updateCalls).toEqual([{ status: "delivered", payment_status: "paid" }]);
+    expect(mockCreateMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: "whatsapp:+14155238886",
+        to: "whatsapp:+923001234567",
+      }),
+    );
+  });
+
+  it("never downgrades an already-paid order back to unpaid when payment_collected is false", async () => {
+    const { updateCalls } = setupSupabaseMock("in_transit", "paid");
+    const req = createMockRequest({ status: "delivered", payment_collected: false });
+
+    const response = await PATCH(req, { params: Promise.resolve({ id: "123" }) });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.payment_status).toBe("paid");
+    expect(updateCalls).toEqual([{ status: "delivered" }]);
   });
 });

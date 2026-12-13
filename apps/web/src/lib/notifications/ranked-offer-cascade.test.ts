@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { canTransitionTo, ORDER_TRANSITIONS, OrderStatus } from '@repo/shared';
+import { describe, it, expect } from 'vitest';
+import { canTransitionTo, type OrderStatus } from '@repo/shared';
 import { formatOrderStatusMessage } from './whatsapp-order-status';
 
 describe('Ranked Offer Cascade Lifecycle & Schema', () => {

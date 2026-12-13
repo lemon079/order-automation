@@ -87,4 +87,14 @@ describe("validateImportRow", () => {
         expect(outcomes.filter((o) => o.ok)).toHaveLength(2);
         expect(outcomes.filter((o) => !o.ok)).toHaveLength(1);
     });
+
+    it("rejects prices and quantities exceeding Postgres 32-bit integer maximum", () => {
+        const bigPrice = validateImportRow(row({ price: "2147483648" }));
+        expect(bigPrice.ok).toBe(false);
+        if (!bigPrice.ok) expect(bigPrice.reason).toContain("maximum");
+
+        const bigQty = validateImportRow(row({ quantity: "2147483648" }));
+        expect(bigQty.ok).toBe(false);
+        if (!bigQty.ok) expect(bigQty.reason).toContain("maximum");
+    });
 });

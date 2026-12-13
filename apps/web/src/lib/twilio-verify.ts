@@ -35,37 +35,57 @@ function getClient() {
   return _client;
 }
 
-function serviceSid(): string {
-  const sid = process.env.TWILIO_VERIFY_SERVICE_SID;
+function serviceSid(): string | null {
+  const sid = process.env.TWILIO_VERIFY_SERVICE_SID?.trim();
   if (!sid) {
-    throw new Error(
-      'TWILIO_VERIFY_SERVICE_SID is not set. Create a Verify Service in the Twilio Console, ' +
+    console.error(
+      '[verify] TWILIO_VERIFY_SERVICE_SID is not set. Create a Verify Service in the Twilio Console, ' +
         'or set SKIP_PHONE_VERIFICATION=true for local development.',
     );
+    return null;
   }
   return sid;
 }
 
 export type VerifyChannel = 'sms' | 'whatsapp';
 
-/** Send a one-time code to `phone`. Returns null on success, or an error message. */
+export type StartPhoneVerificationResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+function isVerifyChannel(channel: unknown): channel is VerifyChannel {
+  return channel === 'sms' || channel === 'whatsapp';
+}
+
+/** Send a one-time code to `phone`. Returns `{ ok: true }` or `{ ok: false, error }`. */
 export async function startPhoneVerification(
   phone: string,
   channel: VerifyChannel = 'sms',
-): Promise<string | null> {
-  const e164 = normalizePhone(phone);
-  if (!e164) return 'That phone number is not valid.';
+): Promise<StartPhoneVerificationResult> {
+  if (!isVerifyChannel(channel)) {
+    return { ok: false, error: 'Unsupported verification channel.' };
+  }
 
-  if (bypassEnabled()) return null;
+  const e164 = normalizePhone(phone);
+  if (!e164) {
+    return { ok: false, error: 'That phone number is not valid.' };
+  }
+
+  if (bypassEnabled()) return { ok: true };
+
+  const sid = serviceSid();
+  if (!sid) {
+    return { ok: false, error: 'Phone verification is temporarily unavailable.' };
+  }
 
   try {
     await getClient()
-      .verify.v2.services(serviceSid())
+      .verify.v2.services(sid)
       .verifications.create({ to: e164, channel });
-    return null;
+    return { ok: true };
   } catch (err) {
     console.error('[verify] start failed:', err);
-    return err instanceof Error ? err.message : 'Failed to send verification code.';
+    return { ok: false, error: 'Failed to send verification code. Please try again shortly.' };
   }
 }
 
@@ -77,9 +97,12 @@ export async function checkPhoneVerification(phone: string, code: string): Promi
   // Accept any well-formed 6-digit code when the bypass is on (dev only).
   if (bypassEnabled()) return /^\d{6}$/.test(code.trim());
 
+  const sid = serviceSid();
+  if (!sid) return false;
+
   try {
     const result = await getClient()
-      .verify.v2.services(serviceSid())
+      .verify.v2.services(sid)
       .verificationChecks.create({ to: e164, code: code.trim() });
     return result.status === 'approved';
   } catch (err) {

@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { createServiceRoleClient } from "@repo/shared/supabase/server";
-import { verifyDriverToken } from "@/lib/auth/driver-jwt";
+import { verifyActiveDriverRequest } from "@/lib/auth/driver-auth";
+
+const statusPatchSchema = z.object({
+  is_active: z.boolean(),
+});
 
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("Authorization");
-    const driverToken = await verifyDriverToken(authHeader);
+    const authDriver = await verifyActiveDriverRequest(request);
 
-    if (!driverToken) {
+    if (!authDriver) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -15,7 +19,7 @@ export async function GET(request: NextRequest) {
     const { data: driver, error } = await supabase
       .from("drivers")
       .select("is_active, name, phone_number, whatsapp_number")
-      .eq("id", driverToken.driverId)
+      .eq("id", authDriver.driverId)
       .single();
 
     if (error) {
@@ -35,31 +39,39 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("Authorization");
-    const driver = await verifyDriverToken(authHeader);
+    const driver = await verifyActiveDriverRequest(request);
 
     if (!driver) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { is_active } = body;
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON payload" },
+        { status: 400 },
+      );
+    }
 
-    if (typeof is_active !== "boolean") {
+    const parsed = statusPatchSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json(
         { error: "is_active parameter must be a boolean" },
         { status: 400 },
       );
     }
 
+    const { is_active } = parsed.data;
     const supabase = createServiceRoleClient();
 
-    // Update the driver's active status
     const { data: updatedDriver, error } = await supabase
       .from("drivers")
       .update({ is_active })
       .eq("id", driver.driverId)
-      .select()
+      .eq("is_disabled", false)
+      .select("is_active")
       .single();
 
     if (error) {

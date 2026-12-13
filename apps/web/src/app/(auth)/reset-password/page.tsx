@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
@@ -17,40 +18,78 @@ const app = content.app;
 
 export default function ResetPasswordPage() {
     const [loading, setLoading] = useState(false);
-    // Track if the recovery code has been verified and session is active
     const [verifying, setVerifying] = useState(true);
+    const [supabase] = useState(() => createBrowserClient());
     const router = useRouter();
-    const supabase = createBrowserClient();
 
     const { register, handleSubmit, formState: { errors } } = useForm<ResetPasswordFormData>({
         resolver: zodResolver(resetPasswordSchema)
     });
 
-    // Check if the user successfully clicked the link and has a session
     useEffect(() => {
-        const checkSession = async () => {
+        let active = true;
+        let resolved = false;
+
+        const markValid = () => {
+            if (!active || resolved) return;
+            resolved = true;
+            setVerifying(false);
+        };
+
+        const rejectLink = () => {
+            if (!active || resolved) return;
+            resolved = true;
+            toast.error("Invalid or expired password reset link. Please try again.");
+            router.push(ROUTES.forgotPassword);
+        };
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (!active) return;
+            if (session && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+                markValid();
+            } else if (event === 'INITIAL_SESSION' && !session) {
+                const params = new URLSearchParams(window.location.search);
+                const hasCode = Boolean(params.get('code'));
+                const hasHashToken = window.location.hash.includes('access_token=');
+                if (!hasCode && !hasHashToken) {
+                    rejectLink();
+                }
+            }
+        });
+
+        const verifyRecoverySession = async () => {
+            const code = new URLSearchParams(window.location.search).get('code');
+            if (code) {
+                const { error } = await supabase.auth.exchangeCodeForSession(code);
+                if (error) {
+                    rejectLink();
+                    return;
+                }
+                markValid();
+                return;
+            }
+
             const { data: { session } } = await supabase.auth.getSession();
-            if (!session) {
-                // If they don't have a session, the link is invalid or expired
-                toast.error("Invalid or expired password reset link. Please try again.");
-                router.push(ROUTES.forgotPassword);
-            } else {
-                setVerifying(false);
+            if (session) {
+                markValid();
+                return;
+            }
+
+            if (!window.location.hash.includes('access_token=')) {
+                rejectLink();
             }
         };
 
-        // Slight delay to allow Supabase to process the URL fragment on mount
-        const timer = setTimeout(() => {
-            checkSession();
-        }, 500);
+        void verifyRecoverySession();
 
-        return () => clearTimeout(timer);
+        return () => {
+            active = false;
+            subscription.unsubscribe();
+        };
     }, [router, supabase]);
 
     const onSubmit = async (data: ResetPasswordFormData) => {
         setLoading(true);
-        // Because the user clicked a recovery link, they are now "logged in"
-        // We can confidently update their user record password
         const { error } = await supabase.auth.updateUser({
             password: data.password
         });
@@ -60,8 +99,6 @@ export default function ResetPasswordPage() {
             setLoading(false);
         } else {
             toast.success(c.toasts.success);
-            // Sign them out so they can log back in with their new password cleanly
-            // Or push them straight to the dashboard since they are theoretically auth'd
             router.push('/');
             router.refresh();
         }
@@ -115,10 +152,13 @@ export default function ResetPasswordPage() {
                 </div>
             </div>
             <div className="relative hidden bg-muted lg:block">
-                <img
+                <Image
                     src="/auth-image.webp"
                     alt="Warehouse Logistics"
-                    className="absolute inset-0 h-full w-full object-cover"
+                    fill
+                    sizes="50vw"
+                    className="object-cover"
+                    priority
                 />
             </div>
         </div>

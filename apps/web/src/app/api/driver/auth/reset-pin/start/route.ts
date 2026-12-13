@@ -50,19 +50,16 @@ export async function POST(request: NextRequest) {
 
     const driver = await findActiveDriverByPhone(phone);
     if (!driver) {
-      console.warn(`[Driver PIN reset] No active driver for ${phone}; returning generic response.`);
+      console.warn("[Driver PIN reset] No eligible driver found; returning generic response.");
       return genericOk;
     }
 
     // Send to the number actually on file, not the string that was typed.
     const target = driver.phone_number || phone;
-    const sid = await startPhoneVerification(target);
-    if (!sid) {
-      console.error(`[Driver PIN reset] Failed to start verification for driver ${driver.id}`);
-      return NextResponse.json(
-        { error: "Could not send the code right now. Please try again shortly." },
-        { status: 502 },
-      );
+    const res = await startPhoneVerification(target);
+    if (!res.ok) {
+      console.error(`[Driver PIN reset] Failed to start verification for driver ${driver.id}:`, res.error);
+      return genericOk;
     }
 
     console.log(`[Driver PIN reset] Verification started for driver ${driver.id}`);

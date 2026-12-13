@@ -26,7 +26,9 @@ export async function toSquareWebp(file: File, size = 512): Promise<Blob> {
         const blob = await new Promise<Blob | null>((resolve) =>
             canvas.toBlob(resolve, 'image/webp', 0.9),
         );
-        if (!blob) throw new Error('Could not process the image.');
+        if (!blob || blob.type !== 'image/webp') {
+            throw new Error('Could not process the image as WebP.');
+        }
         return blob;
     } finally {
         bitmap.close();
