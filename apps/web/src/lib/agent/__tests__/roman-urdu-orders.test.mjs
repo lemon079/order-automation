@@ -275,10 +275,14 @@ async function seedScenario(sb, orgId, s) {
 
 /** The order this conversation produced, or null while it has not appeared. */
 async function findOrder(sb, businessId, phone) {
-  const { data } = await sb
+  let query = sb
     .from("orders")
     .select("id, order_number, status, total_amount, payment_method, items, customer_name, customer_phone, dropoff_address")
-    .eq("business_id", businessId)
+    .eq("business_id", businessId);
+  if (phone) {
+    query = query.eq("customer_phone", phone);
+  }
+  const { data } = await query
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

@@ -1,55 +1,88 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { createClient } from "@repo/shared/supabase/server";
 import { requireOrgMembership } from "@/lib/auth/org-access";
 import { getAppGraph } from "@/lib/agent/graph";
-import { HumanMessage, BaseMessage } from "@langchain/core/messages";
+import { HumanMessage, type BaseMessage } from "@langchain/core/messages";
+
+const MAX_MESSAGE_LENGTH = 2000;
+const THREAD_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
 export interface SerializedMessage {
   id: string;
-  role: "user" | "assistant" | "system" | "tool";
+  role: "user" | "assistant";
   content: string;
-  toolCalls?: unknown[] | null;
+}
+
+function extractMessageText(content: BaseMessage["content"]): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+
+  return content
+    .map((part) => {
+      if (typeof part === "string") return part;
+      if (
+        typeof part === "object" &&
+        part !== null &&
+        "text" in part &&
+        typeof part.text === "string"
+      ) {
+        return part.text;
+      }
+      return "";
+    })
+    .join("");
 }
 
 function serializeMessages(messages: BaseMessage[]): SerializedMessage[] {
-  return messages.map((msg: BaseMessage) => {
-    let role: "user" | "assistant" | "system" | "tool" = "user";
+  const serialized: SerializedMessage[] = [];
+
+  for (const msg of messages) {
     const type = msg.type || msg._getType?.() || "";
-    
-    if (type === "ai" || type === "assistant") {
-      role = "assistant";
-    } else if (type === "system") {
-      role = "system";
-    } else if (type === "tool") {
-      role = "tool";
-    } else if (type === "human") {
-      role = "user";
+    if (type !== "human" && type !== "ai" && type !== "assistant") {
+      continue;
     }
 
-    const toolCalls = ("tool_calls" in msg && Array.isArray((msg as { tool_calls?: unknown[] }).tool_calls))
-      ? (msg as { tool_calls?: unknown[] }).tool_calls
-      : null;
+    const content = extractMessageText(msg.content).trim();
+    if (!content) {
+      // Skip tool-only assistant turns with no customer-facing text.
+      continue;
+    }
 
-    return {
-      id: msg.id || Math.random().toString(),
-      role,
-      content: typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content),
-      toolCalls: toolCalls,
-    };
-  });
+    serialized.push({
+      id: msg.id || randomUUID(),
+      role: type === "human" ? "user" : "assistant",
+      content,
+    });
+  }
+
+  return serialized;
 }
 
 export async function sendMessageToAgent(
   orgId: string,
   businessId: string,
   text: string,
-  threadId: string
-) {
+  threadId: string,
+  dryRun: boolean = true,
+): Promise<
+  | { success: true; messages: SerializedMessage[] }
+  | { success: false; error: string }
+> {
   try {
-    // This action drives the real agent (it can create orders), so the caller
-    // must be verified against the org rather than trusted to send its own
-    // businessId.
+    const trimmedText = text.trim();
+    if (trimmedText.length < 1 || trimmedText.length > MAX_MESSAGE_LENGTH) {
+      return {
+        success: false,
+        error: `Message must be between 1 and ${MAX_MESSAGE_LENGTH} characters.`,
+      };
+    }
+
+    if (!THREAD_ID_RE.test(threadId)) {
+      return { success: false, error: "Invalid thread ID." };
+    }
+
     const access = await requireOrgMembership(orgId);
     if (!access.authorized) {
       return { success: false, error: "Forbidden" };
@@ -67,31 +100,27 @@ export async function sendMessageToAgent(
       return { success: false, error: "Business not found" };
     }
 
-    // Namespace the client-supplied thread id by business so a caller cannot
-    // read or resume another tenant's conversation by guessing a thread id.
     const config = {
+      recursionLimit: 10,
       configurable: {
         thread_id: `test:${businessId}:${threadId}`,
         business_id: businessId,
+        dry_run: dryRun,
       },
     };
 
-    // 2. Build graph input with state fields
     const input = {
-      messages: [
-        new HumanMessage({ content: text }),
-      ],
+      messages: [new HumanMessage({ content: trimmedText })],
       business_id: businessId,
       customer_phone: "test-sender",
     };
 
-    // 3. Invoke the LangGraph agent
     const appGraph = await getAppGraph();
     const result = await appGraph.invoke(input, config);
 
-    // 4. Retrieve complete updated conversation history
     const state = await appGraph.getState(config);
-    const history = (state.values.messages || result.messages || []) as BaseMessage[];
+    const stateValues = state.values as { messages?: BaseMessage[] };
+    const history = stateValues.messages ?? result.messages ?? [];
 
     return {
       success: true,
@@ -99,16 +128,9 @@ export async function sendMessageToAgent(
     };
   } catch (error: unknown) {
     console.error("Error in sendMessageToAgent Server Action:", error);
-    const errMsg = error instanceof Error ? error.message : "An unexpected error occurred";
     return {
       success: false,
-      error: errMsg,
+      error: "Unable to process your message right now. Please try again.",
     };
   }
-}
-
-export async function clearAgentThread() {
-  // For safety and checkpointer simplicity, the client will rotate thread IDs, 
-  // but we provide this action endpoint for GSD plan compliance.
-  return { success: true };
 }

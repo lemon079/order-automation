@@ -7,45 +7,55 @@ import { agentTools } from "./tools";
 import {
   agentProcessor,
   validateExtraction,
+  postToolsCleanup,
   formatResponse,
   shouldContinue,
   postValidationRoute,
 } from "./nodes";
 
-// The graph is built lazily and memoized so that importing this module (e.g.
-// during `next build` page-data collection) does NOT open a Postgres pool or
-// run checkpointer.setup(). Everything is initialized on first request.
+const globalForAgentPool = globalThis as typeof globalThis & {
+  __agentCheckpointPool?: Pool;
+};
+
+function getCheckpointPool(): Pool {
+  if (process.env.NODE_ENV !== "production" && globalForAgentPool.__agentCheckpointPool) {
+    return globalForAgentPool.__agentCheckpointPool;
+  }
+
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
+
+  pool.on("error", (err) => {
+    console.error("[agent-graph] Postgres checkpointer pool error:", err.message);
+  });
+
+  if (process.env.NODE_ENV !== "production") {
+    globalForAgentPool.__agentCheckpointPool = pool;
+  }
+
+  return pool;
+}
+
 let _appGraph: ReturnType<typeof buildGraph> | null = null;
 let _setupPromise: Promise<void> | null = null;
 
 function buildGraph() {
-  // 1. Initialize Postgres Checkpointer for memory persistence
-  const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-  });
-
+  const pool = getCheckpointPool();
   const checkpointer = new PostgresSaver(pool);
-
-  // Setup the checkpoint tables
   _setupPromise = checkpointer.setup();
 
-  // 2. Initialize Tool Node
   const toolNode = new ToolNode(agentTools);
 
-  // 3. Define the Graph
-  //
-  //  START → agent → (conditional)
-  //                    ├─ has tool calls → validate → (conditional)
-  //                    │                                ├─ intercepted → agent (loop)
-  //                    │                                └─ valid → tools → agent (loop)
-  //                    └─ no tool calls → formatResponse → END
-  //
-  // The business profile is loaded inside `agent` each invocation (see
-  // agentProcessor), so there is no separate context-loading node.
+  // START -> agent -> (validate -> [agent | tools -> postToolsCleanup -> agent] | formatResponse -> END)
   const workflow = new StateGraph(AgentState)
     .addNode("agent", agentProcessor)
     .addNode("validate", validateExtraction)
     .addNode("tools", toolNode)
+    .addNode("postToolsCleanup", postToolsCleanup)
     .addNode("formatResponse", formatResponse)
     .addEdge(START, "agent")
     .addConditionalEdges("agent", shouldContinue, {
@@ -56,24 +66,31 @@ function buildGraph() {
       agent: "agent",
       tools: "tools",
     })
-    .addEdge("tools", "agent")
+    .addEdge("tools", "postToolsCleanup")
+    .addEdge("postToolsCleanup", "agent")
     .addEdge("formatResponse", END);
 
-  // 4. Compile the Graph
   return workflow.compile({
-    checkpointer: checkpointer,
+    checkpointer,
   });
 }
 
 /**
- * Returns the compiled agent graph, building it on first call.
+ * Returns the compiled agent graph, building it lazily on first call.
+ * Resets memoized state if checkpointer setup fails so future calls can recover.
  */
 export async function getAppGraph() {
   if (!_appGraph) {
     _appGraph = buildGraph();
   }
   if (_setupPromise) {
-    await _setupPromise;
+    try {
+      await _setupPromise;
+    } catch (err) {
+      _appGraph = null;
+      _setupPromise = null;
+      throw err;
+    }
   }
   return _appGraph;
 }

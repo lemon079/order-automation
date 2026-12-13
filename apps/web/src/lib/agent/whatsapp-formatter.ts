@@ -1,37 +1,42 @@
-/**
- * Converts standard Markdown syntax to WhatsApp formatting syntax.
- *
- * WhatsApp Syntax:
- * - Bold: *text*
- * - Italic: _text_
- * - Strikethrough: ~text~
- * - Monospace: ```text```
- */
 export function formatToWhatsApp(text: string): string {
   if (!text) return text;
 
   let formatted = text;
 
-  // 1. Preserve code blocks and inline code so formatting rules inside them aren't altered
+  // Preserve fenced code blocks and inline code with delimiter-free PUA markers.
   const codeBlocks: string[] = [];
   formatted = formatted.replace(/(```[\s\S]*?```|`[^`]+`)/g, (match) => {
+    const idx = codeBlocks.length;
     codeBlocks.push(match);
-    return `__CODE_BLOCK_${codeBlocks.length - 1}__`;
+    return `\uE000CB${idx}\uE001`;
   });
 
-  // 2. Bold: **text** or __text__ -> *text*
-  formatted = formatted.replace(/(\*\*|__)(.*?)\1/g, "*$2*");
+  // Markdown links: [label](url) -> label (url)
+  formatted = formatted.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)");
 
-  // 3. Strikethrough: ~~text~~ -> ~text~
+  // Markdown italics (*text* -> _text_) before bold conversion so single * isn't confused with **
+  formatted = formatted.replace(
+    /(?<!\*)\*(?!\*|\s)([^*\n]+?)(?<!\s)\*(?!\*)/g,
+    "_$1_",
+  );
+
+  // Bold: **text** or __text__ -> *text*
+  formatted = formatted.replace(/(\*\*|__)(.+?)\1/g, "*$2*");
+
+  // Headers: strip any inner bold asterisks so ### **Summary** -> *Summary*
+  formatted = formatted.replace(
+    /^#{1,6}\s+(.+)$/gm,
+    (_, heading: string) => `*${heading.trim().replace(/\*/g, "")}*`,
+  );
+
+  // Strikethrough: ~~text~~ -> ~text~
   formatted = formatted.replace(/~~(.*?)~~/g, "~$1~");
 
-  // 4. Headers: # Header -> *Header*
-  formatted = formatted.replace(/^#{1,6}\s+(.+)$/gm, "*$1*");
-
-  // 5. Restore code blocks
-  formatted = formatted.replace(/__CODE_BLOCK_(\d+)__/g, (_, index) => {
-    return codeBlocks[parseInt(index, 10)] ?? "";
-  });
+  // Restore preserved code segments
+  formatted = formatted.replace(
+    /\uE000CB(\d+)\uE001/g,
+    (_, index: string) => codeBlocks[Number(index)] ?? "",
+  );
 
   return formatted;
 }

@@ -1,84 +1,195 @@
+import { createHash } from "node:crypto";
 import { tool } from "@langchain/core/tools";
+import type { RunnableConfig } from "@langchain/core/runnables";
 import { z } from "zod";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { geocodeAddress, type LocationSource } from "@repo/shared";
-import { retrieveKnowledge } from "./knowledge";
+import { geocodeAddress, type Json, type LocationSource } from "@repo/shared";
 import { normalizePhone } from "@/lib/phone";
+import { retrieveKnowledge } from "./knowledge";
+import { getServiceSupabase } from "./supabase-service";
 
-// Lazily initialized Supabase service-role client.
-// Not created at module load so that `next build` can import without env vars.
-let _supabase: SupabaseClient | null = null;
-function getSupabase(): SupabaseClient {
-  if (!_supabase) {
-    _supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_KEY!
-    );
-  }
-  return _supabase;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SUPPORT_DEDUP_WINDOW_MS = 15 * 60_000;
+const IDEMPOTENCY_BUCKET_MS = 2 * 60_000;
+
+function requireBusinessId(config?: RunnableConfig): string | null {
+  const raw = config?.configurable?.business_id;
+  return typeof raw === "string" && UUID_RE.test(raw) ? raw : null;
 }
 
-// Business profile (name, tone, payment, support numbers) is no longer a tool —
-// it is loaded directly each turn by loadBusinessProfile() in business-context.ts
-// and injected into the system prompt, so the model never has to fetch it.
+function isDryRun(config?: RunnableConfig): boolean {
+  return config?.configurable?.dry_run === true;
+}
 
-// ─── Tool: Search Catalog ──────────────────────────────────────────────────────
+function getConfigurablePhone(config?: RunnableConfig): string | null {
+  const raw = config?.configurable?.customer_phone;
+  if (typeof raw !== "string" || !raw.trim() || raw.trim() === "test-sender") {
+    return null;
+  }
+  return normalizePhone(raw) ?? raw.trim();
+}
+
+export function escapeIlike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+const AllocationSchema = z.object({
+  product_id: z.string(),
+  batch_id: z.string().nullable(),
+  batch_number: z.string().nullish(),
+  expiry_date: z.string().nullish(),
+  quantity: z.number(),
+});
+
+interface NormalizedAllocation {
+  product_id: string;
+  batch_id: string | null;
+  batch_number: string | null;
+  expiry_date: string | null;
+  quantity: number;
+}
+
+interface ResolvedItem {
+  product_id: string;
+  name: string;
+  quantity: number;
+  price: number;
+  prescription_required: boolean;
+}
+
+function sanitizeStockError(rawMessage: string): string {
+  const inDateMatch = rawMessage.match(
+    /^Insufficient in-date stock for "([^"]+)": short by (\d+)/i,
+  );
+  if (inDateMatch) {
+    return `Insufficient stock for "${inDateMatch[1]}" (short by ${inDateMatch[2]}).`;
+  }
+
+  const availMatch = rawMessage.match(
+    /^Insufficient stock for "([^"]+)": requested (\d+), available (\d+)/i,
+  );
+  if (availMatch) {
+    return `Insufficient stock for "${availMatch[1]}": requested ${availMatch[2]}, available ${availMatch[3]}.`;
+  }
+
+  const shortMatch = rawMessage.match(
+    /^Insufficient stock for "([^"]+)": requested (\d+), short by (\d+)/i,
+  );
+  if (shortMatch) {
+    return `Insufficient stock for "${shortMatch[1]}": requested ${shortMatch[2]}, short by ${shortMatch[3]}.`;
+  }
+
+  return "Requested items are not currently available in the requested quantity.";
+}
+
+function buildOrderIdempotencyKey(
+  config: RunnableConfig | undefined,
+  businessId: string,
+  customerPhone: string,
+  deliveryAddress: string,
+  paymentMethod: string,
+  items: ReadonlyArray<{ product_id: string; quantity: number }>,
+): string {
+  const explicit = config?.configurable?.idempotency_key;
+  if (typeof explicit === "string" && explicit.trim().length > 0) {
+    return explicit.trim();
+  }
+  const threadId =
+    typeof config?.configurable?.thread_id === "string"
+      ? config.configurable.thread_id
+      : customerPhone;
+  const canonicalItems = [...items]
+    .sort((a, b) => a.product_id.localeCompare(b.product_id))
+    .map((i) => `${i.product_id}:${i.quantity}`)
+    .join(",");
+  const bucket = Math.floor(Date.now() / IDEMPOTENCY_BUCKET_MS);
+  const digest = createHash("sha256")
+    .update(
+      `${businessId}|${threadId}|${customerPhone}|${deliveryAddress.trim().toLowerCase()}|${paymentMethod}|${canonicalItems}|${bucket}`,
+    )
+    .digest("hex")
+    .slice(0, 32);
+  return `agent:${digest}`;
+}
+
+function formatOrderSuccessMessage(params: {
+  orderNumber: number;
+  totalAmount: number;
+  needsPharmacistReview: boolean;
+  rxItemNames: string[];
+  paymentMethod: "cod" | "jazzcash";
+  jazzcashNumber: string | null;
+}): string {
+  const jazzcashSuffix =
+    params.paymentMethod === "jazzcash" && params.jazzcashNumber
+      ? ` JazzCash payment number: ${params.jazzcashNumber}.`
+      : "";
+
+  if (params.needsPharmacistReview) {
+    return `Order #${params.orderNumber} created successfully! Total: Rs. ${params.totalAmount}.${jazzcashSuffix} NOTE: this order contains prescription-only medicine (${params.rxItemNames.join(", ")}), so it is HELD for the pharmacist to review before a rider is assigned. Tell the customer their order is placed but needs pharmacist approval because it includes prescription medicine, and that the pharmacy will contact them to confirm the prescription. Do not promise a delivery time.`;
+  }
+
+  return `Order #${params.orderNumber} created successfully! Total: Rs. ${params.totalAmount}.${jazzcashSuffix} The order has been sent to the business dashboard.`;
+}
+
+// ─── Tool 1: Search Catalog ────────────────────────────────────────────────────
 
 export const searchCatalogTool = tool(
-  async ({ business_id: bizArg, query }, config) => {
-    // Trust the server-set business id, not the model's argument — a
-    // prompt-injected business_id must not cross tenants.
-    const business_id = String(config?.configurable?.business_id ?? bizArg);
-    console.log("[search_catalog] Invoked with:", { business_id, query });
+  async ({ query }, config) => {
+    const businessId = requireBusinessId(config);
+    if (!businessId) {
+      return "Error: Missing or invalid business context.";
+    }
+
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      return "Error: Please provide a product name or keyword to search.";
+    }
+
     try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(business_id);
-      if (!isUuid) {
-        console.error("[search_catalog] Invalid business_id UUID received:", business_id);
-        return `Error: Invalid business ID "${business_id}". Please provide a valid UUID.`;
-      }
-
-      const supabase = getSupabase();
-      const q = query.trim().toLowerCase();
-
-      // Filter in the DB against `search_text` (name + aliases) via the trigram
-      // index — no longer loads the whole catalog per lookup. Match ANY word so
-      // "chicken biryani" still finds items tagged only "biryani".
+      const supabase = getServiceSupabase();
       const terms = q.split(/[^a-z0-9]+/i).filter((t) => t.length > 1);
       let dbQuery = supabase
         .from("products")
-        .select("name, price, in_stock_quantity, generic_name, strength, prescription_required")
-        .eq("business_id", business_id);
+        .select(
+          "name, price, in_stock_quantity, generic_name, strength, prescription_required",
+        )
+        .eq("business_id", businessId);
+
       dbQuery =
         terms.length > 0
-          ? dbQuery.or(terms.map((t) => `search_text.ilike.%${t}%`).join(","))
-          : dbQuery.ilike("search_text", `%${q}%`);
+          ? dbQuery.or(
+              terms.map((t) => `search_text.ilike.%${escapeIlike(t)}%`).join(","),
+            )
+          : dbQuery.ilike("search_text", `%${escapeIlike(q)}%`);
 
       const { data, error } = await dbQuery.limit(6);
 
       if (error) {
         console.error("[search_catalog] Supabase error:", error.message);
-        throw error;
+        return "Error: Unable to search the catalog right now. Please try again shortly.";
       }
 
       if (!data || data.length === 0) {
-        console.log(`[search_catalog] No items matching "${query}"`);
         return `No items found matching "${query}". The business may not carry this product.`;
       }
 
       const results = data.map((p) => {
-        // Generic name and strength are what customers actually say ("do
-        // paracetamol", "500mg wali"), so surface them alongside the brand.
         const detail = [p.generic_name, p.strength].filter(Boolean).join(" ");
-        const stock = p.in_stock_quantity > 0 ? `${p.in_stock_quantity} in stock` : "OUT OF STOCK";
+        const stock =
+          p.in_stock_quantity > 0
+            ? `${p.in_stock_quantity} in stock`
+            : "OUT OF STOCK";
         const rx = p.prescription_required ? " [PRESCRIPTION REQUIRED]" : "";
         return `• ${p.name}${detail ? ` (${detail})` : ""} — Rs. ${p.price} (${stock})${rx}`;
       });
 
       return `Found items:\n${results.join("\n")}`;
     } catch (e: unknown) {
-      const errMsg = e instanceof Error ? e.message : typeof e === "object" ? JSON.stringify(e) : String(e);
-      console.error("[search_catalog] Exception:", errMsg);
-      return `Error searching catalog: ${errMsg}`;
+      console.error(
+        "[search_catalog] Exception:",
+        e instanceof Error ? e.message : String(e),
+      );
+      return "Error: Unable to search the catalog right now. Please try again shortly.";
     }
   },
   {
@@ -86,47 +197,52 @@ export const searchCatalogTool = tool(
     description:
       "Searches the product catalog for available items matching a query. Always use this before confirming any item — NEVER invent products or prices.",
     schema: z.object({
-      business_id: z.string().describe("The UUID of the business"),
-      query: z.string().describe("The search term (item name or keyword)"),
+      query: z.string().trim().min(1).describe("The search term (item name or keyword)"),
     }),
-  }
+  },
 );
 
-// ─── Tool 3: Create Draft Order ────────────────────────────────────────────────
+// ─── Tool 2: Create Draft Order ────────────────────────────────────────────────
 
 export const createDraftOrderTool = tool(
-  async ({
-    business_id: bizArg,
-    customer_name,
-    customer_phone,
-    delivery_address,
-    items,
-    payment_method,
-    delivery_lat,
-    delivery_lng,
-    delivery_source,
-    delivery_place_id,
-    delivery_precision,
-  }, config) => {
-    // Trust the server-set business id, not the model's argument.
-    const business_id = String(config?.configurable?.business_id ?? bizArg);
-    try {
-      const supabase = getSupabase();
+  async (
+    {
+      customer_name,
+      customer_phone,
+      delivery_address,
+      items,
+      payment_method,
+      delivery_lat,
+      delivery_lng,
+      delivery_source,
+      delivery_place_id,
+      delivery_precision,
+    },
+    config,
+  ) => {
+    const businessId = requireBusinessId(config);
+    if (!businessId) {
+      return "Error: Missing or invalid business context. No order was created.";
+    }
 
-      // Resolve the structured drop-off location.
-      //  - If coordinates were supplied (a WhatsApp pin injected by the
-      //    validation node, or a geocoded point), trust them.
-      //  - Otherwise geocode the text address as a last resort.
-      //  - Failing that, the order is recorded as text_only (unverified).
+    const customerPhoneE164 = normalizePhone(customer_phone);
+    if (!customerPhoneE164) {
+      return "Error: A valid contact phone number is required before placing the order. Ask the customer for their phone number and try again. No order was created.";
+    }
+
+    try {
+      const supabase = getServiceSupabase();
+
+      // Run fallback geocoding ONLY when validateExtraction has not already resolved delivery_source.
       let lat: number | null = delivery_lat ?? null;
       let lng: number | null = delivery_lng ?? null;
       let placeId: string | null = delivery_place_id ?? null;
       let precision: string | null = delivery_precision ?? null;
       let source: LocationSource =
-        (delivery_source as LocationSource | undefined) ??
+        delivery_source ??
         (lat != null && lng != null ? "whatsapp_pin" : "text_only");
 
-      if (lat == null || lng == null) {
+      if (delivery_source === undefined && (lat == null || lng == null)) {
         const geo = await geocodeAddress(delivery_address);
         if (geo) {
           lat = geo.lat;
@@ -139,99 +255,56 @@ export const createDraftOrderTool = tool(
         }
       }
 
-      // Fetch the business once for payment + registered-address details.
-      const { data: biz } = await supabase
+      const { data: biz, error: bizError } = await supabase
         .from("businesses")
         .select(
           "jazzcash_number, address, address_lat, address_lng, address_place_id, address_precision",
         )
-        .eq("id", business_id)
+        .eq("id", businessId)
         .maybeSingle();
 
-      // JazzCash is only a real option when the business has a number set. The
-      // LLM can be told otherwise, so verify rather than trust the argument.
+      if (bizError) {
+        console.error("[create_draft_order] Business lookup error:", bizError.message);
+        return "Error: Unable to load business details right now. No order was created.";
+      }
+
       const resolvedPaymentMethod: "cod" | "jazzcash" =
         payment_method === "jazzcash" && biz?.jazzcash_number ? "jazzcash" : "cod";
 
-      // Pickup defaults to the business's registered address (Fix 8) — the
-      // customer never states it. Carry its coordinates through so pickup
-      // navigation is exact, not a fuzzy text search.
       const pickupAddress = biz?.address ?? "Not Provided";
       const pickupLat = biz?.address_lat ?? null;
       const pickupLng = biz?.address_lng ?? null;
-      const pickupSource = pickupLat != null && pickupLng != null ? "geocoded" : "text_only";
+      const pickupSource: LocationSource =
+        pickupLat != null && pickupLng != null ? "geocoded" : "text_only";
 
-      // Canonicalise the number the model extracted BEFORE it touches the
-      // database. The customer says "0300 1234567"; the webhook knows them as
-      // "+923001234567". Storing the spoken form made the same person look like
-      // two customers, and made escalate_to_support's order lookup — which
-      // matches on the E.164 sender — silently find nothing.
-      const customerPhoneE164 = normalizePhone(customer_phone) ?? customer_phone.trim();
-
-      // 1. Upsert customer
-      let customerId: string;
-      const { data: existingCustomer } = await supabase
-        .from("customers")
-        .select("id")
-        .eq("business_id", business_id)
-        .eq("phone_number", customerPhoneE164)
-        .single();
-
-      if (existingCustomer) {
-        customerId = existingCustomer.id;
-      } else {
-        const { data: newCustomer, error: custError } = await supabase
-          .from("customers")
-          .insert({
-            business_id,
-            name: customer_name,
-            phone_number: customerPhoneE164,
-          })
-          .select("id")
-          .single();
-        if (custError) throw custError;
-        customerId = newCustomer.id;
-      }
-
-      // 2. Resolve every line against the catalog. The DB row is authoritative
-      // for both price and identity — the LLM's `price` arg is ignored — and an
-      // item we cannot resolve aborts the order rather than silently pricing it
-      // at 0 and confirming a "Total: Rs. 0" to the customer.
-      const resolvedItems: {
-        product_id: string;
-        name: string;
-        quantity: number;
-        price: number;
-        prescription_required: boolean;
-      }[] = [];
+      // Resolve every line item against the catalog (DB price is authoritative).
+      const resolvedItems: ResolvedItem[] = [];
       const unresolved: string[] = [];
 
       for (const it of items) {
+        const itemName = it.name.trim();
+        const escapedName = escapeIlike(itemName);
+
         let { data: prod } = await supabase
           .from("products")
           .select("id, name, price, prescription_required")
-          .eq("business_id", business_id)
-          .ilike("name", it.name)
+          .eq("business_id", businessId)
+          .ilike("name", escapedName)
           .limit(1)
           .maybeSingle();
+
         if (!prod) {
           ({ data: prod } = await supabase
             .from("products")
             .select("id, name, price, prescription_required")
-            .eq("business_id", business_id)
-            .ilike("name", `%${it.name}%`)
+            .eq("business_id", businessId)
+            .ilike("name", `%${escapedName}%`)
             .limit(1)
             .maybeSingle());
         }
 
-        // Last resort: match against `search_text` (name + aliases), so an item
-        // the customer named in Roman Urdu ("murgh biryani") still resolves via
-        // the owner's alias list even if the model echoed their word instead of
-        // the catalog spelling. Every term must match (chained ilike = AND) —
-        // matching ANY term would happily resolve "murgh biryani" to an
-        // unrelated biryani and silently price the wrong product.
         if (!prod) {
-          const terms = it.name
+          const terms = itemName
             .toLowerCase()
             .split(/[^a-z0-9]+/i)
             .filter((t) => t.length > 1);
@@ -239,16 +312,16 @@ export const createDraftOrderTool = tool(
             let aliasQuery = supabase
               .from("products")
               .select("id, name, price, prescription_required")
-              .eq("business_id", business_id);
+              .eq("business_id", businessId);
             for (const t of terms) {
-              aliasQuery = aliasQuery.ilike("search_text", `%${t}%`);
+              aliasQuery = aliasQuery.ilike("search_text", `%${escapeIlike(t)}%`);
             }
             ({ data: prod } = await aliasQuery.limit(1).maybeSingle());
           }
         }
 
         if (!prod) {
-          unresolved.push(it.name);
+          unresolved.push(itemName);
           continue;
         }
 
@@ -263,63 +336,127 @@ export const createDraftOrderTool = tool(
 
       if (unresolved.length > 0) {
         return `Error: could not find these items in the catalog: ${unresolved.join(
-          ", "
+          ", ",
         )}. Use search_catalog to confirm the exact product names with the customer, then try again. No order was created.`;
       }
 
-      const totalAmount = resolvedItems.reduce(
-        (sum, item) => sum + item.price * item.quantity,
-        0
-      );
+      // Merge duplicate resolved product_ids before pricing, stock reservation, and order insert.
+      const mergedByProduct = new Map<string, ResolvedItem>();
+      for (const item of resolvedItems) {
+        const existing = mergedByProduct.get(item.product_id);
+        if (existing) {
+          existing.quantity += item.quantity;
+        } else {
+          mergedByProduct.set(item.product_id, { ...item });
+        }
+      }
+      const mergedItems = Array.from(mergedByProduct.values());
 
-      // 3. Reserve stock atomically before creating the order, so the agent
-      // cannot sell more units than exist (the search_catalog stock figure is
-      // advisory and already stale by the time we get here).
-      const stockItems = resolvedItems.map((i) => ({
+      const totalAmount = mergedItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0,
+      );
+      const rxItems = mergedItems.filter((i) => i.prescription_required);
+      const needsPharmacistReview = rxItems.length > 0;
+
+      if (isDryRun(config)) {
+        const jazzcashNote =
+          resolvedPaymentMethod === "jazzcash" && biz?.jazzcash_number
+            ? ` JazzCash payment number: ${biz.jazzcash_number}.`
+            : "";
+        const rxNote = needsPharmacistReview
+          ? ` Prescription review required for: ${rxItems.map((i) => i.name).join(", ")}.`
+          : "";
+        return `[DRY RUN] Order #0 created successfully (simulated — not saved to database). Total: Rs. ${totalAmount}.${jazzcashNote}${rxNote}`;
+      }
+
+      // Upsert customer atomically on (business_id, phone_number).
+      const { data: customer, error: custError } = await supabase
+        .from("customers")
+        .upsert(
+          {
+            business_id: businessId,
+            name: customer_name,
+            phone_number: customerPhoneE164,
+          },
+          { onConflict: "business_id,phone_number" },
+        )
+        .select("id")
+        .single();
+
+      if (custError || !customer) {
+        console.error("[create_draft_order] Customer upsert error:", custError?.message);
+        return "Error: Unable to record customer details right now. No order was created.";
+      }
+
+      // Reserve stock atomically before creating the order.
+      const stockItems: Json = mergedItems.map((i) => ({
         product_id: i.product_id,
         quantity: i.quantity,
       }));
 
-      const { data: allocation, error: stockError } = await supabase.rpc("reserve_stock", {
-        p_business_id: business_id,
-        p_items: stockItems,
-      });
+      const { data: allocation, error: stockError } = await supabase.rpc(
+        "reserve_stock",
+        {
+          p_business_id: businessId,
+          p_items: stockItems,
+        },
+      );
 
       if (stockError) {
-        return `Could not place the order: ${stockError.message}. Tell the customer what is available and offer to adjust the quantity. No order was created.`;
+        console.warn("[create_draft_order] reserve_stock rejected:", stockError.message);
+        const safeMessage = sanitizeStockError(stockError.message);
+        return `Could not place the order: ${safeMessage} Tell the customer what is available and offer to adjust the quantity. No order was created.`;
       }
 
-      // reserve_stock returns which lot each unit came from. Two uses: hand back
-      // exactly what we took if the insert fails, and record the dispensed batch
-      // on the order — DRAP requires batch traceability for three years.
-      type Allocation = {
-        product_id: string;
-        batch_id: string | null;
-        batch_number?: string;
-        expiry_date?: string;
-        quantity: number;
-      };
-      const alloc: Allocation[] = Array.isArray(allocation) ? (allocation as Allocation[]) : [];
-      const batchesByProduct = new Map<string, Allocation[]>();
+      const parsedAlloc = z.array(AllocationSchema).safeParse(allocation);
+      const alloc: NormalizedAllocation[] = parsedAlloc.success
+        ? parsedAlloc.data.map((a) => ({
+            product_id: a.product_id,
+            batch_id: a.batch_id,
+            batch_number: a.batch_number ?? null,
+            expiry_date: a.expiry_date ?? null,
+            quantity: a.quantity,
+          }))
+        : [];
+
+      const batchesByProduct = new Map<string, NormalizedAllocation[]>();
       for (const a of alloc) {
-        if (!a.batch_id) continue; // batch-less product: nothing to trace
+        if (!a.batch_id) continue;
         const list = batchesByProduct.get(a.product_id) ?? [];
         list.push(a);
         batchesByProduct.set(a.product_id, list);
       }
 
-      // Prescription-only lines are never auto-dispatched. The order is parked
-      // as needs_attention so a pharmacist clears it on the board first, which
-      // reuses the existing escalation surface rather than inventing a new one.
-      const rxItems = resolvedItems.filter((i) => i.prescription_required);
-      const needsPharmacistReview = rxItems.length > 0;
+      const idempotencyKey = buildOrderIdempotencyKey(
+        config,
+        businessId,
+        customerPhoneE164,
+        delivery_address,
+        resolvedPaymentMethod,
+        mergedItems,
+      );
 
-      // 4. Create order
+      const orderItemsJson: Json = mergedItems.map((i) => ({
+        product_id: i.product_id,
+        name: i.name,
+        quantity: i.quantity,
+        price: i.price,
+        prescription_required: i.prescription_required,
+        batches: (batchesByProduct.get(i.product_id) ?? []).map((b) => ({
+          product_id: b.product_id,
+          batch_id: b.batch_id,
+          batch_number: b.batch_number,
+          expiry_date: b.expiry_date,
+          quantity: b.quantity,
+        })),
+      }));
+
       const { data: order, error: orderError } = await supabase
         .from("orders")
         .insert({
-          business_id,
-          customer_id: customerId,
+          business_id: businessId,
+          customer_id: customer.id,
           customer_name,
           customer_phone: customerPhoneE164,
           pickup_address: pickupAddress,
@@ -338,199 +475,268 @@ export const createDraftOrderTool = tool(
           escalation_reason: needsPharmacistReview ? "prescription_review" : null,
           total_amount: totalAmount,
           payment_method: resolvedPaymentMethod,
-          // JSONB: identity + prices resolved from the catalog, plus the batch
-          // each line was dispensed from.
-          items: resolvedItems.map((i) => ({
-            ...i,
-            batches: batchesByProduct.get(i.product_id) ?? [],
-          })),
+          idempotency_key: idempotencyKey,
+          items: orderItemsJson,
         })
         .select("id, order_number")
         .single();
 
       if (orderError) {
-        // Hand the reserved stock back — no cross-statement transaction here.
-        // Restoring the allocation (not the requested items) puts each unit back
-        // in the lot it came from.
+        const allocJson: Json = alloc.map((a) => ({
+          product_id: a.product_id,
+          batch_id: a.batch_id,
+          batch_number: a.batch_number,
+          expiry_date: a.expiry_date,
+          quantity: a.quantity,
+        }));
         const { error: restoreError } = await supabase.rpc("restore_stock", {
-          p_business_id: business_id,
-          p_allocation: alloc,
+          p_business_id: businessId,
+          p_allocation: allocJson,
         });
         if (restoreError) {
           console.error(
             "[create_draft_order] stock restore failed after order insert error:",
-            restoreError
+            restoreError.message,
           );
         }
-        throw orderError;
+
+        // Duplicate idempotency key: return the already-created order idempotently.
+        if (orderError.code === "23505") {
+          const { data: existingOrder } = await supabase
+            .from("orders")
+            .select("id, order_number, total_amount")
+            .eq("business_id", businessId)
+            .eq("idempotency_key", idempotencyKey)
+            .maybeSingle();
+
+          if (existingOrder) {
+            return formatOrderSuccessMessage({
+              orderNumber: existingOrder.order_number,
+              totalAmount: Number(existingOrder.total_amount),
+              needsPharmacistReview,
+              rxItemNames: rxItems.map((i) => i.name),
+              paymentMethod: resolvedPaymentMethod,
+              jazzcashNumber: biz?.jazzcash_number ?? null,
+            });
+          }
+        }
+
+        console.error("[create_draft_order] Order insert error:", orderError.message);
+        return "Error: Unable to create the order right now. Please try again or contact support.";
       }
 
-      // Dispatch only once the order is clear to leave. A prescription order
-      // waits for a pharmacist, so no driver is offered it yet.
       if (!needsPharmacistReview) {
         const { error: cascadeError } = await supabase.rpc("offer_next_driver", {
           p_order_id: order.id,
         });
-
         if (cascadeError) {
           console.error(
             "[create_draft_order] Error initiating offer_next_driver cascade:",
-            cascadeError
+            cascadeError.message,
           );
         }
       }
 
-      if (needsPharmacistReview) {
-        const names = rxItems.map((i) => i.name).join(", ");
-        return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. NOTE: this order contains prescription-only medicine (${names}), so it is HELD for the pharmacist to review before a rider is assigned. Tell the customer their order is placed but needs pharmacist approval because it includes prescription medicine, and that the pharmacy will contact them to confirm the prescription. Do not promise a delivery time.`;
-      }
-
-      return `Order #${order.order_number} created successfully! Total: Rs. ${totalAmount}. The order has been sent to the business dashboard.`;
+      return formatOrderSuccessMessage({
+        orderNumber: order.order_number,
+        totalAmount,
+        needsPharmacistReview,
+        rxItemNames: rxItems.map((i) => i.name),
+        paymentMethod: resolvedPaymentMethod,
+        jazzcashNumber: biz?.jazzcash_number ?? null,
+      });
     } catch (e: unknown) {
-      return `Error creating order: ${e instanceof Error ? e.message : String(e)}`;
+      console.error(
+        "[create_draft_order] Exception:",
+        e instanceof Error ? e.message : String(e),
+      );
+      return "Error: Unable to create the order right now. Please try again or contact support.";
     }
   },
   {
     name: "create_draft_order",
     description:
-      "Creates the order in the system. ONLY call this AFTER the customer has explicitly confirmed all details (items, quantities, prices, address, name). Never call this speculatively.",
+      "Creates the order in the system. ONLY call this AFTER the customer has explicitly confirmed all details (items, whole-number quantities, prices, address, name, phone). Never call this speculatively.",
     schema: z.object({
-      business_id: z.string().describe("The UUID of the business"),
-      customer_name: z.string().describe("The customer's name"),
+      customer_name: z.string().trim().min(1).describe("The customer's name"),
       customer_phone: z
         .string()
+        .trim()
         .min(1)
         .describe(
-          "The contact phone number the customer gave you for this delivery. Ask for it together with their name — never invent it or pass a placeholder."
+          "The contact phone number the customer gave you for this delivery. Ask for it together with their name — never invent it or pass a placeholder.",
         ),
       delivery_address: z
         .string()
+        .trim()
+        .min(1)
         .describe("The delivery address provided by the customer"),
       payment_method: z
         .enum(["cod", "jazzcash"])
         .optional()
         .describe(
-          "How the customer chose to pay. Only pass 'jazzcash' if the business context says JazzCash is available AND the customer picked it; otherwise omit or pass 'cod'."
+          "How the customer chose to pay. Only pass 'jazzcash' if the business accepts JazzCash AND the customer picked it; otherwise omit or pass 'cod'.",
         ),
       items: z
         .array(
           z.object({
-            name: z.string(),
-            quantity: z.number(),
-            price: z.number().optional(),
-          })
+            name: z.string().trim().min(1),
+            quantity: z.number().int().min(1).max(100),
+            price: z.number().nonnegative().optional(),
+          }),
         )
+        .min(1)
+        .max(50)
         .describe(
-          "The confirmed items with name and quantity. Do not include price — it is ignored; the system always uses the catalog price. Item names must match the catalog (use search_catalog first), or the order is rejected."
+          "The confirmed items with exact catalog name and whole-number quantity. Do not include price — the catalog price is always used.",
         ),
-      // These location fields are normally injected by the validation node from
-      // a shared WhatsApp pin or a geocode — the LLM should not populate them.
       delivery_lat: z.number().optional().describe("System-injected latitude. Do not set."),
       delivery_lng: z.number().optional().describe("System-injected longitude. Do not set."),
       delivery_source: z
         .enum(["whatsapp_pin", "geocoded", "manual_pin", "text_only"])
         .optional()
         .describe("System-injected location source. Do not set."),
-      delivery_place_id: z.string().optional().describe("System-injected place id. Do not set."),
-      delivery_precision: z.string().optional().describe("System-injected geocode precision. Do not set."),
+      delivery_place_id: z
+        .string()
+        .optional()
+        .describe("System-injected place id. Do not set."),
+      delivery_precision: z
+        .string()
+        .optional()
+        .describe("System-injected geocode precision. Do not set."),
     }),
-  }
+  },
 );
 
-// ─── Tool 4: Escalate to Support ───────────────────────────────────────────────
+// ─── Tool 3: Escalate to Support ───────────────────────────────────────────────
 
 export const escalateToSupportTool = tool(
-  async ({ business_id: bizArg, reason, callback_number }, config) => {
-    const business_id = String(config?.configurable?.business_id ?? bizArg);
+  async ({ reason, callback_number }, config) => {
+    const businessId = requireBusinessId(config);
+    if (!businessId) {
+      return "Error: Missing or invalid business context. No support request was created.";
+    }
+
+    const callback = normalizePhone(callback_number);
+    if (!callback) {
+      return (
+        "Error: a valid callback number is required before escalating. " +
+        "Ask the customer which number support should call them back on " +
+        "(they may say to use the one they are messaging from), then call " +
+        "this tool again with that number. No support request was created."
+      );
+    }
+
+    if (isDryRun(config)) {
+      return `[DRY RUN] Support escalation validated for callback ${callback} (simulated — not saved to database).`;
+    }
+
     try {
-      const supabase = getSupabase();
-      const customerPhone = config?.configurable?.customer_phone ?? null;
+      const supabase = getServiceSupabase();
+      const customerPhone = getConfigurablePhone(config);
+      const dedupCutoff = new Date(Date.now() - SUPPORT_DEDUP_WINDOW_MS).toISOString();
 
-      // A callback number is REQUIRED and validated here, not just asked for in
-      // the prompt: an escalation with no reachable number is a ticket nobody
-      // can action. Rejecting it tells the model to go back and ask.
-      const callback = normalizePhone(callback_number);
-      if (!callback) {
-        return (
-          "Error: a valid callback number is required before escalating. " +
-          "Ask the customer which number support should call them back on " +
-          "(they may say to use the one they are messaging from), then call " +
-          "this tool again with that number. No support request was created."
-        );
-      }
-
-      const { error: insertError } = await supabase
+      // Deduplicate open requests from the same customer within 15 minutes.
+      let dedupQuery = supabase
         .from("support_requests")
-        .insert({
-          business_id,
-          customer_phone: customerPhone,
-          callback_phone: callback,
-          reason,
-          status: "open",
-        });
+        .select("id")
+        .eq("business_id", businessId)
+        .eq("status", "open")
+        .gte("created_at", dedupCutoff);
 
-      if (insertError) {
-        return `Error notifying support: ${insertError.message}`;
-      }
+      dedupQuery = customerPhone
+        ? dedupQuery.eq("customer_phone", customerPhone)
+        : dedupQuery.eq("callback_phone", callback);
 
-      // Best-effort: flag the customer's most recent active order as needing
-      // attention. Never let a failure here break the escalation.
-      try {
-        const { data: activeOrder } = await supabase
-          .from("orders")
-          .select("id")
-          .eq("business_id", business_id)
-          .eq("customer_phone", customerPhone)
-          .not("status", "in", '("delivered","cancelled")')
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+      const { data: existingRequest } = await dedupQuery.limit(1).maybeSingle();
 
-        if (activeOrder) {
-          await supabase
-            .from("orders")
-            .update({ status: "needs_attention" })
-            .eq("id", activeOrder.id);
+      if (!existingRequest) {
+        const { error: insertError } = await supabase
+          .from("support_requests")
+          .insert({
+            business_id: businessId,
+            customer_phone: customerPhone,
+            callback_phone: callback,
+            reason,
+            status: "open",
+          });
+
+        if (insertError) {
+          console.error("[escalate_to_support] Insert error:", insertError.message);
+          return "Error: Unable to submit the support request right now. Please ask the customer to call support directly.";
         }
-      } catch (e) {
-        console.error("[escalate_to_support] order flagging failed:", e);
       }
 
-      return `Support has been notified — a team member will call ${callback}.`;
+      // Best-effort: flag ONLY a pending order (never overwrite assigned/picked_up/in_transit).
+      if (customerPhone) {
+        try {
+          const { data: pendingOrder } = await supabase
+            .from("orders")
+            .select("id")
+            .eq("business_id", businessId)
+            .eq("customer_phone", customerPhone)
+            .eq("status", "pending")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (pendingOrder) {
+            await supabase
+              .from("orders")
+              .update({ status: "needs_attention" })
+              .eq("id", pendingOrder.id)
+              .eq("status", "pending");
+          }
+        } catch (e) {
+          console.error("[escalate_to_support] order flagging failed:", e);
+        }
+      }
+
+      return existingRequest
+        ? `Support has already been notified — a team member will call ${callback}.`
+        : `Support has been notified — a team member will call ${callback}.`;
     } catch (e: unknown) {
-      return `Error notifying support: ${e instanceof Error ? e.message : String(e)}`;
+      console.error(
+        "[escalate_to_support] Exception:",
+        e instanceof Error ? e.message : String(e),
+      );
+      return "Error: Unable to submit the support request right now. Please ask the customer to call support directly.";
     }
   },
   {
     name: "escalate_to_support",
     description:
-      "Notify the business owner that this customer needs a human — call this when the customer is confused, stuck, frustrated, explicitly asks for a person, OR right after an order is completed if they want a callback. REQUIRES a callback number: ask the customer for it first. Also flags any active order as needing attention.",
+      "Notify the business owner that this customer needs a human — call this when the customer is confused, stuck, frustrated, explicitly asks for a person, OR right after an order is completed if they want a callback. REQUIRES a callback number: ask the customer for it first.",
     schema: z.object({
-      business_id: z.string().describe("The UUID of the business"),
       reason: z
         .string()
+        .trim()
+        .min(1)
         .describe(
-          'A short summary of why the customer needs a human (e.g. "customer confused about how to order", "order complete, wants confirmation call").'
+          'A short summary of why the customer needs a human (e.g. "customer confused about how to order", "order complete, wants confirmation call").',
         ),
       callback_number: z
         .string()
+        .trim()
+        .min(1)
         .describe(
-          "REQUIRED. The phone number the customer asked support to call them back on. Ask them for it before calling this tool; if they say to use the number they are messaging from, pass that. Must be a real phone number."
+          "REQUIRED. The phone number the customer asked support to call them back on. Ask them for it before calling this tool; if they say to use the number they are messaging from, pass that. Must be a real phone number.",
         ),
     }),
-  }
+  },
 );
 
-// ─── Tool: Search Business Knowledge ───────────────────────────────────────────
-// Answers "how does this business work?" questions (policies, hours, refunds,
-// promos) from the owner-curated knowledge base. On-demand RAG: the model calls
-// it only when a question needs it. The retriever behind it (keyword now, vector
-// later) is swappable without touching this tool.
+// ─── Tool 4: Search Business Knowledge ─────────────────────────────────────────
+
 export const searchBusinessKnowledgeTool = tool(
-  async ({ business_id: bizArg, query }, config) => {
-    const business_id = String(config?.configurable?.business_id ?? bizArg);
+  async ({ query }, config) => {
+    const businessId = requireBusinessId(config);
+    if (!businessId) {
+      return "Error: Missing or invalid business context.";
+    }
+
     try {
-      const chunks = await retrieveKnowledge(business_id, query, { topK: 4 });
+      const chunks = await retrieveKnowledge(businessId, query, { topK: 4 });
       if (chunks.length === 0) {
         return "No business knowledge found for that question. Do NOT invent an answer — offer to check with the team.";
       }
@@ -538,7 +744,11 @@ export const searchBusinessKnowledgeTool = tool(
         .map((c) => (c.title ? `**${c.title}**\n${c.content}` : c.content))
         .join("\n\n");
     } catch (e: unknown) {
-      return `Error: could not search business knowledge: ${e instanceof Error ? e.message : String(e)}`;
+      console.error(
+        "[search_business_knowledge] Exception:",
+        e instanceof Error ? e.message : String(e),
+      );
+      return "Error: Unable to search business policies right now. Offer to check with the team.";
     }
   },
   {
@@ -546,10 +756,9 @@ export const searchBusinessKnowledgeTool = tool(
     description:
       "Search the business's own knowledge base — FAQs, policies, working hours, delivery rules, refund/return rules, promotions, owner instructions — to answer a customer question about how the business operates. Answer ONLY from what it returns; never invent policies.",
     schema: z.object({
-      business_id: z.string().describe("The UUID of the business"),
-      query: z.string().describe("The customer's question, in their own words"),
+      query: z.string().trim().min(1).describe("The customer's question, in English"),
     }),
-  }
+  },
 );
 
 export const agentTools = [

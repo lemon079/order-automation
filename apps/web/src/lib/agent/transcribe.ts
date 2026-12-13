@@ -1,24 +1,5 @@
-/**
- * Voice notes → text, so a spoken order is handled exactly like a typed one.
- *
- * The pipeline is deliberately *transcribe-then-text* rather than feeding audio
- * to a multimodal model inside the graph:
- *   - audio never enters the LangGraph checkpoint (those rows are already the
- *     biggest thing in the database, and base64 opus would dwarf them),
- *   - the Ollama provider fallback keeps working — it never sees audio,
- *   - and the transcript is a readable artefact for the dashboard and for
- *     anyone auditing what the customer actually said.
- *
- * Transcription targets **Roman Urdu in Latin script**, not Urdu script. The
- * ordering prompt mirrors the customer's register (see prompts.ts "Language");
- * handing it عربی script would fight that work and produce English replies to
- * Urdu-script input.
- *
- * Every failure path returns null. The caller then falls back to asking the
- * customer to type — a wrong order is far worse than a "please type that".
- */
+import { getGeminiModelId } from "./llm";
 
-/** WhatsApp voice notes are `audio/ogg; codecs=opus`. Accept the near neighbours. */
 const SUPPORTED_AUDIO = [
   "audio/ogg",
   "audio/opus",
@@ -31,31 +12,112 @@ const SUPPORTED_AUDIO = [
   "audio/webm",
 ];
 
-/**
- * Inline audio rides in the request body as base64, so it is bounded by the
- * request size limit rather than by anything about speech. 8 MB of opus is
- * several minutes of talking — well past what anyone dictates as an order, and
- * comfortably inside the limit once base64 inflates it by a third.
- */
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
-
-/** Give up rather than hold the webhook's background task open indefinitely. */
 const DOWNLOAD_TIMEOUT_MS = 15_000;
 const TRANSCRIBE_TIMEOUT_MS = 45_000;
+const MIN_TRANSCRIPT_CHARS = 4;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const PLACEHOLDER_TRANSCRIPT_RE = /^(undefined|null|n\/a|\.|-)$/i;
+const SHORT_VALID_TRANSCRIPT_RE = /^(yes|no|ji|han|haan|ok|ek|aik|do|jee|nah|nahi|\d+)$/i;
 
 export function isSupportedAudio(contentType: string | null | undefined): boolean {
   if (!contentType) return false;
-  const base = contentType.split(";")[0]!.trim().toLowerCase();
+  const base = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
   return SUPPORTED_AUDIO.includes(base);
 }
 
 /**
- * Fetch the media Twilio is holding for us.
- *
- * Twilio media URLs are NOT public: they need HTTP Basic auth with the account
- * SID and auth token. That is why this runs server-side only and the URL is
- * never handed to the browser or the model.
+ * Pin Twilio media URLs strictly to https://api.twilio.com for the configured
+ * AccountSid under /Messages/ so untrusted webhook values cannot trigger SSRF
+ * or exfiltrate Basic auth credentials.
  */
+export function validateTwilioMediaUrl(url: string, accountSid: string): URL | null {
+  if (!url || !accountSid || url.includes("..")) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.hostname !== "api.twilio.com") return null;
+  if (parsed.port !== "") return null;
+  if (parsed.username !== "" || parsed.password !== "") return null;
+  if (parsed.pathname.includes("..")) return null;
+  if (!parsed.pathname.startsWith(`/2010-04-01/Accounts/${accountSid}/Messages/`)) {
+    return null;
+  }
+
+  return parsed;
+}
+
+function validateRedirectUrl(location: string, base: URL): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(location, base);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.port !== "") return null;
+  if (parsed.username !== "" || parsed.password !== "") return null;
+
+  const host = parsed.hostname.toLowerCase();
+  const isTrustedHost =
+    /(^|\.)twiliocdn\.com$/.test(host) ||
+    /(^|\.)twilio\.com$/.test(host) ||
+    /^s3(-external-1)?\.amazonaws\.com$/.test(host);
+
+  return isTrustedHost ? parsed : null;
+}
+
+async function readBoundedBytes(res: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const declared = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return null;
+  }
+
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes === 0) return null;
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
 async function downloadTwilioMedia(
   url: string,
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
@@ -66,55 +128,60 @@ async function downloadTwilioMedia(
     return null;
   }
 
-  // Only ever fetch from Twilio. The URL arrives on a webhook request, and a
-  // forged one would otherwise turn this into a server-side request forgery
-  // primitive that also leaks the Basic auth header to the attacker's host.
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    console.error("[transcribe] media url is not a valid URL");
-    return null;
-  }
-  if (parsed.protocol !== "https:" || !/(^|\.)twilio\.com$/.test(parsed.hostname)) {
-    console.error(`[transcribe] refusing non-Twilio media host: ${parsed.hostname}`);
+  const parsed = validateTwilioMediaUrl(url, sid);
+  if (!parsed) {
+    console.error("[transcribe] refusing invalid or non-Twilio media URL");
     return null;
   }
 
   const auth = Buffer.from(`${sid}:${token}`).toString("base64");
 
   try {
-    const res = await fetch(parsed.toString(), {
+    let res = await fetch(parsed.toString(), {
       headers: { Authorization: `Basic ${auth}` },
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-      // Twilio redirects to its storage host, which serves a pre-signed URL and
-      // needs no credentials. fetch strips Authorization across an origin change
-      // per spec, so following the redirect does not leak the token.
-      redirect: "follow",
+      redirect: "manual",
     });
+
+    if (REDIRECT_STATUSES.has(res.status)) {
+      const location = res.headers.get("location");
+      if (!location) {
+        console.error("[transcribe] redirect missing Location header");
+        return null;
+      }
+      const redirectUrl = validateRedirectUrl(location, parsed);
+      if (!redirectUrl) {
+        console.error("[transcribe] refusing untrusted redirect target");
+        return null;
+      }
+
+      // Single redirect hop with no Authorization header.
+      res = await fetch(redirectUrl.toString(), {
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        redirect: "manual",
+      });
+    }
 
     if (!res.ok) {
       console.error(`[transcribe] media download HTTP ${res.status}`);
       return null;
     }
 
-    const declared = Number(res.headers.get("content-length") ?? "0");
-    if (declared > MAX_AUDIO_BYTES) {
-      console.warn(`[transcribe] audio too large: ${declared} bytes`);
+    const responseContentType = res.headers.get("content-type");
+    if (!isSupportedAudio(responseContentType)) {
+      console.warn(`[transcribe] unsupported downloaded content-type: ${responseContentType}`);
       return null;
     }
 
-    const buf = new Uint8Array(await res.arrayBuffer());
-    // Re-check: content-length can be absent or wrong.
-    if (buf.byteLength === 0 || buf.byteLength > MAX_AUDIO_BYTES) {
-      console.warn(`[transcribe] audio size out of range: ${buf.byteLength} bytes`);
+    const bytes = await readBoundedBytes(res, MAX_AUDIO_BYTES);
+    if (!bytes) {
+      console.warn("[transcribe] audio size out of range");
       return null;
     }
 
     return {
-      bytes: buf,
-      contentType:
-        res.headers.get("content-type")?.split(";")[0]?.trim() ?? "audio/ogg",
+      bytes,
+      contentType: responseContentType?.split(";")[0]?.trim() ?? "audio/ogg",
     };
   } catch (e) {
     console.error(
@@ -125,24 +192,6 @@ async function downloadTwilioMedia(
   }
 }
 
-/**
- * The instruction matters as much as the model here. Without the Roman-Urdu
- * constraint Gemini returns Urdu script for Urdu speech; without the
- * "transcribe, do not answer" framing it occasionally *replies* to the
- * customer's question instead of transcribing it.
- *
- * Note what is NOT in this prompt: a worked example of an order. An earlier
- * version included `"do panadol chahiye"` to demonstrate Roman Urdu, and that
- * example primed the model to invent pharmacy orders out of silence — a test
- * against a 2-second silent file produced "Bhai ek Panadol drop send kar dein
- * H-40 sector H-13/2 Islamabad". The example was doing real damage.
- *
- * Even without it, [NO_SPEECH] is NOT reliable: five runs against silence
- * returned five different fabrications ("Ye lo", "standard method", …) and zero
- * [NO_SPEECH]. Treat this instruction as a best effort, never as a guarantee —
- * the guarantee lives downstream, where the webhook makes the agent read the
- * transcript back and wait for the customer to confirm it.
- */
 const TRANSCRIBE_PROMPT = `You are a speech-to-text transcriber. Transcribe ONLY what is actually audible.
 
 CRITICAL: If the audio is silent, noise-only, or contains no intelligible speech, output exactly [NO_SPEECH] and nothing else. Never invent words. Never guess. An empty or unclear recording MUST return [NO_SPEECH] — inventing plausible content is a serious error.
@@ -154,17 +203,57 @@ Otherwise:
 - Output the transcription only — do not answer, summarise, translate, or comment.`;
 
 /**
- * Shortest transcript worth passing on. Fabrications from near-silent audio are
- * consistently a word or two ("Ye lo", "undefined"); a real spoken order is not.
- * This is a cheap filter on the worst cases, not a correctness guarantee.
+ * Filter raw STT output to discard silence sentinels, model placeholders, and
+ * tiny noise fragments while keeping valid short confirmations and quantities.
  */
-const MIN_TRANSCRIPT_CHARS = 4;
+export function filterTranscript(raw: string): string | null {
+  const clean = raw.trim();
+  if (!clean || clean.includes("[NO_SPEECH]")) {
+    return null;
+  }
+  if (PLACEHOLDER_TRANSCRIPT_RE.test(clean)) {
+    return null;
+  }
+  const stripped = clean.replace(/^[.,!?;:\s]+|[.,!?;:\s]+$/g, "");
+  if (SHORT_VALID_TRANSCRIPT_RE.test(stripped)) {
+    return clean;
+  }
+  if (clean.length < MIN_TRANSCRIPT_CHARS) {
+    return null;
+  }
+  return clean;
+}
+
+function extractGeminiTranscript(body: unknown): string | null {
+  if (typeof body !== "object" || body === null || !("candidates" in body)) {
+    return null;
+  }
+  const candidates = body.candidates;
+  if (!Array.isArray(candidates) || candidates.length === 0) return null;
+
+  const first = candidates[0];
+  if (typeof first !== "object" || first === null || !("content" in first)) {
+    return null;
+  }
+  const content = first.content;
+  if (typeof content !== "object" || content === null || !("parts" in content)) {
+    return null;
+  }
+  const parts = content.parts;
+  if (!Array.isArray(parts)) return null;
+
+  return parts
+    .map((p) =>
+      typeof p === "object" && p !== null && "text" in p && typeof p.text === "string"
+        ? p.text
+        : "",
+    )
+    .join("");
+}
 
 /**
  * Transcribe one Twilio-hosted audio message.
- *
- * @returns the transcript, or null when anything at all goes wrong — an
- *          unusable transcript must not become a guessed order.
+ * Returns null on any failure so callers fall back to asking the customer to type.
  */
 export async function transcribeTwilioAudio(
   mediaUrl: string,
@@ -184,16 +273,17 @@ export async function transcribeTwilioAudio(
   const media = await downloadTwilioMedia(mediaUrl);
   if (!media) return null;
 
-  // Same model id as the ordering agent, and overridable for the same reason:
-  // Google retires model ids and newer keys are refused older ones.
-  const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+  const model = getGeminiModelId();
 
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": key,
+        },
         signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS),
         body: JSON.stringify({
           contents: [
@@ -211,7 +301,6 @@ export async function transcribeTwilioAudio(
             },
           ],
           generationConfig: {
-            // Transcription is not a creative task; drift here invents products.
             temperature: 0,
             maxOutputTokens: 1024,
           },
@@ -224,32 +313,11 @@ export async function transcribeTwilioAudio(
       return null;
     }
 
-    const body = await res.json();
-    const text: unknown = body?.candidates?.[0]?.content?.parts
-      ?.map((p: { text?: string }) => p?.text ?? "")
-      .join("");
+    const body: unknown = await res.json();
+    const text = extractGeminiTranscript(body);
+    if (text === null) return null;
 
-    if (typeof text !== "string") return null;
-
-    const clean = text.trim();
-    if (!clean || clean.includes("[NO_SPEECH]")) {
-      console.log("[transcribe] no intelligible speech");
-      return null;
-    }
-
-    // "undefined" and "null" show up as literal transcripts when the model has
-    // nothing to work with — they are fabrications, not speech.
-    if (/^(undefined|null|n\/a|\.|-)$/i.test(clean)) {
-      console.log(`[transcribe] discarding placeholder transcript: "${clean}"`);
-      return null;
-    }
-
-    if (clean.length < MIN_TRANSCRIPT_CHARS) {
-      console.log(`[transcribe] discarding too-short transcript: "${clean}"`);
-      return null;
-    }
-
-    return clean;
+    return filterTranscript(text);
   } catch (e) {
     console.error(
       "[transcribe] failed:",
