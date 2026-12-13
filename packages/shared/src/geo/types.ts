@@ -16,18 +16,14 @@
  *  - `manual_pin`   — staff selected a place / dropped a pin in the dashboard.
  *  - `text_only`    — free-text address, no coordinates (or geocoding unavailable).
  */
-export type LocationSource =
-  | "whatsapp_pin"
-  | "geocoded"
-  | "manual_pin"
-  | "text_only";
-
-export const LOCATION_SOURCES: readonly LocationSource[] = [
+export const LOCATION_SOURCES = [
   "whatsapp_pin",
   "geocoded",
   "manual_pin",
   "text_only",
 ] as const;
+
+export type LocationSource = (typeof LOCATION_SOURCES)[number];
 
 /**
  * Google Geocoding API `location_type`, ordered most → least precise.
@@ -35,18 +31,26 @@ export const LOCATION_SOURCES: readonly LocationSource[] = [
  * flagging can reason about it. Non-Google providers should map onto the same
  * four buckets.
  */
-export type GeocodePrecision =
-  | "ROOFTOP"
-  | "RANGE_INTERPOLATED"
-  | "GEOMETRIC_CENTER"
-  | "APPROXIMATE";
-
-export const GEOCODE_PRECISIONS: readonly GeocodePrecision[] = [
+export const GEOCODE_PRECISIONS = [
   "ROOFTOP",
   "RANGE_INTERPOLATED",
   "GEOMETRIC_CENTER",
   "APPROXIMATE",
 ] as const;
+
+export type GeocodePrecision = (typeof GEOCODE_PRECISIONS)[number];
+
+/** True when both coordinates are finite numbers within WGS84 bounds. */
+export function isValidLatLng(lat: unknown, lng: unknown): boolean {
+  return (
+    typeof lat === "number" &&
+    typeof lng === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  );
+}
 
 /**
  * A successful geocode result. `null` is returned by the geocoder for a

@@ -1,5 +1,5 @@
 import { isHighPrecision } from "./geocode";
-import type { GeocodeResult, LocationSource } from "./types";
+import { isValidLatLng, type GeocodeResult, type LocationSource } from "./types";
 
 export type LocationTrust = "verified" | "unverified";
 
@@ -21,8 +21,7 @@ export interface LocationTrustInput {
  * absent coordinates — is unverified.
  */
 export function getLocationTrust(input: LocationTrustInput): LocationTrust {
-  const hasCoords = input.lat != null && input.lng != null;
-  if (!hasCoords) return "unverified";
+  if (!isValidLatLng(input.lat, input.lng)) return "unverified";
 
   switch (input.source) {
     case "whatsapp_pin":
@@ -60,7 +59,7 @@ export interface BackfillClassification {
 export function classifyGeocodeForBackfill(
   geo: GeocodeResult | null,
 ): BackfillClassification {
-  if (!geo) {
+  if (!geo || !isValidLatLng(geo.lat, geo.lng)) {
     return {
       lat: null,
       lng: null,

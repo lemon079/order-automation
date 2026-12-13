@@ -1,6 +1,6 @@
 import { MapPin, MapPinOff } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "../lib/utils";
 
 /**
  * Small, unobtrusive indicator of whether an order's delivery location has been

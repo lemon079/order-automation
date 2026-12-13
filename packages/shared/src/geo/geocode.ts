@@ -1,4 +1,24 @@
-import type { GeocodePrecision, GeocodeResult } from "./types";
+import { isValidLatLng, type GeocodePrecision, type GeocodeResult } from "./types";
+
+const GEOCODE_TIMEOUT_MS = 5000;
+
+function scrubGeocodeError(err: unknown, apiKey: string): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  let scrubbed = raw
+    .replace(/([?&]key=)[^&\s"']+/gi, "$1[REDACTED]")
+    .replace(
+      /https?:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json[^\s"']*/gi,
+      "[geocode-url]",
+    );
+  if (apiKey) {
+    scrubbed = scrubbed.split(apiKey).join("[REDACTED]");
+    const encodedKey = encodeURIComponent(apiKey);
+    if (encodedKey !== apiKey) {
+      scrubbed = scrubbed.split(encodedKey).join("[REDACTED]");
+    }
+  }
+  return scrubbed;
+}
 
 /**
  * Precision buckets we consider "low confidence" — a street/area centroid or a
@@ -26,16 +46,14 @@ export function isHighPrecision(
 }
 
 /**
- * Resolve the geocoding API key. We deliberately look at a dedicated Maps key
- * first and only fall back to the general GOOGLE_API_KEY (used by Gemini) if a
- * caller has explicitly opted that project into the Geocoding API. Returns
- * undefined when nothing is configured — the geocoder then no-ops.
+ * Resolve the server-side Google Geocoding API key from `GOOGLE_MAPS_API_KEY`
+ * or `GOOGLE_GEOCODING_API_KEY`. Returns `undefined` when unconfigured so the
+ * geocoder degrades to a no-op.
  */
 export function getGeocodingApiKey(): string | undefined {
   return (
     process.env.GOOGLE_MAPS_API_KEY ||
     process.env.GOOGLE_GEOCODING_API_KEY ||
-    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ||
     undefined
   );
 }
@@ -83,7 +101,12 @@ export async function geocodeAddress(
     `&key=${encodeURIComponent(apiKey)}`;
 
   try {
-    const res = await doFetch(url);
+    const fetchInit: RequestInit | undefined =
+      typeof AbortSignal !== "undefined" &&
+      typeof AbortSignal.timeout === "function"
+        ? { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) }
+        : undefined;
+    const res = fetchInit ? await doFetch(url, fetchInit) : await doFetch(url);
     if (!res.ok) {
       console.error(`[geocodeAddress] HTTP ${res.status} for "${query}"`);
       return null;
@@ -107,7 +130,7 @@ export async function geocodeAddress(
 
     const top = data.results[0];
     const loc = top.geometry?.location;
-    if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") {
+    if (!loc || !isValidLatLng(loc.lat, loc.lng)) {
       return null;
     }
 
@@ -121,7 +144,10 @@ export async function geocodeAddress(
       formattedAddress: top.formatted_address ?? null,
     };
   } catch (err) {
-    console.error(`[geocodeAddress] failed for "${query}":`, err);
+    const errName = err instanceof Error ? err.name : "Error";
+    console.error(
+      `[geocodeAddress] failed for "${query}": ${errName}: ${scrubGeocodeError(err, apiKey)}`,
+    );
     return null;
   }
 }

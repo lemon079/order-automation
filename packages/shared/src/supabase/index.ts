@@ -1,6 +1,5 @@
-// Re-export Supabase utilities
-// Note: Server utilities (createServerClient) should NOT be re-exported here
-// because they use next/headers which only works in Server Components.
-// Import directly from '@repo/shared/supabase/server' when needed.
+// Server and middleware utilities (createServerClient, updateSession) are NOT
+// re-exported here because they depend on `next/headers` / `next/server`.
+// Import them directly from `@repo/shared/supabase/server` or
+// `@repo/shared/supabase/middleware`.
 export { createClient as createBrowserClient } from "./client";
-export * from "./middleware";

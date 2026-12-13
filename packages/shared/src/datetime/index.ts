@@ -128,7 +128,7 @@ export function formatDuration(
   seconds: number | null | undefined,
   fallback = "—",
 ): string {
-  if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return fallback;
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return fallback;
   if (seconds < 0) return fallback;
 
   const s = Math.round(seconds);

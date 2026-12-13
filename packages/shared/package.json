@@ -2,28 +2,37 @@
     "name": "@repo/shared",
     "version": "0.1.0",
     "private": true,
+    "sideEffects": false,
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "exports": {
         ".": "./src/index.ts",
-        "./auth": "./src/auth-context.tsx",
+        "./format": "./src/format/index.ts",
         "./geo": "./src/geo/index.ts",
         "./datetime": "./src/datetime/index.ts",
         "./phone": "./src/phone/index.ts",
         "./schemas": "./src/schemas/index.ts",
         "./supabase": "./src/supabase/index.ts",
         "./supabase/server": "./src/supabase/server.ts",
-        "./supabase/client": "./src/supabase/client.ts"
+        "./supabase/client": "./src/supabase/client.ts",
+        "./supabase/middleware": "./src/supabase/middleware.ts",
+        "./supabase/middleware-paths": "./src/supabase/middleware-paths.ts"
     },
     "scripts": {
         "type-check": "tsc --noEmit"
     },
     "peerDependencies": {
+        "next": "^15.0.0 || ^16.0.0",
         "react": "^18.0.0 || ^19.0.0"
+    },
+    "peerDependenciesMeta": {
+        "next": {
+            "optional": true
+        }
     },
     "dependencies": {
         "@supabase/ssr": "^0.8.0",
-        "@supabase/supabase-js": "^2.86.0",
+        "@supabase/supabase-js": "^2.110.7",
         "@tanstack/react-query": "^5.90.19",
         "axios": "^1.13.2",
         "zod": "^4.1.13"

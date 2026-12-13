@@ -1,20 +1,19 @@
 import { z } from "zod";
-import { LOCATION_SOURCES } from "../geo/types";
+import { LOCATION_SOURCES, type LocationSource } from "../geo/types";
+import { isValidPhone } from "../phone";
 
 /**
  * Location source enum — mirrors the DB CHECK on `orders.dropoff_source`
  * and the `LocationSource` type in ../geo/types.
  */
-export const locationSourceSchema = z.enum(
-  LOCATION_SOURCES as unknown as [string, ...string[]],
-);
+export const locationSourceSchema = z.enum(LOCATION_SOURCES);
 
 /**
  * Order Item Schema
  * Validates individual items in an order
  */
 export const orderItemSchema = z.object({
-  product_id: z.string().optional(),
+  product_id: z.string().uuid().optional(),
   name: z.string().min(1, "Item name is required"),
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
   price: z.number().min(0).optional(),
@@ -32,7 +31,7 @@ export const createOrderSchema = z.object({
   customer_name: z.string().min(1, "Customer name is required"),
   customer_phone: z
     .string()
-    .min(10, { message: "Phone number must be at least 10 characters." }),
+    .refine((v) => isValidPhone(v), "Valid phone number is required"),
 
   // Pickup location (Optional, defaults to business location)
   pickup_address: z.string().optional(),
@@ -130,10 +129,19 @@ export function canTransitionTo(
   return (ORDER_TRANSITIONS[current] ?? []).includes(target);
 }
 
+type NullableOrderColumns =
+  | "dropoff_lat"
+  | "dropoff_lng"
+  | "dropoff_place_id"
+  | "dropoff_source"
+  | "dropoff_precision"
+  | "pickup_address"
+  | "special_instructions";
+
 /**
  * Full Order type (as returned from database)
  */
-export interface Order extends CreateOrderInput {
+export interface Order extends Omit<CreateOrderInput, NullableOrderColumns> {
   id: string;
   order_number: number;
   status: OrderStatus;
@@ -147,8 +155,13 @@ export interface Order extends CreateOrderInput {
     | null;
   created_at: string;
   updated_at: string;
-  // Location fields (pickup_lat/lng, dropoff_lat/lng, *_place_id, *_source,
-  // *_precision) are inherited from CreateOrderInput.
+  pickup_address?: string | null;
+  dropoff_lat?: number | null;
+  dropoff_lng?: number | null;
+  dropoff_place_id?: string | null;
+  dropoff_source?: LocationSource | null;
+  dropoff_precision?: string | null;
+  special_instructions?: string | null;
   // FK to drivers.id (the only driver column on `orders`)
   assigned_driver_id?: string | null;
   business_id?: string | null;
