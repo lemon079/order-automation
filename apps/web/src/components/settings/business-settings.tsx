@@ -100,10 +100,7 @@ export function BusinessSettings({
     }, [hasInitial, orgId, businessId]);
 
     const hasValidSupportNumber = supportPhones.some((r) => Boolean(normalizePhone(r.value)));
-
-    useEffect(() => {
-        if (!hasValidSupportNumber && supportWhatsappEnabled) setSupportWhatsappEnabled(false);
-    }, [hasValidSupportNumber, supportWhatsappEnabled]);
+    const effectiveSupportWhatsapp = hasValidSupportNumber && supportWhatsappEnabled;
 
     const handleSaveBusiness = async () => {
         if (!found) { toast.error('No business found for this organization.'); return; }
@@ -118,7 +115,7 @@ export function BusinessSettings({
                 businessId,
                 jazzcashNumber,
                 supportPhones.map((r) => r.value),
-                supportWhatsappEnabled,
+                effectiveSupportWhatsapp,
             );
             toast.success('Settings saved.');
         } catch (error) {
@@ -449,7 +446,7 @@ export function BusinessSettings({
                             <div className="flex items-center gap-2 pt-2">
                                 <Switch
                                     id="support-whatsapp"
-                                    checked={supportWhatsappEnabled}
+                                    checked={effectiveSupportWhatsapp}
                                     onCheckedChange={setSupportWhatsappEnabled}
                                     disabled={businessLoading || businessSaving}
                                 />

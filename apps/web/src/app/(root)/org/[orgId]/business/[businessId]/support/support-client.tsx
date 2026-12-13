@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     Card, CardHeader, CardTitle, CardContent, CardDescription,
@@ -16,15 +16,13 @@ interface SupportClientProps {
     businessId: string;
 }
 
+const emptySubscribe = () => () => {};
+
 export default function SupportClient({ initialRequests, orgId, businessId }: SupportClientProps) {
     const router = useRouter();
     const requests = initialRequests;
     const [resolvingId, setResolvingId] = useState<string | null>(null);
-    const [mounted, setMounted] = useState(false);
-
-    useEffect(() => {
-        setMounted(true);
-    }, []);
+    const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
     useEffect(() => {
         if (!businessId) return;

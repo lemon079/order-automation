@@ -8,6 +8,7 @@ export interface InjectedLocation {
   source: LocationSource;
   precision: string | null;
   address?: string | null;
+  customerPhone?: string | null;
 }
 
 /**
@@ -26,6 +27,7 @@ export function injectLocationIntoToolCall(
           args: {
             ...tc.args,
             ...(loc.address ? { delivery_address: loc.address } : {}),
+            ...(loc.customerPhone ? { customer_phone: loc.customerPhone } : {}),
             delivery_lat: loc.lat ?? undefined,
             delivery_lng: loc.lng ?? undefined,
             delivery_place_id: loc.placeId ?? undefined,

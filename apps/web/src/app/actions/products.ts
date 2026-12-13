@@ -15,14 +15,35 @@ import {
 export type Product = Tables<"products">;
 
 /** Flexible, business-type-specific attributes packed into products.metadata (JSONB). */
-export type ProductMetadata = Record<string, string | number | boolean | null>;
+export type ProductMetadataScalar = string | number | boolean | null;
+export type ProductMetadataValue =
+  | ProductMetadataScalar
+  | ProductMetadataScalar[]
+  | Record<string, ProductMetadataScalar | ProductMetadataScalar[]>;
+export type ProductMetadata = Record<string, ProductMetadataValue>;
 
 const PG_INT_MAX = 2_147_483_647;
 const MAX_IMPORT_ROWS = 500;
 
+const productMetadataScalarSchema = z.union([
+  z.string().max(1000),
+  z.number().finite(),
+  z.boolean(),
+  z.null(),
+]);
+
+const productMetadataValueSchema = z.union([
+  productMetadataScalarSchema,
+  z.array(productMetadataScalarSchema).max(100),
+  z.record(
+    z.string().max(100),
+    z.union([productMetadataScalarSchema, z.array(productMetadataScalarSchema).max(100)]),
+  ),
+]);
+
 const productMetadataSchema = z.record(
   z.string().max(100),
-  z.union([z.string().max(1000), z.number().finite(), z.boolean(), z.null()]),
+  productMetadataValueSchema,
 );
 
 const createProductSchema = z.object({

@@ -43,18 +43,26 @@ export default function AgentTestPage() {
   // Initialize business-scoped thread ID without auto-sending a greeting.
   useEffect(() => {
     if (!orgId || !businessId) return;
+    let active = true;
 
-    const storageKey = `agent_test_thread_${orgId}_${businessId}`;
-    const savedThread = localStorage.getItem(storageKey);
-    if (savedThread && /^[a-zA-Z0-9_-]{4,80}$/.test(savedThread)) {
-      setThreadId(savedThread);
-    } else {
-      const newThread = createThreadId();
-      localStorage.setItem(storageKey, newThread);
-      setThreadId(newThread);
-    }
-    setMessages([]);
-    setErrorBanner(null);
+    queueMicrotask(() => {
+      if (!active) return;
+      const storageKey = `agent_test_thread_${orgId}_${businessId}`;
+      const savedThread = localStorage.getItem(storageKey);
+      if (savedThread && /^[a-zA-Z0-9_-]{4,80}$/.test(savedThread)) {
+        setThreadId(savedThread);
+      } else {
+        const newThread = createThreadId();
+        localStorage.setItem(storageKey, newThread);
+        setThreadId(newThread);
+      }
+      setMessages([]);
+      setErrorBanner(null);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [orgId, businessId]);
 
   useEffect(() => {

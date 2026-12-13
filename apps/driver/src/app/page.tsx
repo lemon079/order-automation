@@ -157,7 +157,11 @@ export default function DriverPage() {
 
   useEffect(() => {
     if (!token) return;
-    void fetchOffers();
+    let active = true;
+    (async () => {
+      if (!active) return;
+      await fetchOffers();
+    })();
     const OFFER_POLL_MS = 8000;
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
@@ -166,6 +170,7 @@ export default function DriverPage() {
     const onVisible = () => { if (document.visibilityState === 'visible') void fetchOffers(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      active = false;
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };

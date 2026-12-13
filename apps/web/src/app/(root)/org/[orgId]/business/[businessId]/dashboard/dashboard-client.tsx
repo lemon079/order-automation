@@ -197,12 +197,18 @@ export default function DashboardClient({ orgId, businessId }: DashboardClientPr
 
   // Held in refs so selecting an order does not rebuild the Realtime channel.
   const selectedOrderRef = useRef(selectedOrderId);
-  selectedOrderRef.current = selectedOrderId;
   const refetchAssignmentsRef = useRef(refetchAssignments);
-  refetchAssignmentsRef.current = refetchAssignments;
 
   useEffect(() => {
-    setConnectionStatus("CONNECTING");
+    selectedOrderRef.current = selectedOrderId;
+    refetchAssignmentsRef.current = refetchAssignments;
+  }, [selectedOrderId, refetchAssignments]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setConnectionStatus("CONNECTING");
+    });
 
     const channel = supabase
       .channel(`realtime-dashboard-${businessId}`)
@@ -242,6 +248,7 @@ export default function DashboardClient({ orgId, businessId }: DashboardClientPr
       });
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
   }, [orgId, businessId, queryClient, supabase]);

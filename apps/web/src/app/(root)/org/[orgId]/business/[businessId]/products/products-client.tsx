@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useState, useRef, useMemo, useCallback } from "react";
 import {
     Button, Dialog, DialogContent, DialogHeader, DialogTitle,
     DialogDescription, DialogFooter, DialogClose, Input, Label, toast,
@@ -149,14 +149,12 @@ function ProductExpandedDetail({ product }: { product: Product }) {
 export default function ProductsClient({ initialProducts, orgId, businessId, businessType }: { initialProducts: Product[], orgId: string, businessId: string, businessType?: string | null }) {
     const router = useRouter();
     const [products, setProducts] = useState<Product[]>(initialProducts);
+    const [prevInitialProducts, setPrevInitialProducts] = useState<Product[]>(initialProducts);
 
-    // Adding a product calls router.refresh(), which refetches the server
-    // component and hands down a new initialProducts prop. Without this sync the
-    // table (driven by local state) kept showing the old list until a full
-    // reload, so a just-created product appeared to vanish.
-    useEffect(() => {
+    if (initialProducts !== prevInitialProducts) {
+        setPrevInitialProducts(initialProducts);
         setProducts(initialProducts);
-    }, [initialProducts]);
+    }
 
     const metaFields = useMemo(() => getMetaFields(businessType), [businessType]);
 

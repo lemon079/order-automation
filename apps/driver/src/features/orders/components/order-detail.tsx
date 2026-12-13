@@ -52,14 +52,14 @@ export function OrderDetail({
   onUnauthorized?: () => void;
 }) {
   const [order, setOrder] = useState<(Order & { jazzcash_number?: string | null }) | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedOrderId, setLoadedOrderId] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
   const [error, setError] = useState('');
 
+  const loading = loadedOrderId !== orderId;
+
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
 
     (async () => {
       try {
@@ -70,6 +70,7 @@ export function OrderDetail({
         );
         if (!controller.signal.aborted) {
           setOrder(data);
+          setError('');
         }
       } catch (e: unknown) {
         if (controller.signal.aborted) return;
@@ -80,7 +81,7 @@ export function OrderDetail({
         setError(e instanceof Error ? e.message : 'Failed to load order');
       } finally {
         if (!controller.signal.aborted) {
-          setLoading(false);
+          setLoadedOrderId(orderId);
         }
       }
     })();

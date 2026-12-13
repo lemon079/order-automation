@@ -216,6 +216,7 @@ export const validateExtraction = async (state: typeof AgentState.State) => {
           source: "whatsapp_pin",
           precision: state.delivery_precision,
           address: state.delivery_address ?? parsed.data.delivery_address,
+          customerPhone: parsed.data.customer_phone,
         }),
       ],
     };
@@ -234,6 +235,8 @@ export const validateExtraction = async (state: typeof AgentState.State) => {
           placeId: geo.placeId,
           source: "geocoded",
           precision: geo.precision,
+          address,
+          customerPhone: parsed.data.customer_phone,
         }),
       ],
     };
@@ -260,6 +263,8 @@ export const validateExtraction = async (state: typeof AgentState.State) => {
         placeId: geo?.placeId ?? null,
         source: geo ? "geocoded" : "text_only",
         precision: geo?.precision ?? null,
+        address,
+        customerPhone: parsed.data.customer_phone,
       }),
     ],
   };

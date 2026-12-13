@@ -57,20 +57,28 @@ export function OrganizationProvider({
     const params = useParams();
     const pathname = usePathname();
     const pathnameRef = useRef(pathname);
-    pathnameRef.current = pathname;
+
+    useEffect(() => {
+        pathnameRef.current = pathname;
+    }, [pathname]);
 
     const [orgs, setOrgs] = useState<OrganizationMember[]>(initialOrgs ?? []);
+    const [prevInitialOrgs, setPrevInitialOrgs] = useState<OrganizationMember[] | undefined>(initialOrgs);
     const [isLoading, setIsLoading] = useState(initialOrgs === undefined);
+
+    if (initialOrgs !== prevInitialOrgs) {
+        setPrevInitialOrgs(initialOrgs);
+        if (initialOrgs !== undefined) {
+            setOrgs(initialOrgs);
+            setIsLoading(false);
+        }
+    }
 
     const activeOrgId = params?.orgId as string | undefined;
     const activeBusinessId = params?.businessId as string | undefined;
 
     useEffect(() => {
-        if (initialOrgs !== undefined) {
-            setOrgs(initialOrgs);
-            setIsLoading(false);
-            return;
-        }
+        if (initialOrgs !== undefined) return;
 
         let cancelled = false;
         (async () => {
