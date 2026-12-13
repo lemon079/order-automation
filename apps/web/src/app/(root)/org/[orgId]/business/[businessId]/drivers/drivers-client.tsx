@@ -18,9 +18,10 @@ const c = content.drivers;
 interface DriversClientProps {
     initialDrivers: Driver[];
     orgId: string;
+    businessId: string;
 }
 
-export default function DriversClient({ initialDrivers, orgId }: DriversClientProps) {
+export default function DriversClient({ initialDrivers, orgId, businessId }: DriversClientProps) {
     const router = useRouter();
     const drivers = initialDrivers;
     const [loading, setLoading] = useState(false);
@@ -38,9 +39,7 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
     const [phone, setPhone] = useState('');
     const [pin, setPin] = useState('');
 
-    // Compute Stats
     const totalDrivers = drivers.length;
-    const activeDrivers = drivers.filter(d => d.is_active && d.active_order_count === 0).length;
     const busyDrivers = drivers.filter(d => d.is_active && d.active_order_count > 0).length;
     const totalActiveOrders = drivers.reduce((sum, d) => sum + d.active_order_count, 0);
 
@@ -52,7 +51,7 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
 
         setLoading(true);
         try {
-            const res = await createDriverAction(orgId, name.trim(), phone, pin);
+            const res = await createDriverAction(orgId, name.trim(), phone, pin, businessId);
             if (res.status === 200) {
                 toast.success(res.message);
                 setDialogOpen(false);
@@ -79,7 +78,7 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
         if (!driverToDelete) return;
         setLoading(true);
         try {
-            const res = await deleteDriverAction(orgId, driverToDelete.id);
+            const res = await deleteDriverAction(orgId, driverToDelete.id, businessId);
             if (res.status === 200) {
                 toast.success(res.message);
                 setDeleteDialogOpen(false);
@@ -168,8 +167,7 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                 </Dialog>
             </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 {[
                     { label: c.stats.total, value: totalDrivers, icon: Truck },
                     { label: c.stats.onDelivery, value: busyDrivers, icon: Clock },
@@ -240,6 +238,7 @@ export default function DriversClient({ initialDrivers, orgId }: DriversClientPr
                                                 variant="ghost"
                                                 size="icon"
                                                 className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                                aria-label={`Delete ${driver.name}`}
                                                 onClick={(e) => { e.stopPropagation(); confirmDelete(driver.id, driver.name); }}
                                                 disabled={loading}
                                             >

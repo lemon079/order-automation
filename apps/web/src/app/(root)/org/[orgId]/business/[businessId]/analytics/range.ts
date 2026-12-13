@@ -14,6 +14,8 @@
  * component that fetches and by the client toolbar that changes the range.
  */
 
+import { APP_TIME_ZONE } from "@repo/shared";
+
 export const RANGES = [
   { key: "7", label: "Last 7 days" },
   { key: "30", label: "Last 30 days" },
@@ -30,17 +32,25 @@ export function parseRange(value: string | string[] | undefined): RangeKey {
   return RANGES.some((r) => r.key === raw) ? (raw as RangeKey) : DEFAULT_RANGE;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const karachiDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: APP_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 /**
- * `to` is exclusive and set to tomorrow midnight, so orders placed today are
- * included rather than dropped for being in the future relative to "now".
+ * `to` is exclusive and set to tomorrow midnight in Asia/Karachi (+05:00),
+ * so orders placed today are included consistently regardless of runtime timezone.
  */
 export function rangeToDates(key: RangeKey): { from: string; to: string } {
-  const to = new Date();
-  to.setHours(0, 0, 0, 0);
-  to.setDate(to.getDate() + 1);
-  const from = new Date(to);
-  from.setDate(from.getDate() - Number(key));
-  return { from: from.toISOString(), to: to.toISOString() };
+  const todayPkt = karachiDateFormatter.format(new Date());
+  const todayMidnightMs = new Date(`${todayPkt}T00:00:00+05:00`).getTime();
+  const toMs = todayMidnightMs + DAY_MS;
+  const fromMs = toMs - Number(key) * DAY_MS;
+  return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
 }
 
 export const pct = (num: number, den: number) =>

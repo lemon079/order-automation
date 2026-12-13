@@ -3,17 +3,20 @@
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { SidebarProvider, SidebarInset, SidebarTrigger, Separator } from '@repo/ui';
 import { OrganizationProvider } from '@/contexts/organization-context';
+import type { OrganizationMember } from '@/app/actions/organizations';
 import content from '@/lib/content.json';
 
 const app = content.app;
 
 export default function OrgLayoutClient({
     children,
+    initialOrgs,
 }: {
     children: React.ReactNode;
+    initialOrgs?: OrganizationMember[];
 }) {
     return (
-        <OrganizationProvider>
+        <OrganizationProvider initialOrgs={initialOrgs}>
             <SidebarProvider defaultOpen={false}>
                 <AppSidebar />
                 <SidebarInset>

@@ -13,5 +13,5 @@ export default async function NewOrderPage({ params }: NewOrderPageProps) {
     const { orgId, businessId } = await params;
     const initialProducts = await getProducts(orgId, businessId);
 
-    return <OrderFormClient initialProducts={initialProducts} orgId={orgId} />;
+    return <OrderFormClient initialProducts={initialProducts} orgId={orgId} businessId={businessId} />;
 }

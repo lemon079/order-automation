@@ -1,24 +1,45 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { useForm, useFieldArray, useWatch } from 'react-hook-form';
+import { Controller, useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useCreateOrder } from '@repo/shared';
-import { createOrderSchema, type CreateOrderInput } from '@repo/shared';
+import { useCreateOrder, createOrderSchema, type CreateOrderInput } from '@repo/shared';
 import { type Product } from '@/app/actions/products';
-import { Button, Input, Label, Card, CardHeader, CardTitle, CardContent, toast, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/ui';
+import {
+    Button,
+    Input,
+    Label,
+    Card,
+    CardHeader,
+    CardTitle,
+    CardContent,
+    toast,
+    PhoneNumberInput,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@repo/ui';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { ROUTES } from '@/lib/constants';
 import { formatPKR } from '@/lib/format';
-import { useState, useEffect } from 'react';
 import { LocationPicker } from '@/components/orders/location-picker';
 
-export default function OrderFormClient({ initialProducts, orgId }: { initialProducts: Product[], orgId: string }) {
+export default function OrderFormClient({
+    initialProducts,
+    orgId,
+    businessId: businessIdProp,
+}: {
+    initialProducts: Product[];
+    orgId: string;
+    businessId?: string;
+}) {
     const router = useRouter();
     const params = useParams();
-    const businessId = (params?.businessId as string) || '';
+    const businessId = businessIdProp || (params?.businessId as string) || '';
     const { mutateAsync: createOrder, isPending } = useCreateOrder();
-
 
     const {
         register,
@@ -29,11 +50,14 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
     } = useForm({
         resolver: zodResolver(createOrderSchema),
         defaultValues: {
+            customer_name: '',
+            customer_phone: '',
+            dropoff_address: '',
             items: [{ name: '', quantity: 1, price: 0 }],
             total_amount: 0,
             delivery_fee: 0,
-            payment_method: 'cod',
-            payment_status: 'unpaid',
+            payment_method: 'cod' as const,
+            payment_status: 'unpaid' as const,
         },
     });
 
@@ -42,60 +66,39 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
         name: 'items',
     });
 
-    const items = useWatch({
-        control,
-        name: 'items',
-    });
+    const items = useWatch({ control, name: 'items' });
+    const deliveryFee = useWatch({ control, name: 'delivery_fee' });
+    const totalAmount = useWatch({ control, name: 'total_amount' });
+    const dropoffAddress = useWatch({ control, name: 'dropoff_address' }) || '';
+    const paymentMethod = useWatch({ control, name: 'payment_method' }) || 'cod';
+    const paymentStatus = useWatch({ control, name: 'payment_status' }) || 'unpaid';
 
-    const deliveryFee = useWatch({
-        control,
-        name: 'delivery_fee',
-    });
-
-    const totalAmount = useWatch({
-        control,
-        name: 'total_amount',
-    });
-
-    const dropoffAddress = useWatch({
-        control,
-        name: 'dropoff_address',
-    }) || '';
-
-    const clearDropoffLocation = () => {
-        setValue('dropoff_lat', undefined);
-        setValue('dropoff_lng', undefined);
-        setValue('dropoff_place_id', undefined);
-        setValue('dropoff_source', undefined);
-        setValue('dropoff_precision', undefined);
-    };
-
-    // Auto calculate totals
     useEffect(() => {
-        const itemsTotal = items?.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0) || 0;
+        const itemsTotal =
+            items?.reduce((sum, item) => sum + ((item.quantity || 0) * (item.price || 0)), 0) || 0;
         const total = itemsTotal + (Number(deliveryFee) || 0);
         setValue('total_amount', total);
     }, [items, deliveryFee, setValue]);
 
     const handleProductSelect = (index: number, productId: string) => {
         if (productId === 'custom') {
-            setValue(`items.${index}.product_id`, undefined);
-            setValue(`items.${index}.name`, '');
-            setValue(`items.${index}.price`, 0);
+            setValue(`items.${index}.product_id`, undefined, { shouldValidate: true });
+            setValue(`items.${index}.name`, '', { shouldValidate: true });
+            setValue(`items.${index}.price`, 0, { shouldValidate: true });
             return;
         }
 
-        const product = initialProducts.find(p => p.id === productId);
+        const product = initialProducts.find((p) => p.id === productId);
         if (product) {
-            setValue(`items.${index}.product_id`, product.id);
-            setValue(`items.${index}.name`, product.name);
-            setValue(`items.${index}.price`, product.price);
+            setValue(`items.${index}.product_id`, product.id, { shouldValidate: true });
+            setValue(`items.${index}.name`, product.name, { shouldValidate: true });
+            setValue(`items.${index}.price`, product.price, { shouldValidate: true });
         }
     };
 
     const onSubmit = async (data: CreateOrderInput) => {
         try {
-            await createOrder({ ...data, orgId });
+            await createOrder({ ...data, orgId, businessId });
             toast.success('Order created successfully!');
             router.push(ROUTES.orders(orgId, businessId));
             router.refresh();
@@ -113,16 +116,15 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
 
             <form onSubmit={handleSubmit(onSubmit)} className="pb-20">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    {/* Left Column: Items & Notes */}
                     <div className="lg:col-span-8 space-y-6">
-                        {/* Items */}
                         <Card>
                             <CardHeader>
                                 <CardTitle>Items</CardTitle>
                             </CardHeader>
                             <CardContent className="form-section">
                                 {fields.map((field, index) => {
-                                    const isCustom = items?.[index]?.product_id === undefined && items?.[index]?.name !== '';
+                                    const currentProductId = items?.[index]?.product_id;
+                                    const isCustom = !currentProductId;
 
                                     return (
                                         <div key={field.id} className="flex flex-col sm:flex-row gap-4 sm:items-end bg-muted/20 p-4 rounded-lg border">
@@ -130,14 +132,14 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                                 <div className="sm:col-span-5 space-y-2">
                                                     <Label>Product *</Label>
                                                     <Select
+                                                        value={currentProductId ?? 'custom'}
                                                         onValueChange={(val) => handleProductSelect(index, val)}
-                                                        defaultValue={items?.[index]?.product_id || (isCustom ? 'custom' : undefined)}
                                                     >
                                                         <SelectTrigger>
                                                             <SelectValue placeholder="Select a product" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {initialProducts.map(p => (
+                                                            {initialProducts.map((p) => (
                                                                 <SelectItem key={p.id} value={p.id}>
                                                                     {p.name} ({formatPKR(p.price)})
                                                                 </SelectItem>
@@ -148,8 +150,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                                         </SelectContent>
                                                     </Select>
 
-                                                    {/* Show name input if it's a custom item */}
-                                                    {(items?.[index]?.product_id === undefined) && (
+                                                    {isCustom && (
                                                         <Input
                                                             {...register(`items.${index}.name`)}
                                                             placeholder="Enter custom item name"
@@ -189,8 +190,13 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                                         {...register(`items.${index}.price`, {
                                                             valueAsNumber: true,
                                                         })}
-                                                        disabled={!!items?.[index]?.product_id}
+                                                        disabled={!isCustom}
                                                     />
+                                                    {errors.items?.[index]?.price && (
+                                                        <p className="text-sm text-destructive mt-1">
+                                                            {errors.items[index]?.price?.message}
+                                                        </p>
+                                                    )}
                                                 </div>
 
                                                 <div className="sm:col-span-2 space-y-2 flex flex-col justify-end pb-2">
@@ -207,6 +213,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                                     size="icon"
                                                     onClick={() => remove(index)}
                                                     className="text-destructive hover:bg-destructive/10 self-end"
+                                                    aria-label="Remove item"
                                                 >
                                                     <Trash2 className="size-4" />
                                                 </Button>
@@ -231,7 +238,6 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                             </CardContent>
                         </Card>
 
-                        {/* Notes */}
                         <Card>
                             <CardHeader>
                                 <CardTitle>Notes</CardTitle>
@@ -250,9 +256,7 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                         </Card>
                     </div>
 
-                    {/* Right Column: Customer & Delivery Details */}
                     <div className="lg:col-span-4 space-y-6">
-                        {/* Customer Details */}
                         <Card>
                             <CardHeader>
                                 <CardTitle>Customer Details</CardTitle>
@@ -270,23 +274,26 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                     )}
                                 </div>
 
-                                <div className="form-grid">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="customer_phone">Phone *</Label>
-                                        <Input
-                                            id="customer_phone"
-                                            {...register('customer_phone')}
-                                            placeholder="+1234567890"
-                                        />
-                                        {errors.customer_phone && (
-                                            <p className="field-error">{errors.customer_phone.message}</p>
+                                <div className="space-y-2">
+                                    <Label htmlFor="customer_phone">Phone *</Label>
+                                    <Controller
+                                        control={control}
+                                        name="customer_phone"
+                                        render={({ field }) => (
+                                            <PhoneNumberInput
+                                                value={field.value ?? ''}
+                                                onChange={field.onChange}
+                                                disabled={isPending}
+                                            />
                                         )}
-                                    </div>
+                                    />
+                                    {errors.customer_phone && (
+                                        <p className="field-error">{errors.customer_phone.message}</p>
+                                    )}
                                 </div>
                             </CardContent>
                         </Card>
 
-                        {/* Drop-off Location */}
                         <Card>
                             <CardHeader>
                                 <CardTitle>Delivery Address (Drop-off)</CardTitle>
@@ -298,14 +305,6 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                         id="dropoff_address"
                                         value={dropoffAddress}
                                         onAddressChange={(v) => setValue('dropoff_address', v, { shouldValidate: true })}
-                                        onResolved={(loc) => {
-                                            setValue('dropoff_lat', loc.lat ?? undefined);
-                                            setValue('dropoff_lng', loc.lng ?? undefined);
-                                            setValue('dropoff_place_id', loc.place_id ?? undefined);
-                                            setValue('dropoff_source', loc.source);
-                                            setValue('dropoff_precision', loc.precision ?? undefined);
-                                        }}
-                                        onClear={clearDropoffLocation}
                                         placeholder="456 Oak Ave, City, State ZIP"
                                         error={errors.dropoff_address?.message}
                                     />
@@ -355,7 +354,6 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                     </div>
                 </div>
 
-                {/* Financials & Checkout (Sticky Floating Bar) */}
                 <div className="sticky bottom-6 z-10 mt-8">
                     <Card className="shadow-lg border-border/50 bg-background/95 backdrop-blur-md">
                         <CardContent className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
@@ -369,14 +367,20 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
                                             min="0"
                                             step="0.01"
                                             {...register('delivery_fee', { valueAsNumber: true })}
-                                            className="w-full sm:w-24 pl-6 h-9"
+                                            className="w-full sm:w-28 pl-9 h-9"
                                         />
                                     </div>
+                                    {errors.delivery_fee && (
+                                        <p className="text-xs text-destructive">{errors.delivery_fee.message}</p>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1 w-full sm:w-auto">
                                     <Label className="text-xs text-muted-foreground">Payment Method</Label>
-                                    <Select onValueChange={(val: "cod" | "jazzcash") => setValue('payment_method', val)} defaultValue="cod">
+                                    <Select
+                                        value={paymentMethod}
+                                        onValueChange={(val: 'cod' | 'jazzcash') => setValue('payment_method', val)}
+                                    >
                                         <SelectTrigger className="w-full sm:w-32 h-9">
                                             <SelectValue />
                                         </SelectTrigger>
@@ -389,7 +393,10 @@ export default function OrderFormClient({ initialProducts, orgId }: { initialPro
 
                                 <div className="space-y-1 w-full sm:w-auto">
                                     <Label className="text-xs text-muted-foreground">Payment Status</Label>
-                                    <Select onValueChange={(val: "unpaid" | "paid") => setValue('payment_status', val)} defaultValue="unpaid">
+                                    <Select
+                                        value={paymentStatus}
+                                        onValueChange={(val: 'unpaid' | 'paid') => setValue('payment_status', val)}
+                                    >
                                         <SelectTrigger className="w-full sm:w-32 h-9">
                                             <SelectValue />
                                         </SelectTrigger>

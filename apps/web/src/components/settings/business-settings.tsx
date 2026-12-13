@@ -12,36 +12,67 @@ import { startBusinessPhoneVerification } from '@/app/actions/verification';
 import { normalizePhone } from '@/lib/phone';
 import { createBrowserClient } from '@repo/shared';
 import { LOGO_BUCKET } from '@/lib/constants';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, PhoneNumberInput, Switch, Skeleton } from '@repo/ui';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription, Label, Input, Button, toast, PhoneNumberInput, Switch } from '@repo/ui';
 import { CreditCard, Loader2, Upload, Trash2, ShieldCheck, Plus, X } from 'lucide-react';
 import { BusinessLogo } from '@/components/business-logo';
+import { useOrganization } from '@/contexts/organization-context';
 import { toSquareWebp } from '@/lib/image';
 
 const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
 
-export function BusinessSettings({ orgId, businessId }: { orgId: string; businessId: string }) {
-    const [businessName, setBusinessName] = useState('');
-    const [logoUrl, setLogoUrl] = useState<string | null>(null);
-    const [jazzcashNumber, setJazzcashNumber] = useState('');
-    const [supportPhones, setSupportPhones] = useState<string[]>([]);
-    const [supportWhatsappEnabled, setSupportWhatsappEnabled] = useState(false);
-    const [businessLoading, setBusinessLoading] = useState(true);
+type BusinessSettingsData = Awaited<ReturnType<typeof getBusinessSettings>>;
+
+interface SupportPhoneRow {
+    id: string;
+    value: string;
+}
+
+function toSupportRows(phones?: string[] | null): SupportPhoneRow[] {
+    const list = phones ?? [];
+    if (list.length === 0) {
+        return [{ id: 'support-0', value: '' }];
+    }
+    return list.map((value, idx) => ({ id: `support-${idx}`, value }));
+}
+
+export function BusinessSettings({
+    orgId,
+    businessId,
+    initialSettings,
+}: {
+    orgId: string;
+    businessId: string;
+    initialSettings?: BusinessSettingsData;
+}) {
+    const { refreshOrganizations } = useOrganization();
+    const hasInitial = initialSettings !== undefined;
+
+    const [businessName, setBusinessName] = useState(initialSettings?.name ?? '');
+    const [logoUrl, setLogoUrl] = useState<string | null>(initialSettings?.logo_url ?? null);
+    const [jazzcashNumber, setJazzcashNumber] = useState(initialSettings?.jazzcash_number ?? '');
+    const [supportPhones, setSupportPhones] = useState<SupportPhoneRow[]>(() =>
+        toSupportRows(initialSettings?.support_phones),
+    );
+    const [supportWhatsappEnabled, setSupportWhatsappEnabled] = useState(
+        Boolean(initialSettings?.support_whatsapp_enabled),
+    );
+    const [businessLoading, setBusinessLoading] = useState(!hasInitial);
     const [businessSaving, setBusinessSaving] = useState(false);
     const [logoBusy, setLogoBusy] = useState(false);
-    const [found, setFound] = useState(false);
+    const [found, setFound] = useState(Boolean(initialSettings));
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const nextRowIdRef = useRef(Math.max(1, (initialSettings?.support_phones ?? []).length));
 
-    // Business phone: the OTP-verified number from onboarding. Verified numbers
-    // are read-only here; if onboarding was completed without one, it can be
-    // added + verified once (then locked). Single source of truth = businesses.phone.
-    const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
-    const [phoneInput, setPhoneInput] = useState('');
+    const [verifiedPhone, setVerifiedPhone] = useState<string | null>(
+        initialSettings?.phone_verified && initialSettings?.phone ? initialSettings.phone : null,
+    );
+    const [phoneInput, setPhoneInput] = useState(initialSettings?.phone ?? '');
     const [otpSent, setOtpSent] = useState(false);
     const [otpCode, setOtpCode] = useState('');
     const [phoneBusy, setPhoneBusy] = useState(false);
 
     useEffect(() => {
-        if (!orgId || !businessId) return;
+        if (hasInitial || !orgId || !businessId) return;
         let active = true;
         (async () => {
             setBusinessLoading(true);
@@ -52,62 +83,70 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                     setBusinessName(data.name);
                     setLogoUrl(data.logo_url);
                     setJazzcashNumber(data.jazzcash_number ?? '');
-                    setSupportPhones(data.support_phones ?? []);
+                    const rows = toSupportRows(data.support_phones);
+                    setSupportPhones(rows);
+                    nextRowIdRef.current = Math.max(nextRowIdRef.current, rows.length);
                     setSupportWhatsappEnabled(Boolean(data.support_whatsapp_enabled));
-
-                    // A verified phone is locked; an unset/unverified one can be added below.
                     setVerifiedPhone(data.phone_verified && data.phone ? data.phone : null);
                     setPhoneInput(data.phone ?? '');
                 }
             } catch (err) {
                 console.error(err);
+            } finally {
+                if (active) setBusinessLoading(false);
             }
-            if (active) setBusinessLoading(false);
         })();
         return () => { active = false; };
-    }, [orgId, businessId]);
+    }, [hasInitial, orgId, businessId]);
 
-    // "Complete" means it normalises to E.164 — a half-typed number must not
-    // unlock the WhatsApp question.
-    const hasValidSupportNumber = supportPhones.some((p) => Boolean(normalizePhone(p)));
+    const hasValidSupportNumber = supportPhones.some((r) => Boolean(normalizePhone(r.value)));
 
-    // `support_whatsapp_enabled` claims "you can also WhatsApp these numbers",
-    // which is nonsense with no number behind it — and the agent reads that flag
-    // to decide whether to say "call or WhatsApp". Drop it the moment the last
-    // valid number goes away.
     useEffect(() => {
         if (!hasValidSupportNumber && supportWhatsappEnabled) setSupportWhatsappEnabled(false);
     }, [hasValidSupportNumber, supportWhatsappEnabled]);
 
     const handleSaveBusiness = async () => {
         if (!found) { toast.error('No business found for this organization.'); return; }
-        // At least one reachable human is required: without it the agent can only
-        // tell a stuck customer "we'll get back to you", with no way to follow up.
         if (!hasValidSupportNumber) {
             toast.error('Add at least one support number — customers need a way to reach a human.');
             return;
         }
         setBusinessSaving(true);
         try {
-            await updateBusinessSettings(orgId, businessId, jazzcashNumber, supportPhones, supportWhatsappEnabled);
+            await updateBusinessSettings(
+                orgId,
+                businessId,
+                jazzcashNumber,
+                supportPhones.map((r) => r.value),
+                supportWhatsappEnabled,
+            );
             toast.success('Settings saved.');
         } catch (error) {
             toast.error(
                 error instanceof Error ? error.message : 'Failed to save settings. Please try again.'
             );
+        } finally {
+            setBusinessSaving(false);
         }
-        setBusinessSaving(false);
     };
 
     const sendPhoneOtp = async () => {
         const e164 = normalizePhone(phoneInput);
         if (!e164) { toast.error('Enter a valid phone number, e.g. +92 300 1234567.'); return; }
         setPhoneBusy(true);
-        const { ok, message } = await startBusinessPhoneVerification(e164);
-        setPhoneBusy(false);
-        if (!ok) { toast.error(message ?? 'Could not send the verification code.'); return; }
-        setOtpSent(true);
-        toast.success(`We sent a 6-digit code to ${e164}.`);
+        try {
+            const { ok, message } = await startBusinessPhoneVerification(e164);
+            if (!ok) {
+                toast.error(message ?? 'Could not send the verification code.');
+                return;
+            }
+            setOtpSent(true);
+            toast.success(`We sent a 6-digit code to ${e164}.`);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Could not send the verification code.');
+        } finally {
+            setPhoneBusy(false);
+        }
     };
 
     const verifyBusinessPhone = async () => {
@@ -156,13 +195,15 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
             if (error) throw new Error(error.message);
 
             setLogoUrl(await updateBusinessLogo(orgId, businessId));
+            await refreshOrganizations();
             toast.success('Logo updated.');
         } catch (error) {
             toast.error(
                 error instanceof Error ? error.message : 'Failed to upload the logo. Please try again.'
             );
+        } finally {
+            setLogoBusy(false);
         }
-        setLogoBusy(false);
     };
 
     const handleRemoveLogo = async () => {
@@ -170,13 +211,15 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
         try {
             await removeBusinessLogo(orgId, businessId);
             setLogoUrl(null);
+            await refreshOrganizations();
             toast.success('Logo removed.');
         } catch (error) {
             toast.error(
                 error instanceof Error ? error.message : 'Failed to remove the logo. Please try again.'
             );
+        } finally {
+            setLogoBusy(false);
         }
-        setLogoBusy(false);
     };
 
     // Until the fetch lands, every field would render at its initial empty value —
@@ -349,17 +392,17 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                             asks for help.
                         </p>
                         <div className="space-y-2" data-testid="support-numbers">
-                            {(supportPhones.length ? supportPhones : ['']).map((value, i) => (
-                                <div key={i} className="flex items-center gap-2">
+                            {supportPhones.map((row) => (
+                                <div key={row.id} className="flex items-center gap-2">
                                     <div className="flex-1">
                                         <PhoneNumberInput
-                                            value={value}
+                                            value={row.value}
                                             onChange={(next) =>
-                                                setSupportPhones((prev) => {
-                                                    const base = prev.length ? [...prev] : [''];
-                                                    base[i] = next ?? '';
-                                                    return base;
-                                                })
+                                                setSupportPhones((prev) =>
+                                                    prev.map((item) =>
+                                                        item.id === row.id ? { ...item, value: next ?? '' } : item,
+                                                    ),
+                                                )
                                             }
                                             disabled={businessLoading || businessSaving}
                                         />
@@ -370,9 +413,12 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                                         size="icon"
                                         onClick={() =>
                                             setSupportPhones((prev) => {
-                                                const base = prev.length ? [...prev] : [''];
-                                                base.splice(i, 1);
-                                                return base;
+                                                if (prev.length <= 1) {
+                                                    return prev.map((item) =>
+                                                        item.id === row.id ? { ...item, value: '' } : item,
+                                                    );
+                                                }
+                                                return prev.filter((item) => item.id !== row.id);
                                             })
                                         }
                                         disabled={businessLoading || businessSaving}
@@ -389,16 +435,16 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => setSupportPhones((prev) => [...prev, ''])}
+                                onClick={() => {
+                                    const id = `support-${nextRowIdRef.current++}`;
+                                    setSupportPhones((prev) => [...prev, { id, value: '' }]);
+                                }}
                                 disabled={businessLoading || businessSaving}
                             >
                                 <Plus className="mr-2 h-4 w-4" /> Add another number
                             </Button>
                         )}
 
-                        {/* Stage 3 — only once a number is actually complete. Asking
-                            "is it on WhatsApp?" before there is a number to answer for
-                            is a question with no subject. */}
                         {hasValidSupportNumber && (
                             <div className="flex items-center gap-2 pt-2">
                                 <Switch
@@ -408,7 +454,7 @@ export function BusinessSettings({ orgId, businessId }: { orgId: string; busines
                                     disabled={businessLoading || businessSaving}
                                 />
                                 <Label htmlFor="support-whatsapp">
-                                    {supportPhones.filter((p) => normalizePhone(p)).length > 1
+                                    {supportPhones.filter((r) => normalizePhone(r.value)).length > 1
                                         ? 'These numbers are reachable on WhatsApp too'
                                         : 'This number is reachable on WhatsApp too'}
                                 </Label>

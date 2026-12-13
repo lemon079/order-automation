@@ -10,9 +10,11 @@ import {
     Package,
     Phone,
     ChevronRight,
-    X
+    X,
+    AlertCircle,
+    RefreshCw,
 } from 'lucide-react';
-import { useOrders } from '@repo/shared';
+import { useOrders, formatDateTime, PhoneNumber } from '@repo/shared';
 import type { Order } from '@repo/shared';
 import { format } from 'date-fns';
 import { cn } from '@repo/ui/lib/utils';
@@ -28,7 +30,11 @@ export default function OrdersPage() {
     const businessId = params?.businessId as string;
     const [date, setDate] = useState<Date | undefined>(undefined);
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-    const { data, isLoading } = useOrders({ orgId, date: date?.toISOString() });
+    const { data, isLoading, isError, refetch } = useOrders({
+        orgId,
+        businessId,
+        date: date ? format(date, 'yyyy-MM-dd') : undefined,
+    });
     const orders = data?.orders ?? [];
 
     const getStatusConfig = (status: string) =>
@@ -85,7 +91,25 @@ export default function OrdersPage() {
                 </div>
             </div>
 
-            {orders.length === 0 ? (
+            {isError ? (
+                <Card className="border-destructive/40 bg-destructive/5">
+                    <CardContent className="flex flex-col items-center justify-center py-12 text-center space-y-4">
+                        <div className="bg-destructive/10 p-3 rounded-full">
+                            <AlertCircle className="size-7 text-destructive" />
+                        </div>
+                        <div className="space-y-1 max-w-sm">
+                            <h3 className="text-lg font-semibold">Failed to load orders</h3>
+                            <p className="text-muted-foreground text-sm">
+                                We couldn&apos;t fetch your orders right now. Check your connection and try again.
+                            </p>
+                        </div>
+                        <Button variant="outline" onClick={() => void refetch()}>
+                            <RefreshCw className="size-4 mr-2" />
+                            Retry
+                        </Button>
+                    </CardContent>
+                </Card>
+            ) : orders.length === 0 ? (
                 <EmptyState orgId={orgId} businessId={businessId} />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -93,14 +117,21 @@ export default function OrdersPage() {
                         const status = getStatusConfig(order.status);
 
                         return (
-                            <div 
-                                key={order.id} 
+                            <div
+                                key={order.id}
+                                role="button"
+                                tabIndex={0}
                                 onClick={() => setSelectedOrder(order)}
-                                className="cursor-pointer"
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setSelectedOrder(order);
+                                    }
+                                }}
+                                className="cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 <Card className="group hover:shadow-md transition-all duration-200 border-muted/60 hover:border-primary/20 h-full flex flex-col">
                                     <CardContent className="p-0 flex-1 flex flex-col">
-                                        {/* Top Section: Status & Info */}
                                         <div className="p-5 flex-1 space-y-4">
                                             <div className="flex items-start justify-between">
                                                 <div className="flex items-center gap-3">
@@ -113,7 +144,7 @@ export default function OrdersPage() {
                                                         </div>
                                                         <div className="flex items-center text-muted-foreground text-sm gap-2">
                                                             <Phone className="size-3" />
-                                                            {order.customer_phone}
+                                                            <PhoneNumber value={order.customer_phone} />
                                                         </div>
                                                     </div>
                                                 </div>
@@ -135,12 +166,11 @@ export default function OrdersPage() {
                                             </div>
                                         </div>
 
-                                        {/* Bottom Section: Metadata */}
                                         <div className="bg-muted/15 border-t p-4 flex justify-between items-center text-muted-foreground text-sm mt-auto">
                                             <div className="flex gap-4">
                                                 <div className="flex items-center gap-1.5">
                                                     <CalendarIcon className="size-4 opacity-70" />
-                                                    {format(new Date(order.created_at), 'MMM d, h:mm a')}
+                                                    {formatDateTime(order.created_at)}
                                                 </div>
                                                 <div className="flex items-center gap-1.5">
                                                     <Package className="size-4 opacity-70" />
@@ -157,10 +187,10 @@ export default function OrdersPage() {
                 </div>
             )}
 
-            <OrderDetailsModal 
-                order={selectedOrder} 
-                open={!!selectedOrder} 
-                onOpenChange={(open) => !open && setSelectedOrder(null)} 
+            <OrderDetailsModal
+                order={selectedOrder}
+                open={!!selectedOrder}
+                onOpenChange={(open) => !open && setSelectedOrder(null)}
             />
         </div>
     );
@@ -169,41 +199,39 @@ export default function OrdersPage() {
 function OrdersSkeleton() {
     return (
         <div className="max-w-5xl mx-auto space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div className="space-y-2">
                     <Skeleton className="h-8 w-32" />
-                    <Skeleton className="h-4 w-48" />
+                    <Skeleton className="h-4 w-56" />
                 </div>
-                <Skeleton className="h-10 w-32" />
+                <div className="flex items-center gap-3">
+                    <Skeleton className="h-10 w-36" />
+                    <Skeleton className="h-10 w-32" />
+                </div>
             </div>
-            <div className="space-y-4">
-                {[1, 2, 3].map((i) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[1, 2, 3, 4].map((i) => (
                     <Card key={i} className="overflow-hidden border-muted/60">
-                        <CardContent className="p-0">
-                            <div className="flex flex-col md:flex-row h-48 md:h-40">
-                                <div className="p-5 flex-1 space-y-4">
-                                    <div className="flex justify-between">
-                                        <div className="flex gap-3">
-                                            <Skeleton className="size-10 rounded-full" />
-                                            <div className="space-y-2">
-                                                <Skeleton className="h-5 w-40" />
-                                                <Skeleton className="h-4 w-24" />
-                                            </div>
+                        <CardContent className="p-0 flex flex-col">
+                            <div className="p-5 space-y-4">
+                                <div className="flex items-start justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Skeleton className="size-10 rounded-full shrink-0" />
+                                        <div className="space-y-2">
+                                            <Skeleton className="h-5 w-36" />
+                                            <Skeleton className="h-4 w-28" />
                                         </div>
-                                        <Skeleton className="h-6 w-24 rounded-full" />
                                     </div>
-                                    <div className="grid md:grid-cols-2 gap-3">
-                                        <Skeleton className="h-16 rounded-lg" />
-                                        <Skeleton className="h-16 rounded-lg" />
-                                    </div>
+                                    <Skeleton className="h-6 w-24 rounded-full" />
                                 </div>
-                                <div className="md:w-64 bg-muted/15 border-t md:border-t-0 md:border-l p-5">
-                                    <div className="space-y-3">
-                                        <Skeleton className="h-4 w-3/4" />
-                                        <Skeleton className="h-4 w-1/2" />
-                                        <Skeleton className="h-4 w-1/2" />
-                                    </div>
+                                <Skeleton className="h-16 w-full rounded-lg" />
+                            </div>
+                            <div className="bg-muted/15 border-t p-4 flex justify-between items-center">
+                                <div className="flex gap-4">
+                                    <Skeleton className="h-4 w-32" />
+                                    <Skeleton className="h-4 w-16" />
                                 </div>
+                                <Skeleton className="size-4" />
                             </div>
                         </CardContent>
                     </Card>

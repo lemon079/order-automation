@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { requireOrgMembership } from '@/lib/auth/org-access';
+import { getUserOrganizations } from '@/app/actions/organizations';
 import OrgLayoutClient from './org-layout-client';
 
 export default async function OrgLayout({
@@ -19,5 +20,7 @@ export default async function OrgLayout({
         notFound();
     }
 
-    return <OrgLayoutClient>{children}</OrgLayoutClient>;
+    const initialOrgs = await getUserOrganizations();
+
+    return <OrgLayoutClient initialOrgs={initialOrgs}>{children}</OrgLayoutClient>;
 }

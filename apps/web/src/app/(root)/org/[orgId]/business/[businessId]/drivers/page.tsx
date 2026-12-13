@@ -6,8 +6,8 @@ interface DriversPageProps {
 }
 
 export default async function DriversPage({ params }: DriversPageProps) {
-  const { orgId } = await params;
-  const drivers = await getDriversForOrg(orgId);
+  const { orgId, businessId } = await params;
+  const drivers = await getDriversForOrg(orgId, businessId);
 
-  return <DriversClient initialDrivers={drivers} orgId={orgId} />;
+  return <DriversClient initialDrivers={drivers} orgId={orgId} businessId={businessId} />;
 }

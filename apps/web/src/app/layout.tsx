@@ -10,23 +10,14 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Order Automation Admin',
     description: 'Manage and automate your order workflows effortlessly.',
-    url: 'https://admin.yourdomain.com',
     siteName: 'Order Automation',
-    images: [
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-      },
-    ],
     locale: 'en_US',
     type: 'website',
   },
   twitter: {
-    card: 'summary_large_image',
+    card: 'summary',
     title: 'Order Automation Admin',
     description: 'Manage and automate your order workflows effortlessly.',
-    creator: '@yourhandle',
   },
 };
 

@@ -142,7 +142,13 @@ export function DataTable<TData, TValue>({
       </div>
       <div className="flex items-center justify-between">
         <div className="text-sm text-muted-foreground">
-            Showing {table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1} to {Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, table.getFilteredRowModel().rows.length)} of {table.getFilteredRowModel().rows.length} products
+          {(() => {
+            const total = table.getFilteredRowModel().rows.length;
+            const { pageIndex, pageSize } = table.getState().pagination;
+            const start = total === 0 ? 0 : pageIndex * pageSize + 1;
+            const end = Math.min((pageIndex + 1) * pageSize, total);
+            return `Showing ${start} to ${end} of ${total} products`;
+          })()}
         </div>
         <div className="flex items-center space-x-2">
             <Button

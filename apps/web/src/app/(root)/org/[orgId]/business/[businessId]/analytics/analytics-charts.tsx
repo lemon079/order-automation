@@ -4,8 +4,19 @@ import {
   ResponsiveContainer, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, Cell,
 } from "recharts";
-import { formatDate } from "@repo/shared";
+import { APP_TIME_ZONE, formatDate } from "@repo/shared";
 import type { AnalyticsPayload } from "@/app/actions/analytics";
+
+const shortDayFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: APP_TIME_ZONE,
+});
+
+function formatShortDay(value: string): string {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : shortDayFormatter.format(d);
+}
 
 /**
  * The only genuinely client-side pieces of the analytics page.
@@ -93,7 +104,7 @@ export function DailyOrdersChart({
           tickLine={false}
           axisLine={false}
           minTickGap={28}
-          tickFormatter={(d) => formatDate(d).slice(0, 6)}
+          tickFormatter={formatShortDay}
         />
         <YAxis allowDecimals={false} className="text-xs" tickLine={false} axisLine={false} width={28} />
         <RTooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(d) => formatDate(d as string)} />

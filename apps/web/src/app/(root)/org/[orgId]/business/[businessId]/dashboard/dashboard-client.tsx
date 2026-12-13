@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createBrowserClient,
@@ -16,7 +16,6 @@ import {
   getLocationTrust,
   describeLocationSource,
   PhoneNumber,
-  formatDateTime,
   formatRelativeTime,
   formatTimelineTime,
 } from "@repo/shared";
@@ -61,28 +60,39 @@ import { formatPKR } from "@/lib/format";
 import { getBusiness, getOrderAssignments } from "@/app/actions/dashboard";
 import { BusinessLogo } from "@/components/business-logo";
 
-/**
- * Status label + colour for the detail panel. Uses the same config as the
- * /orders list so a status does not render with one colour and wording on the
- * board and another on the list.
- */
-/**
- * The single forward step offered by the detail panel for each status. Every
- * non-terminal status needs an entry — `confirmed` and `picked_up` are now
- * reachable on the board, and without a mapping the primary button rendered
- * enabled but did nothing when clicked.
- */
+type BoardColumn = "pending" | "assigned" | "in_transit" | "delivered";
+
+const COLUMN_FOR_STATUS: Record<string, BoardColumn> = {
+  pending: "pending",
+  confirmed: "pending",
+  needs_attention: "pending",
+  assigned: "assigned",
+  picked_up: "in_transit",
+  in_transit: "in_transit",
+  delivered: "delivered",
+};
+
+const COLUMN_ACCENT: Record<BoardColumn, string> = {
+  pending: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+  assigned: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
+  in_transit: "bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300",
+  delivered: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
+};
+
+const COLUMN_BORDER: Record<BoardColumn, string> = {
+  pending: "border-l-amber-500",
+  assigned: "border-l-blue-500",
+  in_transit: "border-l-purple-500",
+  delivered: "border-l-emerald-500",
+};
+
 const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
-  pending: "assigned",
-  confirmed: "assigned",
   assigned: "in_transit",
   picked_up: "delivered",
   in_transit: "delivered",
 };
 
 const NEXT_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
-  pending: "Confirm Driver Assignment",
-  confirmed: "Confirm Driver Assignment",
   assigned: "Mark In Transit",
   picked_up: "Mark Delivered",
   in_transit: "Mark Delivered",
@@ -100,7 +110,6 @@ function statusConfig(status: string) {
 interface DashboardClientProps {
   orgId: string;
   businessId: string;
-  userEmail: string;
 }
 
 interface Driver {
@@ -118,7 +127,7 @@ interface AssignmentRecord {
   drivers?: { name: string } | null;
 }
 
-export default function DashboardClient({ orgId, businessId, userEmail }: DashboardClientProps) {
+export default function DashboardClient({ orgId, businessId }: DashboardClientProps) {
   const supabase = createBrowserClient();
   const queryClient = useQueryClient();
 
@@ -126,17 +135,14 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   const [connectionStatus, setConnectionStatus] = useState<string>("CONNECTING");
 
   const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [, setTick] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 60000);
+    const interval = setInterval(() => setTick((t) => t + 1), 60000);
     return () => clearInterval(interval);
   }, []);
 
-  // businessId now comes from the route. It used to be re-derived as "the org's
-  // first business", so on /org/X/business/Y/dashboard the board silently showed
-  // business X-first's data instead of Y's.
   const { data: businessData } = useQuery({
     queryKey: ["business", orgId, businessId],
     queryFn: () => getBusiness(orgId, businessId),
@@ -144,15 +150,14 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   const businessName = businessData?.name ?? null;
   const businessLogoUrl = businessData?.logo_url ?? null;
 
-  // Fetch orders
-  const { data: ordersData, isLoading: ordersLoading, refetch: refetchOrders } = useOrders({ orgId });
+  const { data: ordersData, isLoading: ordersLoading, refetch: refetchOrders } = useOrders({
+    orgId,
+    businessId,
+  });
 
-  // Fetch drivers
   const { data: driversData, isLoading: driversLoading, refetch: refetchDrivers } = useQuery({
     queryKey: ["drivers", orgId, businessId],
     queryFn: async () => {
-      // Scope to the business in the URL — without it the API falls back to the
-      // org's first business, which is the wrong tenant once there are two.
       const res = await apiClient.get<{ drivers: Driver[] }>(
         `/api/drivers?orgId=${orgId}&businessId=${businessId}`
       );
@@ -164,9 +169,6 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   const drivers = driversData?.drivers || [];
   const updateOrder = useUpdateOrder();
 
-  // Manual refresh. The refetches often resolve from cache instantly, so we
-  // hold the spinner for a short minimum and confirm with a toast — otherwise
-  // clicking Refresh feels like nothing happened.
   const handleRefresh = async () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
@@ -183,7 +185,6 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
     }
   };
 
-  // Fetch assignment timeline log for selected order
   const { data: assignments = [], refetch: refetchAssignments } = useQuery({
     queryKey: ["assignments", selectedOrderId],
     queryFn: async () => {
@@ -194,14 +195,12 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
     enabled: !!selectedOrderId,
   });
 
-  // Held in a ref so selecting an order does not tear down and rebuild the
-  // Realtime channel — resubscribing drops events that arrive mid-handshake.
+  // Held in refs so selecting an order does not rebuild the Realtime channel.
   const selectedOrderRef = useRef(selectedOrderId);
   selectedOrderRef.current = selectedOrderId;
   const refetchAssignmentsRef = useRef(refetchAssignments);
   refetchAssignmentsRef.current = refetchAssignments;
 
-  // Set up Supabase Realtime subscription
   useEffect(() => {
     setConnectionStatus("CONNECTING");
 
@@ -216,10 +215,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
           filter: `business_id=eq.${businessId}`,
         },
         (payload) => {
-          console.log("Realtime order payload:", payload);
           queryClient.invalidateQueries({ queryKey: queryKeys.orders.lists() });
           const currentId = selectedOrderRef.current;
-          if (currentId) {
+          const newId = (payload.new as { id?: string } | null)?.id;
+          const oldId = (payload.old as { id?: string } | null)?.id;
+          if (currentId && (newId === currentId || oldId === currentId)) {
             queryClient.invalidateQueries({ queryKey: queryKeys.orders.detail(currentId) });
             refetchAssignmentsRef.current();
           }
@@ -233,13 +233,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
           table: "drivers",
           filter: `business_id=eq.${businessId}`,
         },
-        (payload) => {
-          console.log("Realtime driver payload:", payload);
-          queryClient.invalidateQueries({ queryKey: ["drivers", orgId] });
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["drivers", orgId, businessId] });
         }
       )
       .subscribe((status) => {
-        console.log("Realtime subscription status:", status);
         setConnectionStatus(status);
       });
 
@@ -248,34 +246,23 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
     };
   }, [orgId, businessId, queryClient, supabase]);
 
-  // The board has four columns but the DB allows seven statuses, so every
-  // status must map to a column or the order silently disappears from the
-  // primary operational screen. `confirmed` and `picked_up` are legal values
-  // with no column of their own; they are folded into the column that reflects
-  // the same real-world stage.
-  //
-  // `cancelled` is deliberately not on the board — it is not actionable work —
-  // and remains visible on the /orders list, which renders a Cancelled badge.
-  const COLUMN_FOR_STATUS: Record<string, string> = {
-    pending: "pending",
-    confirmed: "pending",
-    needs_attention: "pending",
-    assigned: "assigned",
-    picked_up: "in_transit",
-    in_transit: "in_transit",
-    delivered: "delivered",
-  };
-
-  const activeOrders = (ordersData?.orders || []).filter(
-    (order: Order) =>
-      order.business_id === businessId && order.status in COLUMN_FOR_STATUS
-  );
-
-  const getOrdersByStatus = (column: string) => {
-    return activeOrders.filter(
-      (order: Order) => COLUMN_FOR_STATUS[order.status] === column
-    );
-  };
+  const { activeOrders, ordersByColumn } = useMemo(() => {
+    const grouped: Record<BoardColumn, Order[]> = {
+      pending: [],
+      assigned: [],
+      in_transit: [],
+      delivered: [],
+    };
+    const active: Order[] = [];
+    for (const order of ordersData?.orders ?? []) {
+      if (order.business_id !== businessId) continue;
+      const col = COLUMN_FOR_STATUS[order.status];
+      if (!col) continue;
+      active.push(order);
+      grouped[col].push(order);
+    }
+    return { activeOrders: active, ordersByColumn: grouped };
+  }, [ordersData?.orders, businessId]);
 
   const selectedOrder = activeOrders.find((order: Order) => order.id === selectedOrderId);
 
@@ -283,7 +270,6 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
     selectedOrder?.status === "delivered" || selectedOrder?.status === "cancelled";
   const nextStatus = selectedOrder ? NEXT_STATUS[selectedOrder.status] : undefined;
 
-  // Reassignment handler
   const handleAssignDriver = async (orderId: string, driverId: string) => {
     try {
       setProcessingOrderId(orderId);
@@ -303,38 +289,36 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
         refetchAssignments();
       }
     } catch (err) {
-      console.error("Failed to assign driver:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to assign driver.");
     } finally {
       setProcessingOrderId(null);
     }
   };
 
-  // Status transition handler
   const handleTransitionStatus = async (
     orderId: string,
     currentStatus: OrderStatus,
-    nextStatus: OrderStatus,
+    targetStatus: OrderStatus,
   ) => {
-    if (!canTransitionTo(currentStatus, nextStatus)) return;
+    if (!canTransitionTo(currentStatus, targetStatus)) return;
     try {
       setProcessingOrderId(orderId);
       await updateOrder.mutateAsync({
         id: orderId,
         data: {
-          status: nextStatus,
+          status: targetStatus,
         },
       });
       if (selectedOrderId === orderId) {
         refetchAssignments();
       }
     } catch (err) {
-      console.error("Failed to update status:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to update order status.");
     } finally {
       setProcessingOrderId(null);
     }
   };
 
-  // Cancel order handler
   const handleCancelOrder = async (orderId: string) => {
     try {
       setProcessingOrderId(orderId);
@@ -348,7 +332,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
         setSelectedOrderId(null);
       }
     } catch (err) {
-      console.error("Failed to cancel order:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to cancel order.");
     } finally {
       setProcessingOrderId(null);
     }
@@ -420,9 +404,7 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
         </div>
       )}
 
-      {/* Main Grid Layout */}
       <div className="grid grid-cols-1 gap-6">
-        {/* Kanban Board columns (occupies full width) */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {ordersLoading ? (
             <div className="col-span-1 md:col-span-2 lg:col-span-4 flex items-center justify-center h-[calc(100vh-280px)] min-h-[500px] border rounded-xl bg-muted/10">
@@ -433,15 +415,14 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
             </div>
           ) : (
             <>
-              {/* Pending Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
                   <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     Pending
                   </span>
                   <span className="flex items-center gap-2">
-                    <Badge variant="secondary" className={COLUMN_ACCENT["pending"]}>
-                      {getOrdersByStatus("pending").length}
+                    <Badge variant="secondary" className={COLUMN_ACCENT.pending}>
+                      {ordersByColumn.pending.length}
                     </Badge>
                   </span>
                 </div>
@@ -449,12 +430,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                   className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
                   style={{ ["--kanban-sb" as string]: "#f59e0b" }}
                 >
-                  {getOrdersByStatus("pending").map((order) => (
+                  {ordersByColumn.pending.map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}
                       drivers={drivers}
-                      now={now}
                       isProcessing={processingOrderId === order.id}
                       onClick={() => setSelectedOrderId(order.id)}
                       onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
@@ -464,15 +444,14 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                 </div>
               </div>
 
-              {/* Assigned Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
                   <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     Assigned
                   </span>
                   <span className="flex items-center gap-2">
-                    <Badge variant="secondary" className={COLUMN_ACCENT["assigned"]}>
-                      {getOrdersByStatus("assigned").length}
+                    <Badge variant="secondary" className={COLUMN_ACCENT.assigned}>
+                      {ordersByColumn.assigned.length}
                     </Badge>
                   </span>
                 </div>
@@ -480,31 +459,29 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                   className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
                   style={{ ["--kanban-sb" as string]: "#3b82f6" }}
                 >
-                  {getOrdersByStatus("assigned").map((order) => (
+                  {ordersByColumn.assigned.map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}
                       drivers={drivers}
-                      now={now}
                       isProcessing={processingOrderId === order.id}
                       onClick={() => setSelectedOrderId(order.id)}
                       onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
-                      onNextStatus={() => handleTransitionStatus(order.id, "assigned", "in_transit")}
+                      onNextStatus={() => handleTransitionStatus(order.id, order.status, "in_transit")}
                       onCancel={() => handleCancelOrder(order.id)}
                     />
                   ))}
                 </div>
               </div>
 
-              {/* In Transit Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
                   <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     In Transit
                   </span>
                   <span className="flex items-center gap-2">
-                    <Badge variant="secondary" className={COLUMN_ACCENT["in_transit"]}>
-                      {getOrdersByStatus("in_transit").length}
+                    <Badge variant="secondary" className={COLUMN_ACCENT.in_transit}>
+                      {ordersByColumn.in_transit.length}
                     </Badge>
                   </span>
                 </div>
@@ -512,31 +489,29 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                   className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
                   style={{ ["--kanban-sb" as string]: "#a855f7" }}
                 >
-                  {getOrdersByStatus("in_transit").map((order) => (
+                  {ordersByColumn.in_transit.map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}
                       drivers={drivers}
-                      now={now}
                       isProcessing={processingOrderId === order.id}
                       onClick={() => setSelectedOrderId(order.id)}
                       onAssignDriver={(driverId) => handleAssignDriver(order.id, driverId)}
-                      onNextStatus={() => handleTransitionStatus(order.id, "in_transit", "delivered")}
+                      onNextStatus={() => handleTransitionStatus(order.id, order.status, "delivered")}
                       onCancel={() => handleCancelOrder(order.id)}
                     />
                   ))}
                 </div>
               </div>
 
-              {/* Delivered Column */}
               <div className="flex flex-col bg-muted/30 p-3 rounded-xl border h-[calc(100vh-280px)] min-h-[500px]">
                 <div className="flex items-center justify-between mb-4 px-2">
                   <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                     Delivered
                   </span>
                   <span className="flex items-center gap-2">
-                    <Badge variant="secondary" className={COLUMN_ACCENT["delivered"]}>
-                      {getOrdersByStatus("delivered").length}
+                    <Badge variant="secondary" className={COLUMN_ACCENT.delivered}>
+                      {ordersByColumn.delivered.length}
                     </Badge>
                   </span>
                 </div>
@@ -544,12 +519,11 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                   className="flex-1 overflow-y-auto space-y-3 pr-1 kanban-scroll"
                   style={{ ["--kanban-sb" as string]: "#10b981" }}
                 >
-                  {getOrdersByStatus("delivered").map((order) => (
+                  {ordersByColumn.delivered.map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}
                       drivers={drivers}
-                      now={now}
                       isProcessing={processingOrderId === order.id}
                       onClick={() => setSelectedOrderId(order.id)}
                     />
@@ -559,20 +533,13 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
             </>
           )}
         </div>
-
       </div>
 
-
-      {/* Details Slide-In Drawer */}
-      <Sheet open={!!selectedOrderId} onOpenChange={(open) => !open && setSelectedOrderId(null)}>
+      <Sheet open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrderId(null)}>
         <SheetContent className="sm:max-w-lg overflow-y-auto">
           {selectedOrder && (
-            // SheetContent has no horizontal padding of its own, so the body
-            // must supply it — otherwise every section sits flush against the
-            // panel edges while the header (which has p-4) is inset.
             <div className="space-y-6 px-5 pb-6">
               <SheetHeader className="px-0 pt-4 pb-0">
-                {/* pr-10 keeps the badges clear of the absolutely-positioned close button */}
                 <div className="flex flex-wrap items-center gap-2 pr-10">
                   <Badge variant="outline" className="text-xs font-semibold px-2 py-0.5">
                     Order #{selectedOrder.order_number}
@@ -593,7 +560,6 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
 
               <Separator />
 
-              {/* Customer details */}
               <div className="space-y-3">
                 <h3 className="font-bold text-foreground text-sm flex items-center gap-2">
                   <User className="h-4 w-4 text-indigo-500" />
@@ -608,13 +574,14 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                   </div>
                   <div className="flex items-center justify-between gap-4 text-sm">
                     <span className="text-muted-foreground shrink-0">Phone</span>
-                    <a
-                      href={`tel:${selectedOrder.customer_phone}`}
-                      className="font-medium text-indigo-600 hover:underline inline-flex items-center gap-1.5 min-w-0"
-                    >
+                    <span className="font-medium text-indigo-600 inline-flex items-center gap-1.5 min-w-0">
                       <Phone className="h-3 w-3 shrink-0" />
-                      <span className="truncate"><PhoneNumber value={selectedOrder.customer_phone} /></span>
-                    </a>
+                      <PhoneNumber
+                        value={selectedOrder.customer_phone}
+                        link
+                        className="truncate hover:underline"
+                      />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -763,30 +730,72 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
                 </div>
               </div>
 
-              {/* Transition UI */}
               {!isTerminal && (
                 <div className="bg-muted/30 p-4 rounded-xl border flex flex-col sm:flex-row gap-2">
-                  {nextStatus && (
+                  {canTransitionTo(selectedOrder.status, "assigned") ? (
+                    drivers.length === 0 ? (
+                      <Button
+                        className="flex-1"
+                        disabled
+                        title="This business has no drivers yet"
+                      >
+                        No drivers to assign
+                      </Button>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            className="flex-1"
+                            disabled={processingOrderId === selectedOrder.id}
+                          >
+                            {processingOrderId === selectedOrder.id
+                              ? "Processing..."
+                              : selectedOrder.status === "needs_attention"
+                                ? "Assign Manually"
+                                : "Assign Driver"}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="max-h-[220px] overflow-y-auto">
+                          {drivers.map((driver) => (
+                            <DropdownMenuItem
+                              key={driver.id}
+                              onClick={() => handleAssignDriver(selectedOrder.id, driver.id)}
+                            >
+                              {driver.name} ({driver.active_order_count} active)
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )
+                  ) : (
+                    nextStatus && canTransitionTo(selectedOrder.status, nextStatus) && (
+                      <Button
+                        className="flex-1"
+                        disabled={processingOrderId === selectedOrder.id}
+                        onClick={() =>
+                          handleTransitionStatus(
+                            selectedOrder.id,
+                            selectedOrder.status,
+                            nextStatus
+                          )
+                        }
+                      >
+                        {processingOrderId === selectedOrder.id
+                          ? "Processing..."
+                          : NEXT_STATUS_LABEL[selectedOrder.status] ?? "Advance Order"}
+                      </Button>
+                    )
+                  )}
+                  {canTransitionTo(selectedOrder.status, "cancelled") && (
                     <Button
-                      className="flex-1"
-                      onClick={() =>
-                        handleTransitionStatus(
-                          selectedOrder.id,
-                          selectedOrder.status,
-                          nextStatus
-                        )
-                      }
+                      variant="outline"
+                      className="sm:flex-none border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                      disabled={processingOrderId === selectedOrder.id}
+                      onClick={() => handleCancelOrder(selectedOrder.id)}
                     >
-                      {NEXT_STATUS_LABEL[selectedOrder.status] ?? "Advance Order"}
+                      Cancel Order
                     </Button>
                   )}
-                  <Button
-                    variant="outline"
-                    className="sm:flex-none border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    onClick={() => handleCancelOrder(selectedOrder.id)}
-                  >
-                    Cancel Order
-                  </Button>
                 </div>
               )}
 
@@ -861,20 +870,6 @@ export default function DashboardClient({ orgId, businessId, userEmail }: Dashbo
   );
 }
 
-/**
- * Board-only column accents. Deliberately NOT `getStatusColorClasses` — that
- * helper is shared with the /orders list (where `assigned` and `in_transit`
- * both render purple), and the board needs one distinct colour per column so
- * the four headers read apart at a glance. Cards carry no status badge; the
- * column itself communicates status.
- */
-const COLUMN_ACCENT: Record<string, string> = {
-  pending: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300",
-  assigned: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
-  in_transit: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
-  delivered: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
-};
-
 /** "Ali Raza" → "Ali R." — keeps the driver chip to one line on a narrow card. */
 function shortDriverName(name: string | null | undefined): string {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -883,11 +878,6 @@ function shortDriverName(name: string | null | undefined): string {
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
-/**
- * Why an order is parked. A driver's report now distinguishes a driver-side
- * problem (re-offered automatically) from an order-side one, which lands here
- * for a human — so the badge has to say which.
- */
 const ESCALATION_LABELS: Record<string, string> = {
   prescription_review: '💊 Prescription Review',
   no_active_drivers: '🚨 No Active Drivers',
@@ -897,11 +887,9 @@ const ESCALATION_LABELS: Record<string, string> = {
   customer_refused: '🚫 Customer Refused',
 };
 
-/* Sub-component: OrderCard */
 interface OrderCardProps {
   order: Order;
   drivers?: Driver[];
-  now: number;
   isProcessing?: boolean;
   onClick: () => void;
   onAssignDriver?: (driverId: string) => void;
@@ -912,17 +900,12 @@ interface OrderCardProps {
 function OrderCard({
   order,
   drivers = [],
-  now,
   isProcessing = false,
   onClick,
   onAssignDriver,
   onNextStatus,
   onCancel,
 }: OrderCardProps) {
-  const getElapsedTime = (dateString: string) => {
-    return formatRelativeTime(dateString);
-  };
-
   const assignedDriver = drivers.find((d) => d.id === order.assigned_driver_id);
 
   const itemsSummary = Array.isArray(order.items)
@@ -933,13 +916,9 @@ function OrderCard({
     (order.items.length > 2 ? ` +${order.items.length - 2}` : "")
     : "";
 
-  // Use the left border for a subtle pop, but apply the background classes as requested
   const statusClasses = getStatusColorClasses(order.status);
-  let borderClass = "border-l-slate-200";
-  if (order.status === "pending") borderClass = "border-l-amber-500";
-  else if (order.status === "assigned") borderClass = "border-l-blue-500";
-  else if (order.status === "in_transit") borderClass = "border-l-purple-500";
-  else if (order.status === "delivered") borderClass = "border-l-emerald-500";
+  const col = COLUMN_FOR_STATUS[order.status];
+  const borderClass = col ? COLUMN_BORDER[col] : "border-l-slate-200";
 
   return (
     <Card
@@ -958,7 +937,7 @@ function OrderCard({
           )}
           <span className="text-[10px] text-muted-foreground font-medium flex items-center gap-1 shrink-0">
             <Clock className="h-3 w-3 shrink-0" />
-            {getElapsedTime(order.created_at)}
+            {formatRelativeTime(order.created_at)}
           </span>
         </div>
       </div>
@@ -1073,7 +1052,7 @@ function OrderCard({
             </Button>
           )}
 
-          {order.status === "in_transit" && onNextStatus && (
+          {(order.status === "in_transit" || order.status === "picked_up") && onNextStatus && (
             <Button size="sm" onClick={onNextStatus} disabled={isProcessing} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-1">
               {isProcessing ? "Processing..." : "Mark Delivered"}
             </Button>
