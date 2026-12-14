@@ -70,6 +70,16 @@ export async function sendMessageToAgent(
   | { success: true; messages: SerializedMessage[] }
   | { success: false; error: string }
 > {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production"
+  ) {
+    return {
+      success: false,
+      error: "Agent Test is disabled in production.",
+    };
+  }
+
   try {
     const trimmedText = text.trim();
     if (trimmedText.length < 1 || trimmedText.length > MAX_MESSAGE_LENGTH) {

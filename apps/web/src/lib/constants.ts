@@ -56,6 +56,8 @@ export const ONBOARDING_STEPS = [
  ] as const;
 
 // ─── Sidebar Navigation ───────────────────────────────────────────────────────
+export const IS_AGENT_TEST_ENABLED = process.env.NODE_ENV !== "production";
+
 export const getNavItems = (orgId: string, businessId: string) => [
   { name: "Dashboard", href: ROUTES.dashboard(orgId, businessId), icon: LayoutDashboard },
   { name: "Orders", href: ROUTES.orders(orgId, businessId), icon: Package },
@@ -63,7 +65,9 @@ export const getNavItems = (orgId: string, businessId: string) => [
   { name: "Support", href: ROUTES.support(orgId, businessId), icon: LifeBuoy },
   { name: "Products", href: ROUTES.products(orgId, businessId), icon: Archive },
   { name: "Analytics", href: ROUTES.analytics(orgId, businessId), icon: BarChart },
-  { name: "Agent Test", href: ROUTES.agentTest(orgId, businessId), icon: Bot },
+  ...(IS_AGENT_TEST_ENABLED
+    ? [{ name: "Agent Test", href: ROUTES.agentTest(orgId, businessId), icon: Bot }]
+    : []),
 ];
 
 export const getSystemNavItems = (orgId: string, businessId: string) => [

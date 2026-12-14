@@ -20,7 +20,15 @@ const MAX_THROTTLE_BUCKETS = 10_000;
  * Counters are namespaced so unrelated actions never share a budget: failing a
  * PIN must not consume a driver's OTP allowance, and vice versa.
  */
-export type ThrottleScope = "pin" | "otp-send" | "otp-check";
+export type ThrottleScope =
+  | "pin"
+  | "otp-send"
+  | "otp-check"
+  | "ip-pin"
+  | "ip-otp-send"
+  | "ip-otp-check"
+  | "agent-order"
+  | "wa-inbound";
 
 const LIMITS: Record<ThrottleScope, number> = {
   // Generous: 10k PIN combinations, but a driver fat-fingering theirs must not
@@ -29,7 +37,29 @@ const LIMITS: Record<ThrottleScope, number> = {
   // Tight: each send costs money and lands as an SMS on someone's phone.
   "otp-send": 3,
   "otp-check": 6,
+  // Per-IP caps stop SMS pumping and cross-account PIN spraying from one host.
+  "ip-pin": 30,
+  "ip-otp-send": 10,
+  "ip-otp-check": 20,
+  // Agent abuse caps per (business, customer) within 15 minutes.
+  "agent-order": 3,
+  "wa-inbound": 25,
 };
+
+// Constant-time dummy bcrypt cost-10 hash for unknown driver logins.
+export const DUMMY_PIN_HASH =
+  "$2a$10$CwTycUXWue0Thq9StjUM0uJ8h7xN1fC6uQ1uL5b7j3Q3n7k6rK5yW";
+
+export function getClientIp(request: NextRequest): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first && first.length <= 64) return first;
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp && realIp.length <= 64) return realIp;
+  return null;
+}
 
 const _attempts = new Map<string, { count: number; first: number }>();
 

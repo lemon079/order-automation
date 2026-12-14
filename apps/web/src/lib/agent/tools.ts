@@ -4,12 +4,15 @@ import type { RunnableConfig } from "@langchain/core/runnables";
 import { z } from "zod";
 import { geocodeAddress, type Json, type LocationSource } from "@repo/shared";
 import { normalizePhone } from "@/lib/phone";
+import { isThrottledShared, recordAttemptShared } from "@/lib/auth/driver-auth";
 import { retrieveKnowledge } from "./knowledge";
 import { getServiceSupabase } from "./supabase-service";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUPPORT_DEDUP_WINDOW_MS = 15 * 60_000;
 const IDEMPOTENCY_BUCKET_MS = 2 * 60_000;
+const MAX_TOTAL_ORDER_UNITS = 100;
+const MAX_CATALOG_TERMS = 6;
 
 function requireBusinessId(config?: RunnableConfig): string | null {
   const raw = config?.configurable?.business_id;
@@ -140,14 +143,17 @@ export const searchCatalogTool = tool(
       return "Error: Missing or invalid business context.";
     }
 
-    const q = query.trim().toLowerCase();
+    const q = query.trim().slice(0, 120).toLowerCase();
     if (!q) {
       return "Error: Please provide a product name or keyword to search.";
     }
 
     try {
       const supabase = getServiceSupabase();
-      const terms = q.split(/[^a-z0-9]+/i).filter((t) => t.length > 1);
+      const terms = q
+        .split(/[^a-z0-9]+/i)
+        .filter((t) => t.length > 1)
+        .slice(0, MAX_CATALOG_TERMS);
       let dbQuery = supabase
         .from("products")
         .select(
@@ -229,6 +235,15 @@ export const createDraftOrderTool = tool(
     if (!customerPhoneE164) {
       return "Error: A valid contact phone number is required before placing the order. Ask the customer for their phone number and try again. No order was created.";
     }
+
+    // Bind customer identity to the verified WhatsApp sender when available so
+    // an attacker cannot spoof another customer's phone or overwrite their record.
+    const verifiedSenderPhone = getConfigurablePhone(config);
+    const canonicalCustomerPhone = verifiedSenderPhone ?? customerPhoneE164;
+    const dropoffContactPhone =
+      verifiedSenderPhone && customerPhoneE164 !== verifiedSenderPhone
+        ? customerPhoneE164
+        : null;
 
     try {
       const supabase = getServiceSupabase();
@@ -352,6 +367,11 @@ export const createDraftOrderTool = tool(
       }
       const mergedItems = Array.from(mergedByProduct.values());
 
+      const totalUnits = mergedItems.reduce((sum, item) => sum + item.quantity, 0);
+      if (totalUnits > MAX_TOTAL_ORDER_UNITS) {
+        return `Error: A single WhatsApp order cannot exceed ${MAX_TOTAL_ORDER_UNITS} total units. Ask the customer to reduce quantities or contact support for bulk orders. No order was created.`;
+      }
+
       const totalAmount = mergedItems.reduce(
         (sum, item) => sum + item.price * item.quantity,
         0,
@@ -370,6 +390,11 @@ export const createDraftOrderTool = tool(
         return `[DRY RUN] Order #0 created successfully (simulated — not saved to database). Total: Rs. ${totalAmount}.${jazzcashNote}${rxNote}`;
       }
 
+      const orderThrottleKey = `${businessId}:${canonicalCustomerPhone}`;
+      if (await isThrottledShared("agent-order", orderThrottleKey)) {
+        return "Error: Too many recent orders from this number. Please wait a few minutes or contact support for additional orders. No order was created.";
+      }
+
       // Upsert customer atomically on (business_id, phone_number).
       const { data: customer, error: custError } = await supabase
         .from("customers")
@@ -377,7 +402,7 @@ export const createDraftOrderTool = tool(
           {
             business_id: businessId,
             name: customer_name,
-            phone_number: customerPhoneE164,
+            phone_number: canonicalCustomerPhone,
           },
           { onConflict: "business_id,phone_number" },
         )
@@ -431,7 +456,7 @@ export const createDraftOrderTool = tool(
       const idempotencyKey = buildOrderIdempotencyKey(
         config,
         businessId,
-        customerPhoneE164,
+        canonicalCustomerPhone,
         delivery_address,
         resolvedPaymentMethod,
         mergedItems,
@@ -458,7 +483,8 @@ export const createDraftOrderTool = tool(
           business_id: businessId,
           customer_id: customer.id,
           customer_name,
-          customer_phone: customerPhoneE164,
+          customer_phone: canonicalCustomerPhone,
+          dropoff_contact_phone: dropoffContactPhone,
           pickup_address: pickupAddress,
           pickup_lat: pickupLat,
           pickup_lng: pickupLng,
@@ -525,6 +551,8 @@ export const createDraftOrderTool = tool(
         return "Error: Unable to create the order right now. Please try again or contact support.";
       }
 
+      await recordAttemptShared("agent-order", orderThrottleKey);
+
       if (!needsPharmacistReview) {
         const { error: cascadeError } = await supabase.rpc("offer_next_driver", {
           p_order_id: order.id,
@@ -558,11 +586,12 @@ export const createDraftOrderTool = tool(
     description:
       "Creates the order in the system. ONLY call this AFTER the customer has explicitly confirmed all details (items, whole-number quantities, prices, address, name, phone). Never call this speculatively.",
     schema: z.object({
-      customer_name: z.string().trim().min(1).describe("The customer's name"),
+      customer_name: z.string().trim().min(1).max(120).describe("The customer's name"),
       customer_phone: z
         .string()
         .trim()
         .min(1)
+        .max(32)
         .describe(
           "The contact phone number the customer gave you for this delivery. Ask for it together with their name — never invent it or pass a placeholder.",
         ),
@@ -570,6 +599,7 @@ export const createDraftOrderTool = tool(
         .string()
         .trim()
         .min(1)
+        .max(400)
         .describe("The delivery address provided by the customer"),
       payment_method: z
         .enum(["cod", "jazzcash"])
@@ -712,6 +742,7 @@ export const escalateToSupportTool = tool(
         .string()
         .trim()
         .min(1)
+        .max(500)
         .describe(
           'A short summary of why the customer needs a human (e.g. "customer confused about how to order", "order complete, wants confirmation call").',
         ),

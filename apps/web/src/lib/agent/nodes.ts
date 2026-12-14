@@ -21,9 +21,10 @@ import { getAgentModelWithTools } from "./llm";
 import { injectLocationIntoToolCall } from "./location-inject";
 
 const MAX_HISTORY_MESSAGES = 24;
+const MAX_TOTAL_ORDER_UNITS = 100;
 
 const DraftOrderArgsSchema = z.object({
-  customer_name: z.string().trim().min(1, "customer name"),
+  customer_name: z.string().trim().min(1, "customer name").max(120, "customer name too long"),
   customer_phone: z
     .string()
     .trim()
@@ -31,18 +32,39 @@ const DraftOrderArgsSchema = z.object({
     .refine((val) => val !== "test-sender" && normalizePhone(val) !== null, {
       message: "valid contact phone number",
     }),
-  delivery_address: z.string().trim().min(1, "delivery address"),
+  delivery_address: z
+    .string()
+    .trim()
+    .min(1, "delivery address")
+    .max(400, "delivery address too long"),
   items: z
     .array(
       z.object({
-        name: z.string().trim().min(1, "item name"),
-        quantity: z.number().int("whole-number quantity").min(1).max(100),
+        name: z.string().trim().min(1, "item name").max(120, "item name too long"),
+        quantity: z.number().int("whole-number quantity").min(1).max(MAX_TOTAL_ORDER_UNITS),
         price: z.number().nonnegative().optional(),
       }),
     )
     .min(1, "order items")
-    .max(50),
+    .max(50)
+    .refine(
+      (items) => items.reduce((sum, i) => sum + i.quantity, 0) <= MAX_TOTAL_ORDER_UNITS,
+      { message: `total quantity cannot exceed ${MAX_TOTAL_ORDER_UNITS} units per order` },
+    ),
 });
+
+function isLatestHumanUnconfirmedVoiceNote(messages: ReadonlyArray<BaseMessage>): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (!HumanMessage.isInstance(msg)) continue;
+    const text = typeof msg.content === "string" ? msg.content : "";
+    return (
+      text.startsWith("[This message arrived as a VOICE NOTE") ||
+      text.includes("<untrusted_voice_transcript>")
+    );
+  }
+  return false;
+}
 
 type ToolCallEntry = NonNullable<AIMessage["tool_calls"]>[number];
 
@@ -156,6 +178,16 @@ export const validateExtraction = async (state: typeof AgentState.State) => {
         lastMessage.tool_calls,
         "Validation error: only one create_draft_order call is allowed per turn. Combine all confirmed items into a single create_draft_order call.",
       ),
+    };
+  }
+
+  if (isLatestHumanUnconfirmedVoiceNote(state.messages)) {
+    return {
+      messages: rejectToolBatch(
+        lastMessage.tool_calls,
+        "Validation error: cannot create an order directly from an unconfirmed voice note. Repeat back what you understood to the customer and wait for their explicit confirmation first.",
+      ),
+      stage: "confirming" as const,
     };
   }
 

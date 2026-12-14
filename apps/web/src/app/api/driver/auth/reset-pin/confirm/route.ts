@@ -6,6 +6,7 @@ import { checkPhoneVerification } from "@/lib/twilio-verify";
 import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
+  getClientIp,
   isThrottledShared,
   recordAttemptShared,
   clearAttemptsShared,
@@ -13,7 +14,7 @@ import {
 
 const confirmResetSchema = z.object({
   phone_number: z.string().trim().min(1, "Phone number is required"),
-  code: z.string().trim().min(1, "Code is required"),
+  code: z.string().trim().regex(/^\d{6}$/, "Verification code must be 6 digits"),
   new_pin: z.string().regex(/^\d{4}$/, "PIN must be exactly 4 digits"),
 });
 
@@ -45,9 +46,20 @@ export async function POST(request: NextRequest) {
     }
 
     const { phone_number: rawPhone, code, new_pin: newPin } = parsed.data;
-    const phone = normalizePhone(rawPhone) ?? rawPhone;
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      return NextResponse.json(
+        { error: "Enter a valid phone number, e.g. +92 300 1234567" },
+        { status: 400 },
+      );
+    }
 
-    if (await isThrottledShared("otp-check", phone)) {
+    const clientIp = getClientIp(request);
+
+    if (
+      (clientIp && (await isThrottledShared("ip-otp-check", clientIp))) ||
+      (await isThrottledShared("otp-check", phone))
+    ) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes and try again." },
         { status: 429 },
@@ -55,6 +67,14 @@ export async function POST(request: NextRequest) {
     }
 
     const driver = await findActiveDriverByPhone(phone);
+    const driverKey = driver ? `driver:${driver.id}` : null;
+
+    if (driverKey && (await isThrottledShared("otp-check", driverKey))) {
+      return NextResponse.json(
+        { error: "Too many attempts. Please wait a few minutes and try again." },
+        { status: 429 },
+      );
+    }
 
     // One message for "no such driver" and "wrong code" alike: distinguishing
     // them would leak which numbers are registered.
@@ -65,12 +85,25 @@ export async function POST(request: NextRequest) {
 
     if (!driver) {
       await recordAttemptShared("otp-check", phone);
+      if (clientIp) await recordAttemptShared("ip-otp-check", clientIp);
       return invalid;
     }
 
-    const approved = await checkPhoneVerification(driver.phone_number || phone, code);
+    const candidateTargets = Array.from(
+      new Set([driver.phone_number, driver.whatsapp_number, phone].filter((v): v is string => Boolean(v))),
+    );
+    let approved = false;
+    for (const target of candidateTargets) {
+      if (await checkPhoneVerification(target, code)) {
+        approved = true;
+        break;
+      }
+    }
+
     if (!approved) {
       await recordAttemptShared("otp-check", phone);
+      if (driverKey) await recordAttemptShared("otp-check", driverKey);
+      if (clientIp) await recordAttemptShared("ip-otp-check", clientIp);
       console.warn(`[Driver PIN reset] Rejected code for driver ${driver.id}`);
       return invalid;
     }
@@ -95,7 +128,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    for (const value of new Set([phone, driver.phone_number, driver.whatsapp_number])) {
+    for (const value of new Set([phone, driver.phone_number, driver.whatsapp_number, driverKey])) {
       if (!value) continue;
       await clearAttemptsShared("pin", value);
       await clearAttemptsShared("otp-check", value);

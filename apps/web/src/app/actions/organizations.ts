@@ -8,7 +8,12 @@ import { revalidatePath } from "next/cache";
 import { ROUTES } from "@/lib/constants";
 import { friendlyError } from "@/lib/errors";
 import { normalizePhone } from "@/lib/phone";
-import { checkPhoneVerification } from "@/lib/twilio-verify";
+import { checkPhoneVerification, isValidOtpCode } from "@/lib/twilio-verify";
+import {
+  isThrottledShared,
+  recordAttemptShared,
+  clearAttemptsShared,
+} from "@/lib/auth/driver-auth";
 import { ApiResponse } from "@repo/shared";
 
 export interface OrganizationBusiness {
@@ -112,6 +117,13 @@ export async function createOrganization(
     if (!verificationCode) {
       return { status: 400, data: null, message: "Phone verification is required." };
     }
+    if (!isValidOtpCode(verificationCode)) {
+      return {
+        status: 400,
+        data: null,
+        message: "Verification code must be 6 digits.",
+      };
+    }
     normalizedPhone = e164;
   }
 
@@ -140,14 +152,37 @@ export async function createOrganization(
 
   let phoneVerified = false;
   if (normalizedPhone && verificationCode) {
+    const userKey = `user:${user.id}`;
+    if (
+      (await isThrottledShared("otp-check", userKey)) ||
+      (await isThrottledShared("otp-check", normalizedPhone))
+    ) {
+      return {
+        status: 429,
+        data: null,
+        message: "Too many verification attempts. Please wait a few minutes and try again.",
+      };
+    }
+
     phoneVerified = await checkPhoneVerification(normalizedPhone, verificationCode);
     if (!phoneVerified) {
+      await Promise.all([
+        recordAttemptShared("otp-check", userKey),
+        recordAttemptShared("otp-check", normalizedPhone),
+      ]);
       return {
         status: 400,
         data: null,
         message: "That verification code is incorrect or has expired. Please try again.",
       };
     }
+
+    await Promise.all([
+      clearAttemptsShared("otp-check", userKey),
+      clearAttemptsShared("otp-check", normalizedPhone),
+      clearAttemptsShared("otp-send", userKey),
+      clearAttemptsShared("otp-send", normalizedPhone),
+    ]);
   }
 
   const rawSlug = trimmedName

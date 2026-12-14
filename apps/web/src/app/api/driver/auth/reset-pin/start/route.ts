@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { startPhoneVerification } from "@/lib/twilio-verify";
+import { startPhoneVerification, type VerifyChannel } from "@/lib/twilio-verify";
 import { normalizePhone } from "@/lib/phone";
 import {
   findActiveDriverByPhone,
+  getClientIp,
   isThrottledShared,
   recordAttemptShared,
 } from "@/lib/auth/driver-auth";
@@ -27,6 +28,16 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
     const rawPhone = typeof body?.phone_number === "string" ? body.phone_number : "";
+    const rawChannel = body?.channel;
+    const channel: VerifyChannel =
+      rawChannel === undefined ? "sms" : rawChannel;
+
+    if (channel !== "sms" && channel !== "whatsapp") {
+      return NextResponse.json(
+        { error: "Unsupported verification channel" },
+        { status: 400 },
+      );
+    }
 
     if (!rawPhone.trim()) {
       return NextResponse.json(
@@ -35,18 +46,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Throttle on the canonical number so "0300…" and "+92300…" share a budget.
-    const phone = normalizePhone(rawPhone) ?? rawPhone.trim();
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      return NextResponse.json(
+        { error: "Enter a valid phone number, e.g. +92 300 1234567" },
+        { status: 400 },
+      );
+    }
 
-    // Each send costs money and rings a real phone, so cap it — and cap it
-    // before the lookup, so a rejected attempt is not a membership signal.
-    if (await isThrottledShared("otp-send", phone)) {
+    const clientIp = getClientIp(request);
+
+    // Cap per-IP and per-phone before lookup so rejected attempts never leak membership.
+    if (
+      (clientIp && (await isThrottledShared("ip-otp-send", clientIp))) ||
+      (await isThrottledShared("otp-send", phone))
+    ) {
       return NextResponse.json(
         { error: "Too many codes requested. Please wait a few minutes and try again." },
         { status: 429 },
       );
     }
     await recordAttemptShared("otp-send", phone);
+    if (clientIp) await recordAttemptShared("ip-otp-send", clientIp);
 
     const driver = await findActiveDriverByPhone(phone);
     if (!driver) {
@@ -54,9 +75,21 @@ export async function POST(request: NextRequest) {
       return genericOk;
     }
 
+    const driverKey = `driver:${driver.id}`;
+    if (await isThrottledShared("otp-send", driverKey)) {
+      return NextResponse.json(
+        { error: "Too many codes requested. Please wait a few minutes and try again." },
+        { status: 429 },
+      );
+    }
+    await recordAttemptShared("otp-send", driverKey);
+
     // Send to the number actually on file, not the string that was typed.
-    const target = driver.phone_number || phone;
-    const res = await startPhoneVerification(target);
+    const target =
+      channel === "whatsapp"
+        ? driver.whatsapp_number || driver.phone_number || phone
+        : driver.phone_number || phone;
+    const res = await startPhoneVerification(target, channel);
     if (!res.ok) {
       console.error(`[Driver PIN reset] Failed to start verification for driver ${driver.id}:`, res.error);
       return genericOk;

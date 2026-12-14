@@ -4,7 +4,12 @@ import { createClient, createServiceRoleClient } from "@repo/shared/supabase/ser
 import { requireBusinessAccess } from "@/lib/auth/org-access";
 import { LOGO_BUCKET } from "@/lib/constants";
 import { isValidPkMobile, normalizePhone } from "@/lib/phone";
-import { checkPhoneVerification } from "@/lib/twilio-verify";
+import { checkPhoneVerification, isValidOtpCode } from "@/lib/twilio-verify";
+import {
+  isThrottledShared,
+  recordAttemptShared,
+  clearAttemptsShared,
+} from "@/lib/auth/driver-auth";
 
 async function requireAdminBusiness(orgId: string, businessId: string) {
   const access = await requireBusinessAccess(orgId, businessId, {
@@ -20,7 +25,7 @@ async function requireAdminBusiness(orgId: string, businessId: string) {
     throw new Error("Forbidden");
   }
 
-  return { supabase: access.supabase, businessId: access.businessId };
+  return { supabase: access.supabase, businessId: access.businessId, userId: access.user.id };
 }
 
 export async function getBusinessSettings(orgId: string, businessId: string) {
@@ -84,7 +89,7 @@ export async function setBusinessPhone(
   phone: string,
   code: string,
 ): Promise<{ phone: string }> {
-  const { supabase, businessId: id } = await requireAdminBusiness(orgId, businessId);
+  const { supabase, businessId: id, userId } = await requireAdminBusiness(orgId, businessId);
 
   const { data: current } = await supabase
     .from("businesses")
@@ -101,10 +106,33 @@ export async function setBusinessPhone(
     throw new Error("That phone number is not valid. Use a format like +92 300 1234567.");
   }
 
+  if (!isValidOtpCode(code)) {
+    throw new Error("Verification code must be 6 digits.");
+  }
+
+  const userKey = `user:${userId}`;
+  if (
+    (await isThrottledShared("otp-check", userKey)) ||
+    (await isThrottledShared("otp-check", e164))
+  ) {
+    throw new Error("Too many verification attempts. Please wait a few minutes and try again.");
+  }
+
   const approved = await checkPhoneVerification(e164, code);
   if (!approved) {
+    await Promise.all([
+      recordAttemptShared("otp-check", userKey),
+      recordAttemptShared("otp-check", e164),
+    ]);
     throw new Error("That verification code is incorrect or has expired.");
   }
+
+  await Promise.all([
+    clearAttemptsShared("otp-check", userKey),
+    clearAttemptsShared("otp-check", e164),
+    clearAttemptsShared("otp-send", userKey),
+    clearAttemptsShared("otp-send", e164),
+  ]);
 
   // Service-role client satisfies `guard_businesses_protected_columns` trigger;
   // `.eq("phone_verified", false)` prevents concurrent overwrite races.

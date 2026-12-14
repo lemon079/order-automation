@@ -23,14 +23,28 @@ import { normalizePhone } from '@/lib/phone';
 function bypassEnabled(): boolean {
   return (
     process.env.SKIP_PHONE_VERIFICATION === 'true' &&
-    process.env.NODE_ENV !== 'production'
+    process.env.NODE_ENV !== 'production' &&
+    process.env.VERCEL_ENV !== 'production' &&
+    process.env.VERCEL_ENV !== 'preview'
   );
 }
 
+const OTP_CODE_RE = /^\d{6}$/;
+
+export function isValidOtpCode(code: unknown): code is string {
+  return typeof code === 'string' && OTP_CODE_RE.test(code.trim());
+}
+
 let _client: ReturnType<typeof twilio> | null = null;
-function getClient() {
+function getClient(): ReturnType<typeof twilio> | null {
   if (!_client) {
-    _client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+    const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+    const token = process.env.TWILIO_AUTH_TOKEN?.trim();
+    if (!sid || !token) {
+      console.error('[verify] TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN is missing.');
+      return null;
+    }
+    _client = twilio(sid, token);
   }
   return _client;
 }
@@ -74,13 +88,14 @@ export async function startPhoneVerification(
   if (bypassEnabled()) return { ok: true };
 
   const sid = serviceSid();
-  if (!sid) {
+  const client = getClient();
+  if (!sid || !client) {
     return { ok: false, error: 'Phone verification is temporarily unavailable.' };
   }
 
   try {
-    await getClient()
-      .verify.v2.services(sid)
+    await client.verify.v2
+      .services(sid)
       .verifications.create({ to: e164, channel });
     return { ok: true };
   } catch (err) {
@@ -94,16 +109,20 @@ export async function checkPhoneVerification(phone: string, code: string): Promi
   const e164 = normalizePhone(phone);
   if (!e164) return false;
 
+  if (!isValidOtpCode(code)) return false;
+  const trimmedCode = code.trim();
+
   // Accept any well-formed 6-digit code when the bypass is on (dev only).
-  if (bypassEnabled()) return /^\d{6}$/.test(code.trim());
+  if (bypassEnabled()) return true;
 
   const sid = serviceSid();
-  if (!sid) return false;
+  const client = getClient();
+  if (!sid || !client) return false;
 
   try {
-    const result = await getClient()
-      .verify.v2.services(sid)
-      .verificationChecks.create({ to: e164, code: code.trim() });
+    const result = await client.verify.v2
+      .services(sid)
+      .verificationChecks.create({ to: e164, code: trimmedCode });
     return result.status === 'approved';
   } catch (err) {
     // A consumed/expired code raises a 404 rather than returning "denied".

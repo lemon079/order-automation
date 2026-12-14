@@ -4,7 +4,9 @@ import { z } from "zod";
 import { signDriverToken } from "@/lib/auth/driver-jwt";
 import { normalizePhone } from "@/lib/phone";
 import {
+  DUMMY_PIN_HASH,
   findActiveDriverByPhone,
+  getClientIp,
   isThrottledShared,
   recordAttemptShared,
   clearAttemptsShared,
@@ -40,8 +42,12 @@ export async function POST(request: NextRequest) {
 
     const { phone_number, pin } = parsed.data;
     const throttlePhone = normalizePhone(phone_number) ?? phone_number;
+    const clientIp = getClientIp(request);
 
-    if (await isThrottledShared("pin", throttlePhone)) {
+    if (
+      (clientIp && (await isThrottledShared("ip-pin", clientIp))) ||
+      (await isThrottledShared("pin", throttlePhone))
+    ) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes and try again." },
         { status: 429 },
@@ -49,19 +55,39 @@ export async function POST(request: NextRequest) {
     }
 
     const driver = await findActiveDriverByPhone(phone_number);
+    const driverKey = driver ? `driver:${driver.id}` : null;
+
+    if (driverKey && (await isThrottledShared("pin", driverKey))) {
+      return NextResponse.json(
+        { error: "Too many attempts. Please wait a few minutes and try again." },
+        { status: 429 },
+      );
+    }
 
     if (!driver || !driver.pin_hash) {
+      await bcrypt.compare(pin, DUMMY_PIN_HASH);
       await recordAttemptShared("pin", throttlePhone);
+      if (clientIp) await recordAttemptShared("ip-pin", clientIp);
       return NextResponse.json(INVALID_CREDENTIALS, { status: 401 });
     }
 
     const isPinValid = await bcrypt.compare(pin, driver.pin_hash);
     if (!isPinValid) {
       await recordAttemptShared("pin", throttlePhone);
+      if (driverKey) await recordAttemptShared("pin", driverKey);
+      if (clientIp) await recordAttemptShared("ip-pin", clientIp);
       return NextResponse.json(INVALID_CREDENTIALS, { status: 401 });
     }
 
-    await clearAttemptsShared("pin", throttlePhone);
+    for (const value of new Set([
+      throttlePhone,
+      driver.phone_number,
+      driver.whatsapp_number,
+      driverKey,
+    ])) {
+      if (!value) continue;
+      await clearAttemptsShared("pin", value);
+    }
 
     const token = await signDriverToken({
       driverId: driver.id,
