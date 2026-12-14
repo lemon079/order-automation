@@ -8,7 +8,7 @@ import {
     Switch, Progress, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
     DropdownMenuItem, DropdownMenuSeparator
 } from "@repo/ui";
-import { Plus, Upload, Trash2, Loader2, Edit2, ChevronDown, ChevronRight, Sparkles, MoreHorizontal, Copy } from "lucide-react";
+import { Plus, Upload, Trash2, Loader2, Edit2, ChevronDown, ChevronRight, MoreHorizontal, Copy } from "lucide-react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "./data-table";
 import {
@@ -87,8 +87,8 @@ function ProductExpandedDetail({ product }: { product: Product }) {
     return (
         <div className="p-4 bg-muted/20 border-t border-b text-sm space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-muted">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-primary" /> AI Matching Dictionary Configuration
+                <span className="text-xs font-medium text-muted-foreground">
+                    Matching aliases and modifiers
                 </span>
                 <Badge variant="outline" className="text-xs font-normal font-mono">
                     ID: {product.id.slice(0, 8)}...

@@ -5,7 +5,7 @@ export default function Loading() {
     <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4">
       <div className="flex flex-col items-center gap-4 text-primary">
         <Loader2 className="h-12 w-12 animate-spin" />
-        <p className="text-muted-foreground font-medium animate-pulse">Loading...</p>
+        <p className="text-sm font-medium text-muted-foreground">Loading...</p>
       </div>
     </div>
   );

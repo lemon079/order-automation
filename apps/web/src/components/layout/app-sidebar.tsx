@@ -298,7 +298,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                                 <span>{item.name}</span>
                                                 {alert && (
                                                     <>
-                                                        <span className="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-red-500" />
+                                                        <span className="ml-auto size-2 shrink-0 rounded-full bg-destructive" />
                                                         <span className="sr-only">
                                                             {openSupport} support request{openSupport > 1 ? 's' : ''} waiting
                                                         </span>
@@ -331,7 +331,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                                 <item.icon />
                                                 <span>{item.name}</span>
                                                 {nudge && (
-                                                    <span className="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-amber-400" />
+                                                    <span className="ml-auto size-2 shrink-0 rounded-full bg-warning" />
                                                 )}
                                             </Link>
                                         </SidebarMenuButton>

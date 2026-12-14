@@ -10,10 +10,10 @@ const c = content.landing;
 
 export default async function LandingPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  // Signed-in visitors go to the business picker rather than a guessed
-  // dashboard — this used to fall back to a literal "pending" business id.
   let destination: string = ROUTES.signin;
   if (user) {
     const { data: orgMembers } = await supabase
@@ -26,7 +26,10 @@ export default async function LandingPage() {
       const { data: businesses } = await supabase
         .from('businesses')
         .select('id')
-        .in('organization_id', orgMembers.map(m => m.organization_id))
+        .in(
+          'organization_id',
+          orgMembers.map((m) => m.organization_id),
+        )
         .limit(1);
       if (businesses && businesses.length > 0) destination = ROUTES.businesses;
     }
@@ -35,78 +38,64 @@ export default async function LandingPage() {
   const year = new Date().getFullYear();
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
-      {/* Navbar */}
-      <header className="border-b sticky top-0 z-20 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
-        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-xl">
-            <div className="bg-primary text-primary-foreground p-1.5 rounded-lg">
-              <Package className="h-5 w-5" />
-            </div>
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <Link href={ROUTES.home} className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <Package className="size-4" aria-hidden />
+            </span>
             <span>{content.app.name}</span>
-          </div>
-          <div className="flex items-center gap-2">
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href={`#${c.features.sectionId}`}
+              className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline"
+            >
+              {c.nav.features}
+            </Link>
             <ThemeToggle />
             <Button size="sm" asChild>
-              <Link href={destination}>{c.nav.cta}</Link>
+              <Link href={destination}>{user ? 'Open workspace' : c.nav.cta}</Link>
             </Button>
           </div>
         </div>
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden bg-linear-to-b from-primary/5 to-background py-24 md:py-32">
-          <div className="container mx-auto px-6 relative z-10">
-            <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
-              <div className="inline-block rounded-lg bg-muted px-3 py-1 text-sm font-medium text-primary">
-                {c.hero.badge}
-              </div>
-              <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl bg-linear-to-r from-primary via-blue-600 to-secondary bg-clip-text text-transparent">
-                {c.hero.title} <br className="hidden sm:inline" />
-                {c.hero.titleHighlight}
+        <section className="border-b py-20 md:py-28">
+          <div className="mx-auto max-w-6xl px-6">
+            <div className="max-w-2xl">
+              <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl md:text-6xl">
+                {c.hero.title} {c.hero.titleHighlight}
               </h1>
-              <p className="mt-6 max-w-2xl text-pretty text-muted-foreground md:text-xl">
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
                 {c.hero.subtitle}
               </p>
-              <div className="mt-10 flex w-full flex-col items-stretch justify-center gap-4 sm:w-auto sm:flex-row sm:items-center">
-                <Button
-                  size="lg"
-                  className="h-12 px-8 text-lg bg-linear-to-r from-primary to-blue-600 hover:from-primary/90 hover:to-blue-600/90 shadow-lg shadow-primary/25"
-                  asChild
-                >
-                  <Link href={destination}>{c.hero.primaryCta}</Link>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Button size="lg" className="h-11 px-6 text-base" asChild>
+                  <Link href={destination}>{user ? 'Open workspace' : c.hero.primaryCta}</Link>
                 </Button>
-                <Button size="lg" variant="outline" className="h-12 px-8 text-lg hover:bg-primary/5" asChild>
-                  <Link href={destination}>{c.hero.secondaryCta}</Link>
+                <Button size="lg" variant="outline" className="h-11 px-6 text-base" asChild>
+                  <Link href={`#${c.features.sectionId}`}>{c.hero.secondaryCta}</Link>
                 </Button>
               </div>
             </div>
           </div>
-
-          {/* Abstract Background Elements */}
-          <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10 opacity-30 pointer-events-none">
-            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-primary/20 blur-[100px]" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-secondary/20 blur-[100px]" />
-          </div>
         </section>
 
-        {/* Features Grid */}
-        <section id={c.features.sectionId} className="border-y bg-muted/30 py-20">
-          <div className="container mx-auto px-6">
-            <div className="mx-auto grid max-w-6xl gap-8 md:grid-cols-3">
+        <section id={c.features.sectionId} className="py-16 md:py-20">
+          <div className="mx-auto max-w-6xl px-6">
+            <div className="grid gap-10 border-t pt-10 md:grid-cols-3 md:gap-8">
               {FEATURE_ITEMS.map((f) => {
                 const item = c.features.items[f.key as keyof typeof c.features.items];
                 return (
-                  <div
-                    key={f.key}
-                    className="flex flex-col items-center space-y-3 rounded-2xl border bg-background p-8 text-center shadow-sm transition-shadow hover:shadow-md"
-                  >
-                    <div className="rounded-full bg-primary/10 p-3 text-primary">
-                      <f.icon className="size-6" />
+                  <div key={f.key} className="space-y-2.5">
+                    <div className="inline-flex size-9 items-center justify-center rounded-md border bg-card text-primary">
+                      <f.icon className="size-4" aria-hidden />
                     </div>
-                    <h3 className="text-lg font-semibold">{item.title}</h3>
-                    <p className="text-muted-foreground">{item.desc}</p>
+                    <h2 className="text-base font-semibold text-foreground">{item.title}</h2>
+                    <p className="text-sm leading-relaxed text-muted-foreground">{item.desc}</p>
                   </div>
                 );
               })}
@@ -115,22 +104,21 @@ export default async function LandingPage() {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t bg-muted/20 py-10">
-        <div className="container mx-auto flex flex-col items-center justify-between gap-6 px-6 text-center md:flex-row md:text-left">
-          <div className="flex items-center gap-2 font-semibold">
-            <Package className="h-5 w-5 text-muted-foreground" />
-            <span className="text-muted-foreground">{c.footer.brand}</span>
+      <footer className="border-t py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-6 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <Package className="size-4" aria-hidden />
+            <span>{c.footer.brand}</span>
           </div>
-          <p className="order-last text-sm text-muted-foreground md:order-0">
+          <p className="text-sm text-muted-foreground">
             © {year} {c.footer.copyright}
           </p>
-          <div className="flex gap-6 text-sm text-muted-foreground">
+          <div className="flex gap-5 text-sm text-muted-foreground">
             <Link href={`#${c.features.sectionId}`} className="hover:text-foreground">
               {c.nav.features}
             </Link>
             <Link href={destination} className="hover:text-foreground">
-              {user ? 'Open Workspace' : 'Sign In'}
+              {user ? 'Open workspace' : 'Sign in'}
             </Link>
           </div>
         </div>

@@ -50,7 +50,11 @@
   --color-success: hsl(var(--success));
   --color-success-surface: hsl(var(--success-surface));
   --color-success-border: hsl(var(--success-border));
+  --color-info: hsl(var(--info));
+  --color-info-surface: hsl(var(--info-surface));
+  --color-info-border: hsl(var(--info-border));
   --color-destructive-surface: hsl(var(--destructive-surface));
+  --color-destructive-border: hsl(var(--destructive-border));
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -58,60 +62,55 @@
 }
 
 :root {
-  /* Field tool: light-only. A dark UI washes out in direct sunlight, so the OS
-     colour-scheme preference is deliberately ignored — there is no .dark block
-     in this app and nothing ever applies the class. */
   color-scheme: light;
 
-  --background: 210 40% 98%;
-  --foreground: 222.2 84% 4.9%;
-  --muted: 210 40% 96.1%;
-  /* Web uses 46.9% lightness here. Darkened for outdoor legibility: at 46.9%
-     small grey text drops under 4.5:1 against the card in sunlight. */
-  --muted-foreground: 215.4 22% 32%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  /* Brand green. Darkened from green-600 (142 71% 45%) so white label text
-     clears 4.5:1 on the primary button in direct sunlight. */
-  --primary: 142 72% 29%;
+  --background: 210 25% 98%;
+  --foreground: 222 47% 11%;
+  --muted: 210 24% 95%;
+  --muted-foreground: 215 19% 35%;
+  --border: 214 22% 89%;
+  --input: 214 22% 89%;
+  --primary: 175 77% 26%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 72% 44%;
+  --secondary: 210 24% 95%;
+  --secondary-foreground: 222 47% 11%;
+  --accent: 210 24% 94%;
+  --accent-foreground: 222 47% 11%;
+  --destructive: 0 72% 46%;
   --destructive-foreground: 0 0% 98%;
+  --destructive-surface: 0 85% 96%;
+  --destructive-border: 0 70% 80%;
   --card: 0 0% 100%;
-  --card-foreground: 222.2 84% 4.9%;
+  --card-foreground: 222 47% 11%;
   --popover: 0 0% 100%;
-  --popover-foreground: 222.2 84% 4.9%;
-  --ring: 142 72% 36%;
+  --popover-foreground: 222 47% 11%;
+  --ring: 175 77% 26%;
   --radius: 0.5rem;
 
-  --chart-1: 142 72% 36%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
+  --chart-1: 175 77% 26%;
+  --chart-2: 202 72% 34%;
+  --chart-3: 32 88% 42%;
+  --chart-4: 158 64% 34%;
+  --chart-5: 12 72% 48%;
 
   --sidebar: 0 0% 100%;
-  --sidebar-foreground: 222.2 84% 4.9%;
-  --sidebar-primary: 142 72% 36%;
+  --sidebar-foreground: 222 47% 11%;
+  --sidebar-primary: 175 77% 26%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 210 40% 96.1%;
-  --sidebar-accent-foreground: 222.2 47.4% 11.2%;
-  --sidebar-border: 214.3 31.8% 91.4%;
-  --sidebar-ring: 142 72% 36%;
+  --sidebar-accent: 210 24% 95%;
+  --sidebar-accent-foreground: 222 47% 11%;
+  --sidebar-border: 214 22% 89%;
+  --sidebar-ring: 175 77% 26%;
 
-  /* Semantic accents used by the delivery screens. Hues follow the web app's
-     amber/emerald/red conventions, darkened so they hold up outdoors. */
-  --warning: 35 92% 30%;
-  --warning-surface: 45 93% 93%;
-  --warning-border: 38 92% 50%;
-  --success: 160 84% 22%;
-  --success-surface: 152 76% 94%;
-  --success-border: 161 84% 33%;
-  --destructive-surface: 0 86% 96%;
+  --warning: 32 88% 34%;
+  --warning-surface: 38 92% 94%;
+  --warning-border: 36 80% 72%;
+  --success: 158 64% 28%;
+  --success-surface: 152 60% 95%;
+  --success-border: 158 55% 75%;
+  --info: 202 72% 34%;
+  --info-surface: 204 75% 95%;
+  --info-border: 202 60% 78%;
 }
 
 @layer base {

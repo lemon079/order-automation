@@ -108,7 +108,7 @@ export default function ResetPasswordPage() {
         return (
             <div className="light grid min-h-svh lg:grid-cols-2 bg-background text-foreground">
                 <div className="flex flex-col gap-4 p-6 md:p-10 relative items-center justify-center">
-                    <p className="text-muted-foreground animate-pulse">Verifying secure link...</p>
+                    <p className="text-sm text-muted-foreground">Verifying secure link...</p>
                 </div>
             </div>
         );

@@ -3,7 +3,6 @@ import {
   Package,
   Truck,
   Settings,
-  MapPin,
   BarChart,
   Zap,
   Shield,
@@ -75,52 +74,6 @@ export const getSystemNavItems = (orgId: string, businessId: string) => [
   { name: "Settings", href: ROUTES.settings(orgId, businessId), icon: Settings },
 ];
 
-// ─── Landing Page — Portals (Bento Grid) ─────────────────────────────────────
-export const PORTAL_ITEMS = [
-  {
-    key: "sales",
-    href: ROUTES.sales,
-    icon: LayoutDashboard,
-    color: "text-blue-600 bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400",
-    gradient: "bg-linear-to-br from-blue-500/5 to-blue-600/10",
-    accent: "bg-linear-to-b from-blue-500 to-blue-600",
-  },
-  {
-    key: "warehouse",
-    href: ROUTES.warehouse,
-    icon: Package,
-    color: "text-cyan-600 bg-cyan-100 dark:bg-cyan-900/30 dark:text-cyan-400",
-    gradient: "bg-linear-to-br from-cyan-500/5 to-cyan-600/10",
-    accent: "bg-linear-to-b from-cyan-500 to-cyan-600",
-  },
-  {
-    key: "dispatch",
-    href: ROUTES.dispatch,
-    icon: Truck,
-    color:
-      "text-indigo-600 bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400",
-    gradient: "bg-linear-to-br from-indigo-500/5 to-indigo-600/10",
-    accent: "bg-linear-to-b from-indigo-500 to-indigo-600",
-  },
-  {
-    key: "driver",
-    href: "/driver",
-    icon: MapPin,
-    color: "text-teal-600 bg-teal-100 dark:bg-teal-900/30 dark:text-teal-400",
-    gradient: "bg-linear-to-br from-teal-500/5 to-teal-600/10",
-    accent: "bg-linear-to-b from-teal-500 to-teal-600",
-  },
-  {
-    key: "admin",
-    href: ROUTES.admin,
-    icon: BarChart,
-    color:
-      "text-slate-600 bg-slate-100 dark:bg-slate-900/30 dark:text-slate-400",
-    gradient: "bg-linear-to-br from-slate-500/5 to-slate-600/10",
-    accent: "bg-linear-to-b from-slate-500 to-slate-600",
-  },
-] as const;
-
 // ─── Landing Page — Feature Cards ─────────────────────────────────────────────
 export const FEATURE_ITEMS = [
   { key: "realtime", icon: Zap },
@@ -136,48 +89,48 @@ export const ORDER_STATUS_CONFIG: Record<
   pending: {
     label: "Pending",
     className:
-      "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800",
+      "bg-warning-surface text-warning border-warning-border",
   },
   confirmed: {
     label: "Confirmed",
     className:
-      "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800",
+      "bg-info-surface text-info border-info-border",
   },
   assigned: {
     label: "Driver Assigned",
     className:
-      "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800",
+      "bg-primary/10 text-primary border-primary/25",
   },
   picked_up: {
     label: "Picked Up",
     className:
-      "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800",
+      "bg-primary/10 text-primary border-primary/25",
   },
   in_transit: {
     label: "In Transit",
     className:
-      "bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-800",
+      "bg-info-surface text-info border-info-border",
   },
   delivered: {
     label: "Delivered",
     className:
-      "bg-green-500/15 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800",
+      "bg-success-surface text-success border-success-border",
   },
   cancelled: {
     label: "Cancelled",
     className:
-      "bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800",
+      "bg-destructive-surface text-destructive border-destructive-border",
   },
   needs_attention: {
     label: "Needs Attention",
     className:
-      "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800 animate-pulse",
+      "bg-warning-surface text-warning border-warning-border",
   },
 } as const;
 
 // ─── Driver Status Config ─────────────────────────────────────────────────────
 export const DRIVER_STATUS_CONFIG: Record<string, string> = {
-  active: "bg-green-500/10 text-green-600 border-green-500/20",
-  busy: "bg-orange-500/10 text-orange-600 border-orange-500/20",
-  offline: "bg-gray-500/10 text-gray-600 border-gray-500/20",
+  active: "bg-success-surface text-success border-success-border",
+  busy: "bg-warning-surface text-warning border-warning-border",
+  offline: "bg-muted text-muted-foreground border-border",
 } as const;

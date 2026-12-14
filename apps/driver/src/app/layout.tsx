@@ -28,20 +28,17 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  themeColor: '#0f766e',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // Light-only by design: this app is used outdoors in direct sunlight, where
-    // a dark UI washes out. The OS colour-scheme preference is ignored.
-    // Colours mirror the web app's tokens: --background 210 40% 98% (#f8fafc)
-    // on --foreground 222.2 84% 4.9% (#020817).
     <html lang="en" style={{ colorScheme: 'light', background: '#f8fafc' }}>
       <body
         style={{
           margin: 0,
           background: '#f8fafc',
-          color: '#020817',
+          color: '#0f172a',
           fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         }}
       >

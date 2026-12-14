@@ -1,38 +1,38 @@
 {
   "app": {
     "name": "OrderAuto",
-    "tagline": "Streamline Your Order Workflow",
-    "description": "A comprehensive automation system for modern logistics."
+    "tagline": "WhatsApp orders to doorstep delivery",
+    "description": "WhatsApp order intake, batch stock tracking, and rider dispatch for local shops and pharmacies."
   },
   "landing": {
     "nav": {
-      "features": "Features",
+      "features": "How it works",
       "portals": "Portals",
       "admin": "Admin",
-      "cta": "Get Started"
+      "cta": "Sign in"
     },
     "hero": {
-      "badge": "Next-Gen Logistics Management",
-      "title": "Streamline Your",
-      "titleHighlight": "Order Workflow",
-      "subtitle": "A comprehensive automation system for modern logistics. Manage sales, warehouse, dispatch, and delivery in one unified platform.",
-      "primaryCta": "Get Started",
-      "secondaryCta": "View Demo"
+      "badge": "",
+      "title": "Take orders on WhatsApp.",
+      "titleHighlight": "Dispatch riders automatically.",
+      "subtitle": "OrderAuto turns customer messages and voice notes into confirmed orders, reserves batch inventory, and sends delivery offers straight to your riders.",
+      "primaryCta": "Get started",
+      "secondaryCta": "See how it works"
     },
     "features": {
       "sectionId": "features",
       "items": {
         "realtime": {
-          "title": "Real-time Sync",
-          "desc": "Instant updates across all dashboards."
+          "title": "WhatsApp order intake",
+          "desc": "Handles English and Roman Urdu messages, voice notes, and pinned locations against your live catalog."
         },
         "secure": {
-          "title": "Secure Access",
-          "desc": "Role-based security via Supabase Auth."
+          "title": "Atomic batch inventory",
+          "desc": "Reserves in-date stock automatically, flags prescription items, and restores inventory on cancellation."
         },
         "tracking": {
-          "title": "End-to-End Tracking",
-          "desc": "Full visibility from order to delivery."
+          "title": "Ranked rider dispatch",
+          "desc": "Offers orders to the least-loaded active driver and keeps customers updated at pickup and delivery."
         }
       }
     },

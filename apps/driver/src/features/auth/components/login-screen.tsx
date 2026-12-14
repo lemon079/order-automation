@@ -47,22 +47,15 @@ export function LoginScreen({
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col justify-center overflow-hidden bg-background px-5 py-10">
-      {/* Soft green glow anchoring the brand, kept subtle so it never hurts
-          sunlight legibility of the card below. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-primary/15 to-transparent"
-      />
-
-      <div className="relative mx-auto w-full max-w-sm animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="mb-7 flex flex-col items-center gap-3.5">
-          <div className="flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/75 shadow-lg shadow-primary/25">
-            <Truck className="size-8 text-primary-foreground" aria-hidden />
+    <div className="flex min-h-dvh flex-col justify-center bg-background px-5 py-10">
+      <div className="mx-auto w-full max-w-sm">
+        <div className="mb-7 flex flex-col items-center gap-3">
+          <div className="flex size-14 items-center justify-center rounded-xl bg-primary">
+            <Truck className="size-7 text-primary-foreground" aria-hidden />
           </div>
           <div className="flex flex-col items-center gap-1">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Driver Login</h1>
-            <p className="text-center text-sm font-medium text-muted-foreground">
+            <p className="text-center text-sm text-muted-foreground">
               Enter your phone number and PIN
             </p>
           </div>
@@ -70,7 +63,7 @@ export function LoginScreen({
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col gap-5 rounded-3xl border border-border/70 bg-card p-6 shadow-xl shadow-foreground/5"
+          className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-sm"
         >
           {(error || sessionMessage) && <ErrorBanner message={error || sessionMessage || ''} />}
 
@@ -101,7 +94,7 @@ export function LoginScreen({
           <Button
             type="submit"
             disabled={submitting || pin.length < 4}
-            className="mt-1 h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60 disabled:shadow-none"
+            className="mt-1 h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground transition hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
           >
             {submitting ? (
               <>

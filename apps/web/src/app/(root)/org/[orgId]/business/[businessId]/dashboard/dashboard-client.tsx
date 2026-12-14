@@ -938,7 +938,7 @@ function OrderCard({
         </span>
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {order.status === 'needs_attention' && (
-            <Badge className="bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 text-[10px] font-bold px-1.5 py-0.5 animate-pulse shrink-0">
+            <Badge className="bg-warning-surface text-warning border border-warning-border text-[10px] font-semibold px-1.5 py-0.5 shrink-0">
               {ESCALATION_LABELS[order.escalation_reason ?? ''] ?? '🚨 Needs Attention'}
             </Badge>
           )}

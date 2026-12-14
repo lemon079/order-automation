@@ -81,34 +81,29 @@ export function ResetPinScreen({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col justify-center overflow-hidden bg-background px-5 py-10">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-primary/15 to-transparent"
-      />
-
-      <div className="relative mx-auto w-full max-w-sm animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="mb-7 flex flex-col items-center gap-3.5">
-          <div className="flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/75 shadow-lg shadow-primary/25">
+    <div className="flex min-h-dvh flex-col justify-center bg-background px-5 py-10">
+      <div className="mx-auto w-full max-w-sm">
+        <div className="mb-7 flex flex-col items-center gap-3">
+          <div className="flex size-14 items-center justify-center rounded-xl bg-primary">
             {step === 'done' ? (
-              <CircleCheckBig className="size-8 text-primary-foreground" aria-hidden />
+              <CircleCheckBig className="size-7 text-primary-foreground" aria-hidden />
             ) : (
-              <KeyRound className="size-8 text-primary-foreground" aria-hidden />
+              <KeyRound className="size-7 text-primary-foreground" aria-hidden />
             )}
           </div>
           <div className="flex flex-col items-center gap-1">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               {step === 'done' ? 'PIN Updated' : 'Reset PIN'}
             </h1>
-            <p className="text-center text-sm font-medium text-muted-foreground">
-              {step === 'phone' && 'We will text a code to your number'}
+            <p className="text-center text-sm text-muted-foreground">
+              {step === 'phone' && 'We will send a code to your number'}
               {step === 'code' && 'Enter the code and choose a new PIN'}
               {step === 'done' && 'Sign in with your new PIN'}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col gap-5 rounded-3xl border border-border/70 bg-card p-6 shadow-xl shadow-foreground/5">
+        <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-sm">
           {error && <ErrorBanner message={error} />}
 
           {step === 'phone' && (
@@ -145,7 +140,7 @@ export function ResetPinScreen({ onBack }: { onBack: () => void }) {
               <Button
                 type="submit"
                 disabled={submitting || !phone}
-                className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
+                className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground transition hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
               >
                 {submitting ? (
                   <><LoaderCircle className="size-5 animate-spin" aria-hidden /> Sending…</>
@@ -202,7 +197,7 @@ export function ResetPinScreen({ onBack }: { onBack: () => void }) {
               <Button
                 type="submit"
                 disabled={submitting || code.length < 6 || pin.length < 4 || confirmPin.length < 4}
-                className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
+                className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground transition hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
               >
                 {submitting ? (
                   <><LoaderCircle className="size-5 animate-spin" aria-hidden /> Saving…</>
@@ -231,7 +226,7 @@ export function ResetPinScreen({ onBack }: { onBack: () => void }) {
           {step === 'done' && (
             <Button
               onClick={onBack}
-              className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90 active:scale-[0.98]"
+              className="h-14 w-full rounded-xl bg-primary text-base font-bold text-primary-foreground transition hover:bg-primary/90 active:scale-[0.98]"
             >
               Back to Login
             </Button>
