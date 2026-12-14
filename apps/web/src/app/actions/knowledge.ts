@@ -3,6 +3,10 @@
 import { requireBusinessAccess } from "@/lib/auth/org-access";
 import { embedText, toVectorLiteral } from "@/lib/embeddings";
 
+const MAX_TITLE_CHARS = 200;
+const MAX_CONTENT_CHARS = 4_000;
+const MAX_KNOWLEDGE_ITEMS = 200;
+
 export interface KnowledgeItem {
   id: string;
   title: string | null;
@@ -10,8 +14,10 @@ export interface KnowledgeItem {
   updated_at: string;
 }
 
-async function requireBusiness(orgId: string, businessId: string) {
-  const access = await requireBusinessAccess(orgId, businessId);
+async function requireAdminBusiness(orgId: string, businessId: string) {
+  const access = await requireBusinessAccess(orgId, businessId, {
+    roles: ["owner", "admin"],
+  });
   if (!access.authorized) {
     if (access.reason === "unauthenticated") throw new Error("Unauthorized");
     if (access.reason === "business_not_found") throw new Error("Business not found");
@@ -20,7 +26,6 @@ async function requireBusiness(orgId: string, businessId: string) {
   return { supabase: access.supabase, businessId: access.businessId };
 }
 
-/** List a business's knowledge items (newest first). */
 export async function getBusinessKnowledge(
   orgId: string,
   businessId: string,
@@ -41,26 +46,40 @@ export async function getBusinessKnowledge(
   return (data as KnowledgeItem[]) ?? [];
 }
 
-/** Create or update one knowledge item (one row = one retrievable chunk). */
 export async function upsertBusinessKnowledge(
   orgId: string,
   businessId: string,
   item: { id?: string; title: string; content: string },
-): Promise<{ ok: boolean; message?: string }> {
-  const { supabase, businessId: id } = await requireBusiness(orgId, businessId);
+): Promise<{ ok: boolean; indexed?: boolean; message?: string }> {
+  const { supabase, businessId: id } = await requireAdminBusiness(orgId, businessId);
 
   const title = item.title.trim() || null;
   const content = item.content.trim();
   if (!content) return { ok: false, message: "Knowledge content can't be empty." };
+  if (title && title.length > MAX_TITLE_CHARS) {
+    return { ok: false, message: `Question must be ${MAX_TITLE_CHARS} characters or fewer.` };
+  }
+  if (content.length > MAX_CONTENT_CHARS) {
+    return { ok: false, message: `Answer must be ${MAX_CONTENT_CHARS} characters or fewer.` };
+  }
 
-  const emb = await embedText(
-    [title, content].filter(Boolean).join(" — "),
-    "RETRIEVAL_DOCUMENT",
-  );
+  if (!item.id) {
+    const { count } = await supabase
+      .from("business_knowledge")
+      .select("id", { count: "exact", head: true })
+      .eq("business_id", id);
+    if ((count ?? 0) >= MAX_KNOWLEDGE_ITEMS) {
+      return {
+        ok: false,
+        message: `You can store up to ${MAX_KNOWLEDGE_ITEMS} knowledge entries per business.`,
+      };
+    }
+  }
+
+  const emb = await embedText(content, "RETRIEVAL_DOCUMENT", { title });
   const embeddingValue = emb ? toVectorLiteral(emb) : null;
 
   if (item.id) {
-    // Always write `embedding` (null on failure) so edits never retain stale vectors.
     const { error } = await supabase
       .from("business_knowledge")
       .update({
@@ -78,16 +97,15 @@ export async function upsertBusinessKnowledge(
       .insert({ business_id: id, title, content, embedding: embeddingValue });
     if (error) return { ok: false, message: "Failed to add the knowledge item." };
   }
-  return { ok: true };
+  return { ok: true, indexed: emb !== null };
 }
 
-/** Delete one knowledge item. */
 export async function deleteBusinessKnowledge(
   orgId: string,
   businessId: string,
   itemId: string,
 ): Promise<{ ok: boolean; message?: string }> {
-  const { supabase, businessId: id } = await requireBusiness(orgId, businessId);
+  const { supabase, businessId: id } = await requireAdminBusiness(orgId, businessId);
   const { error } = await supabase
     .from("business_knowledge")
     .delete()

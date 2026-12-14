@@ -771,9 +771,15 @@ export const searchBusinessKnowledgeTool = tool(
       if (chunks.length === 0) {
         return "No business knowledge found for that question. Do NOT invent an answer — offer to check with the team.";
       }
-      return chunks
-        .map((c) => (c.title ? `**${c.title}**\n${c.content}` : c.content))
-        .join("\n\n");
+      const body = chunks
+        .map((c) => {
+          const safeTitle = c.title?.replace(/<\/?business_knowledge>/gi, "").trim();
+          const safeContent = c.content.replace(/<\/?business_knowledge>/gi, "").trim();
+          return safeTitle ? `**${safeTitle}**\n${safeContent}` : safeContent;
+        })
+        .join("\n\n")
+        .slice(0, 4_000);
+      return `<business_knowledge>\n${body}\n</business_knowledge>`;
     } catch (e: unknown) {
       console.error(
         "[search_business_knowledge] Exception:",
